@@ -50,6 +50,7 @@ export {
   type RuntimeConfig,
   urlSecretKey,
 } from './runtime.ts';
+export { type DemoClip, demoClipFor } from './samples.ts';
 export { createServer, type ServerDeps } from './server.ts';
 export {
   answerSounds,
