@@ -54,13 +54,13 @@ import { recipientState } from './sequence.ts';
 //   admin's id and reason, idempotent by the caller's id.
 
 /** The API's version: within v1 it only grows, so every change bumps minor or patch. */
-export const ADMIN_API_VERSION = '1.12.0';
+export const ADMIN_API_VERSION = '1.12.1';
 const BASE = '/admin/v1';
 /** Admin keys: their own prefix and folder, so a script key never opens this API. */
 export const ADMIN_KEYS: KeyKind = { prefix: 'cfa_', dir: 'admin-keys', label: 'Admin key' };
 /** Accounts read at once while building a page: each reads WorkOS, the ledger and the disk. */
 const PARALLEL = 10;
-/** The account list, for totals and pages, is read again after a minute. */
+/** The account list, for totals and pages, is read again (behind the answer) after a minute. */
 const USERS_FRESH_MS = 60_000;
 /** WorkOS pages of 100 read for the list: 50,000 accounts. */
 const USERS_PAGES = 500;
@@ -94,6 +94,8 @@ export interface AdminApiOptions {
 export class AdminApi {
   readonly #o: AdminApiOptions;
   #users: { at: number; list: WorkosUser[]; referrals: Referrals } | undefined;
+  /** The read of every account under way, if one is. */
+  #reading: Promise<{ at: number; list: WorkosUser[]; referrals: Referrals }> | undefined;
   /** Each account's credits and exports, for sorting by them. */
   #summaries = new Map<string, { at: number; credits: number | null; exports: number }>();
 
@@ -165,11 +167,23 @@ export class AdminApi {
   }
 
   /**
-   * Every account, newest first, and who each one's link brought, read from WorkOS at most once
-   * a minute.
+   * Every account, newest first, and who each one's link brought, read from WorkOS. Once read,
+   * a list over a minute old is answered while a fresh one is read behind it, so only the first
+   * call waits for every page; calls at once share one read.
    */
   async #allUsers(): Promise<{ list: WorkosUser[]; referrals: Referrals }> {
-    if (this.#users && Date.now() - this.#users.at < USERS_FRESH_MS) return this.#users;
+    const cached = this.#users;
+    if (cached && Date.now() - cached.at < USERS_FRESH_MS) return cached;
+    this.#reading ??= this.#readUsers().finally(() => {
+      this.#reading = undefined;
+    });
+    if (!cached) return this.#reading;
+    // A failed refresh keeps the list there was; the next call tries again.
+    this.#reading.catch(() => undefined);
+    return cached;
+  }
+
+  async #readUsers(): Promise<{ at: number; list: WorkosUser[]; referrals: Referrals }> {
     const list: WorkosUser[] = [];
     let after: string | undefined;
     for (let i = 0; i < USERS_PAGES; i++) {
@@ -430,17 +444,30 @@ export class AdminApi {
     const now = Date.now();
     const files: File[] = [];
     const releasedAt = new Map(released.map(({ value: r }) => [r.id, r.released_at]));
-    // Whether a file has the watermark now, and since when it is clean.
-    const mark = async (id: string, releaseId: string) => {
-      const state = rt.gate ? await rt.gate.state(owner, id).catch(() => undefined) : undefined;
+    const kept = media.filter((m) => Date.parse(m.expires_at) > now);
+    const exported = jobs.flatMap((job) => {
+      const g = exportOf(job);
+      return g?.jobId && g.at > now ? [{ job, ...g, jobId: g.jobId }] : [];
+    });
+    // Whether each file has the watermark now, read together from the records above: a read here
+    // is not a use, so listing accounts keeps no file longer.
+    const states = rt.gate
+      ? await rt.gate
+          .statesOf(owner, [
+            ...kept.map((m) => ({ media: m })),
+            ...exported.map((e) => ({ export: e.job })),
+          ])
+          .catch(() => [])
+      : [];
+    const mark = (i: number, releaseId: string) => {
+      const state = states[i];
       return {
         watermarked: state?.watermarked ?? false,
         release_credits: state?.watermarked ? (state.release_credits ?? null) : null,
         released_at: releasedAt.get(releaseId) ?? null,
       };
     };
-    for (const m of media) {
-      if (Date.parse(m.expires_at) <= now) continue;
+    for (const [i, m] of kept.entries()) {
       const source = (m.source ?? {}) as { job?: string; job_id?: string };
       files.push({
         kind: 'media',
@@ -450,14 +477,15 @@ export class AdminApi {
         download_url: null,
         page_url: null,
         final_url: null,
-        ...(await mark(m.media_id, source.job ?? source.job_id ?? m.media_id)),
+        ...mark(i, source.job ?? source.job_id ?? m.media_id),
       });
     }
-    for (const job of jobs) {
-      const going = exportOf(job);
-      if (!going?.jobId || going.at <= now) continue;
-      const signed = options.links ? await rt.signOutput(owner, going.jobId, going.name) : null;
-      const marked = await mark(going.jobId, going.jobId);
+    const signs = options.links
+      ? await Promise.all(exported.map((e) => rt.signOutput(owner, e.jobId, e.name)))
+      : [];
+    for (const [i, going] of exported.entries()) {
+      const signed = signs[i] ?? null;
+      const marked = mark(kept.length + i, going.jobId);
       files.push({
         kind: 'export',
         id: going.jobId,

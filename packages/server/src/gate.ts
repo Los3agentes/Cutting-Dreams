@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type BlobKey, defineCollection, floorChanged, OUTPUTS } from '@cuttingfloor/core';
 import { burnMark, type MediaRecord } from '@cuttingfloor/engine';
+import type { Job } from '@cuttingfloor/jobs';
 
 export { REVIEW_CARDS } from '@cuttingfloor/engine';
 
@@ -114,15 +115,9 @@ export class DownloadGate {
     }
     if (!id.startsWith('j_')) return undefined;
     const job = await rt.jobs.store.get(id, owner);
-    const result = job?.result?.structuredContent as
-      | { mime_type?: string; duration_seconds?: number; media_id?: string }
-      | undefined;
-    if (output?.kind === 'export') {
-      if (!job || !PICTURE.test(result?.mime_type ?? '') || !this.#after(output.created_at))
-        return undefined;
-      return priced(id, result?.mime_type ?? '', result?.duration_seconds, output.created_at);
-    }
+    if (output?.kind === 'export') return job ? this.#gatedExport(job, output) : undefined;
     // A create.* job: its file is the media it made.
+    const result = job?.result?.structuredContent as { media_id?: string } | undefined;
     if (result?.media_id) {
       const record = await rt.media.find(owner, result.media_id);
       return record ? this.#gatedMedia(record) : undefined;
@@ -145,6 +140,39 @@ export class DownloadGate {
     if (!gated || (await this.#exempt(owner))) return { watermarked: false };
     if (await this.#released(owner, gated.releaseId)) return { watermarked: false };
     return { watermarked: true, release_credits: gated.credits };
+  }
+
+  /**
+   * The state of many of the owner's files at once, from records the caller already read (its
+   * media, its export jobs): the plan, releases and exports are read once for all of them, and
+   * nothing counts as a use, so reading the states keeps no file longer.
+   */
+  async statesOf(
+    owner: string,
+    files: ReadonlyArray<{ media: MediaRecord } | { export: Job }>,
+  ): Promise<MarkState[]> {
+    if (!files.length) return [];
+    const records = this.#rt.ws.records;
+    const [exempt, released, outputs] = await Promise.all([
+      this.#exempt(owner),
+      records.collection(RELEASES, { owner }).find(),
+      files.some((f) => 'export' in f)
+        ? records.collection(OUTPUTS, { owner }).find()
+        : Promise.resolve([]),
+    ]);
+    if (exempt) return files.map(() => ({ watermarked: false }));
+    const releases = new Set(released.map(({ value }) => value.id));
+    const exports = new Map(outputs.map(({ value }) => [value.id, value]));
+    return files.map((file) => {
+      let gated: Gated | undefined;
+      if ('media' in file) gated = this.#gatedMedia(file.media);
+      else {
+        const output = exports.get(file.export.id);
+        gated = output?.kind === 'export' ? this.#gatedExport(file.export, output) : undefined;
+      }
+      if (!gated || releases.has(gated.releaseId)) return { watermarked: false };
+      return { watermarked: true, release_credits: gated.credits };
+    });
   }
 
   /** Credits the owner has now (null: no cap), or undefined when that can't be told just now. */
@@ -342,6 +370,15 @@ export class DownloadGate {
 
   #after(createdAt: string | undefined): boolean {
     return Boolean(createdAt) && Date.parse(createdAt ?? '') >= this.#from;
+  }
+
+  /** An export has the watermark when its file is a picture. */
+  #gatedExport(job: Job, output: { created_at: string }): Gated | undefined {
+    const result = job.result?.structuredContent as
+      | { mime_type?: string; duration_seconds?: number }
+      | undefined;
+    if (!PICTURE.test(result?.mime_type ?? '') || !this.#after(output.created_at)) return undefined;
+    return priced(job.id, result?.mime_type ?? '', result?.duration_seconds, output.created_at);
   }
 
   /** A media has the watermark when an export, a create.* job or a still made its picture. */
