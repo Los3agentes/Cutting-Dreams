@@ -82,7 +82,7 @@ import {
   measureHearing,
 } from './hearing.ts';
 import { checkQuestions, checkText, jevKeyRequired, PICTURE, pictureSize } from './judge.ts';
-import { soundLabelIndexes, soundsReport } from './listen.ts';
+import { SOUNDS_KIND_WARNING, soundLabelIndexes, soundsReport } from './listen.ts';
 import {
   analyzeTimelinePicture,
   boxFraction,
@@ -296,6 +296,30 @@ function inlineSpeech(result: Record<string, unknown>, mediaId?: string): Record
     speech: rest,
     note: `${_all.length} probabilities are too many to return here; spans has the speech at your min_probability${mediaId ? `, and media.get {include: ['speech']} returns every probability` : '; ask again over a shorter range for every probability'}.`,
   };
+}
+
+/** media.analyze include: the parts of a sounds or speech result the caller asked for. */
+function included(
+  result: Record<string, unknown>,
+  include: ReadonlyArray<'spans' | 'peaks' | 'scores'> | undefined,
+): Record<string, unknown> {
+  if (!include) return result;
+  const out = { ...result };
+  if (out.sounds && typeof out.sounds === 'object') {
+    const s = { ...(out.sounds as Record<string, unknown>) };
+    for (const part of ['spans', 'peaks', 'scores'] as const)
+      if (!include.includes(part)) delete s[part];
+    out.sounds = s;
+  }
+  if (out.speech && typeof out.speech === 'object') {
+    const s = { ...(out.speech as Record<string, unknown>) };
+    if (!include.includes('spans')) delete s.spans;
+    if (!include.includes('scores')) delete s.probabilities;
+    out.speech = s;
+    // Without the scores, there is nothing too long to say so about.
+    if (!include.includes('scores')) delete out.note;
+  }
+  return out;
 }
 
 type LookFrame = JudgedFrame;
@@ -925,7 +949,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
     {
       title: 'Analyze media',
       description: [
-        "Find what is in imported media, or in the sound of an edit, as data for edits. transcript: every word with its time (whisper.cpp on the CPU; the model downloads once). For English the word edges are then aligned to the sound (wav2vec2 forced alignment): a word starts and ends within about 0.05 s of where its letters sound, and an end on a soft consonant (s, t, k, f) or a breath can ring on up to about 0.1 s more; timing_confidence says how clearly each word was heard. Other languages keep whisper's own times, up to about a second off. Short ums and uhs are often missing from the words, while kind speech still detects them as voice. from_seconds and until_seconds transcribe just that stretch: the words come back in the result and are not stored, so the stored transcript (which edits and captions read) stays the whole media's. file: txt also writes the transcript as a file on the cutting floor, with a download url. On a timeline_id, the words of the edit's mix. beats: tempo, beat and downbeat times, and strengths: each beat's onset strength, 0–1 of the strongest (the hardest hits, the drop); also tempo candidates (half and double time show there), a fitted tempo and bar candidates. faces: face boxes over time, e.g. to reframe to 9:16 with clip.set_transform keyframes. track: follow a region you give from a moment on, a box for each sampled time (found false where the subject was lost), as clip.set_transform or clip.set_mask keyframes for a title, sticker or mask to follow. look: your own typed questions about what is on screen, answered on every sampled frame (to find where something happens from plain words, media.seek). silence: stretches quieter than threshold_db for at least min_seconds. scenes: times the picture changes by more than threshold (0–100; hard cuts between ordinary shots score about 10 to 30, see threshold), with each cut's score. speech: the probability that someone is speaking, every 32 ms (Silero VAD), and the spans where it is at least your min_probability; it hears speech, not noise or music, so a cough or a door is not speech. loudness: integrated loudness (LUFS), true peak (dBTP), loudness range (LU), RMS level and noise floor (dBFS) over the whole media or from_seconds to until_seconds; with every_seconds, the level on steps too. To line up two recordings, media.correlate. sounds: what can be heard and when, every 40 ms, for 447 named sounds (video://catalog/sounds: Laughter, Applause, Cough, Sneeze, Music, Speech, Door, Footsteps, Beep…): give labels for the ones you want, or none for every sound that reaches your min_probability; you get each sound's spans and its probability in every frame (a run over the whole media is kept with it; one over from_seconds to until_seconds comes back only). To find a sound you describe in your own words, media.listen. Both find sounds in the media; sound effects to add come from sounds.list. speakers: who speaks when (pyannote and ERes2Net on the CPU, about 10 to 20 s a minute): turns numbered in the order voices are first heard; give speakers (how many) or cluster_threshold. Transcript words then carry their speaker. voice: pitch (YIN, Hz) and level (RMS dBFS) every 0.1 s, and a summary (pitch median and range, level, voiced seconds, words per second from the transcript), e.g. as judge.ask state. colour: per-channel mean and percentiles, luma, white point estimate and clipping (RGB 0–255) of the frame and regions you name, at sampled times. picture: FFmpeg signalstats of every frame over a stretch: luma, chroma, saturation, hue, and ydif, the change from the frame before (a flash or frozen frame shows there). onsets: where the level of any sound jumps (a hit, a clap, a note). notes: the notes one voice or instrument plays or sings (a hum, a bass line). key: a score for each of the 24 keys. spectrum: the level in third-octave bands.",
+        "Find what is in imported media, or in the sound of an edit, as data for edits. transcript: every word with its time (whisper.cpp on the CPU; the model downloads once). For English the word edges are then aligned to the sound (wav2vec2 forced alignment): a word starts and ends within about 0.05 s of where its letters sound, and an end on a soft consonant (s, t, k, f) or a breath can ring on up to about 0.1 s more; timing_confidence says how clearly each word was heard. Other languages keep whisper's own times, up to about a second off. Short ums and uhs are often missing from the words, while kind speech still detects them as voice. from_seconds and until_seconds transcribe just that stretch: the words come back in the result and are not stored, so the stored transcript (which edits and captions read) stays the whole media's. file: txt also writes the transcript as a file on the cutting floor, with a download url. On a timeline_id, the words of the edit's mix. beats: tempo, beat and downbeat times, and strengths: each beat's onset strength, 0–1 of the strongest (the hardest hits, the drop); also tempo candidates (half and double time show there), a fitted tempo and bar candidates. faces: face boxes over time, e.g. to reframe to 9:16 with clip.set_transform keyframes. track: follow a region you give from a moment on, a box for each sampled time (found false where the subject was lost), as clip.set_transform or clip.set_mask keyframes for a title, sticker or mask to follow. look: your own typed questions about what is on screen, answered on every sampled frame (to find where something happens from plain words, media.seek). silence: stretches quieter than threshold_db for at least min_seconds. scenes: times the picture changes by more than threshold (0–100; hard cuts between ordinary shots score about 10 to 30, see threshold), with each cut's score. speech: the probability that someone is speaking, every 32 ms (Silero VAD), and the spans where it is at least your min_probability; it hears speech, not noise or music, so a cough or a door is not speech. loudness: integrated loudness (LUFS), true peak (dBTP), loudness range (LU), RMS level and noise floor (dBFS) over the whole media or from_seconds to until_seconds; with every_seconds, the level on steps too. To line up two recordings, media.correlate. sounds (going on 2026-12-13; use media.listen, which finds any sound you describe in words): 447 named sounds (video://catalog/sounds), their spans and probabilities every 40 ms. speakers: who speaks when (pyannote and ERes2Net on the CPU, about 10 to 20 s a minute): turns numbered in the order voices are first heard; give speakers (how many) or cluster_threshold. Transcript words then carry their speaker. voice: pitch (YIN, Hz) and level (RMS dBFS) every 0.1 s, and a summary (pitch median and range, level, voiced seconds, words per second from the transcript), e.g. as judge.ask state. colour: per-channel mean and percentiles, luma, white point estimate and clipping (RGB 0–255) of the frame and regions you name, at sampled times. picture: FFmpeg signalstats of every frame over a stretch: luma, chroma, saturation, hue, and ydif, the change from the frame before (a flash or frozen frame shows there). onsets: where the level of any sound jumps (a hit, a clap, a note). notes: the notes one voice or instrument plays or sings (a hum, a bass line). key: a score for each of the 24 keys. spectrum: the level in third-octave bands.",
         `With timeline_id instead of media_id, ${TIMELINE_SOUND_ANALYSES.join(', ')} measure the edit's mix and ${TIMELINE_PICTURE_ANALYSES.join(', ')} its picture as it renders (titles, effects and grades included), over from_seconds to until_seconds (timeline seconds); they come back in the result. A source or range with no sound fails with no_audio, naming it.`,
         'Times are media seconds (timeline seconds for a timeline); boxes are fractions of the picture, and a box you give takes units "pixels" too (picture_size gives the size). Results stay with the media (media.get include; the latest run of each kind) except track, silence, scenes, loudness, onsets, notes, key and spectrum, which come back in the result; speech over the whole media is kept (media.get include speech), so asking again with another min_probability or range answers from it. A result too long to return (a long transcript) comes back as its summary and a note: read it in pieces with media.get include and a time range or page.',
         'Long-running: returns a task, or a job_id for job.get.',
@@ -960,6 +984,9 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
       }
       const soundColumns =
         args.kind === 'sounds' && args.labels ? soundLabelIndexes(args.labels) : undefined;
+      // Going on SOUNDS_KIND_ENDS: each use is logged, so we know who still relies on it.
+      if (args.kind === 'sounds')
+        process.stderr.write(`media.analyze sounds: deprecated, used by ${owner}\n`);
       if (args.kind === 'sounds' && args.min_probability === undefined) {
         throw new CfError('bad_request', 'sounds needs a min_probability (0–1)', {
           hint: 'Say what probability counts as heard, e.g. {min_probability: 0.3}; scores give every frame for a second look',
@@ -1083,7 +1110,8 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
             return ok({
               timeline_id: timelineId,
               kind: args.kind,
-              ...inlineSpeech(result),
+              ...included(inlineSpeech(result), args.include),
+              ...(args.kind === 'sounds' ? { warnings: [SOUNDS_KIND_WARNING] } : {}),
             }) as never;
           },
           { ...admit, work: seconds },
@@ -1380,7 +1408,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
               return ok({
                 media_id: mediaId,
                 kind: args.kind,
-                ...inlineSpeech(result, mediaId),
+                ...included(inlineSpeech(result, mediaId), args.include),
               }) as never;
             }
             case 'sounds': {
@@ -1405,7 +1433,8 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
                 media_id: mediaId,
                 kind: args.kind,
                 ...(latest ? { summary: mediaInfo(latest).analyses?.sounds } : {}),
-                sounds: result,
+                ...included({ sounds: result }, args.include),
+                warnings: [SOUNDS_KIND_WARNING],
               }) as never;
             }
             case 'onsets':

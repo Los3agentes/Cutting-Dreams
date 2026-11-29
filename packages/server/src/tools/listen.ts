@@ -101,12 +101,18 @@ export function shortRunsFact(
 }
 
 /**
- * Score values a media.analyze sounds result carries: about 20,000 characters (two decimals
- * each), the size media.analyze keeps every other analysis's data under in a result. The full
- * run, every frame, stays with the media (media.get include sounds). At 60,000 a four-minute file
- * came back as tens of thousands of numbers when the answer was "no music" (2026-11-29).
+ * Score values a sounds result carries (media.analyze sounds, media.listen): about 20,000
+ * characters (two decimals each), the size media.analyze keeps every other analysis's data under
+ * in a result. Longer sound comes back at a coarser step, each value the highest in its step; a
+ * shorter from_seconds to until_seconds gives the detail. At 60,000 a 16-minute film's listen
+ * came back as 55,006 characters, and a four-minute file's analysis as tens of thousands of
+ * numbers when the answer was "no music" (2026-11-27 and 11-29).
  */
-const RESULT_VALUES = 4_000;
+export const RESULT_VALUES = 4_000;
+
+/** media.analyze kind sounds goes on this day; media.listen replaces it. */
+export const SOUNDS_KIND_ENDS = '2026-12-13';
+export const SOUNDS_KIND_WARNING = `media.analyze kind sounds goes on ${SOUNDS_KIND_ENDS}: use media.listen, which finds any sound you describe in words (up to 16 a call, e.g. {music: "music", laugh: "laughter"}) on media or an edit.`;
 
 /**
  * The stored analysis (every frame) and the result (scores coarsened only if they would pass
@@ -161,7 +167,7 @@ export function registerListenTools(server: McpServer, deps: ServerDeps): void {
         'LIMITS. Inside music it hears "music", not drums, instruments or single hits (for hits in music, media.analyze beats). Inside speech it hears "speech", not what is said: words and fillers such as um sound alike to it. A short sound can score higher over a short from_seconds to until_seconds around it.',
         'READING THE RESULT. matches gives, per sound, each run of frames at or above min_probability (default 0.5) with its start, end, peak_seconds and frame (for render.frames; media frames for video, timeline frames for an edit); min_seconds keeps only runs at least that long. peaks gives the highest probability each sound reaches, and scores every probability (step_seconds apart), for your own cut-off; include returns only the parts you name (scores are most of a long result). A sound whose peak stays well under your cut-off is most likely not there; one hovering near it is worth a listen or a lower cut-off. A sound that is there most of the time (a crowd, rain, an engine) comes back as many short runs with its probability near the cut-off throughout: when it is there is not the question, and where its level jumps is media.analyze onsets.',
         "Media or an edit: with media_id, times are the file's own seconds; with timeline_id, it listens to the edit's mix as it plays (cuts, gaps, levels and effects included), over from_seconds to until_seconds, and times are timeline seconds, so a match is where that sound now sits in the edit. A source or range with no sound fails with no_audio, naming it.",
-        'For the 447 sounds with names (Laughter, Applause, Cough, Speech, Music…) as stored data, media.analyze kind sounds. Long-running: returns a task, or a job_id for job.get.',
+        'Long-running: returns a task, or a job_id for job.get.',
       ].join('\n'),
       inputSchema: MediaListenInput,
       outputSchema: withJob(MediaListenResult),
@@ -241,7 +247,7 @@ export function registerListenTools(server: McpServer, deps: ServerDeps): void {
           const step = seriesStep(
             scores.frames,
             names.length,
-            SOUNDS_LIMITS.values,
+            RESULT_VALUES,
             args.step_seconds ?? 0,
           );
           const frameAt = (seconds: number) =>

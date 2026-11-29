@@ -243,7 +243,7 @@ const CATALOGS: Record<string, { title: string; body: unknown | (() => Promise<u
   sounds: {
     title: 'Sounds',
     body: {
-      note: 'media.analyze {kind: "sounds", labels} names sounds from this list (AudioSet-strong, 447 sounds). For a sound described in your own words, media.listen.',
+      note: 'media.analyze {kind: "sounds", labels} names sounds from this list (AudioSet-strong, 447 sounds) until 2026-12-13, when it goes. media.listen finds any sound described in words.',
       labels: SOUND_LABELS,
     },
   },

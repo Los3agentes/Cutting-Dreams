@@ -119,6 +119,7 @@ export const Fit = z
     'contain: whole picture inside the frame, scaled up or down to touch its edges (default); cover: fill the frame, cropping what overflows equally on both sides (move x or y off 0.5 to show another part); fill: stretch; none: its own pixels at sequence size, unscaled (a 300 px logo stays 300 px on a 1920 px sequence), for logos and graphics made to size',
   );
 export const Flip = z.enum(['none', 'horizontal', 'vertical', 'both']);
+export type Flip = z.infer<typeof Flip>;
 
 export const Crop = z
   .object({
@@ -126,12 +127,18 @@ export const Crop = z
     right: z.number().min(0).max(0.99).default(0),
     top: z.number().min(0).max(0.99).default(0),
     bottom: z.number().min(0).max(0.99).default(0),
+    of: z
+      .enum(['frame', 'source'])
+      .optional()
+      .describe(
+        "What the fractions are of. frame (default): the clip's fitted frame, the sequence-shaped box with the picture fitted inside, bars included, as for masks. source: the source picture's own width and height, whatever the fit, scale, flip or sequence shape, so a box in source pixels ÷ the source size crops exactly",
+      ),
   })
   .refine((c) => c.left + c.right < 1 && c.top + c.bottom < 1, {
     message: 'Crop must leave part of the picture: left + right and top + bottom must be under 1',
   })
   .describe(
-    "Hidden from each edge, in fractions of the clip's fitted frame (the sequence-shaped box with the picture fitted inside, bars included, as for masks); the rest stays where it was",
+    'Hidden from each edge, as fractions (see of); the rest stays where it was. The placements in the result give the source pixels that show',
   );
 export type Crop = z.infer<typeof Crop>;
 

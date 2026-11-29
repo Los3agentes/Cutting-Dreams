@@ -22,7 +22,7 @@ import {
 import type { ServerDeps } from '../server.ts';
 import { LOCAL } from './account.ts';
 import { importBundled } from './media.ts';
-import { matchingSkills } from './skills.ts';
+import { rankedSkills } from './skills.ts';
 
 // credits.claim: the first call records the claim on the account, once
 // (record `free-credits` in `account_claims`: the flag, the use case verbatim, the time; never swept, so
@@ -152,8 +152,9 @@ export function registerCreditTools(server: McpServer, deps: ServerDeps): void {
         return undefined;
       });
       // The skills that fit the task, as skills.search would find them: named, so the agent can
-      // read the method before it starts. None when nothing fits or the library can't load.
-      const fits = await matchingSkills(use_case).catch((error: Error) => {
+      // read the method before it starts: the best ranked, for it to judge. None when the library
+      // can't load.
+      const fits = await rankedSkills(use_case).catch((error: Error) => {
         process.stderr.write(`credits.claim: ${deps.owner()}: skills: ${error.message}\n`);
         return [];
       });
@@ -182,6 +183,7 @@ export function registerCreditTools(server: McpServer, deps: ServerDeps): void {
 }
 
 /** At most this many related skills are named in the claim's answer. */
+/** How many of the best-ranked skills the welcome names, for the agent to judge by description. */
 const RELATED_SKILLS = 3;
 /** How many calls are refused for the claim before the account's calls run anyway. */
 export const CLAIM_REFUSALS = 2;

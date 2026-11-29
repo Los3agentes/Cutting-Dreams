@@ -21,19 +21,23 @@ describe('skills', () => {
     expect(client.getInstructions()).toMatch(/skills\.search/);
   });
 
-  it('answers a search with the skills that fit, or the list of every skill when none does', async () => {
+  it('answers a search with every skill, ranked by fit, and no verdict', async () => {
     const client = await connect(env.runtime);
+    const { library } = await skills();
+    const shown = library.skills.filter((s) => !s.hidden).length;
     const got = SkillsSearchResult.parse(
       await ok(client, 'skills.search', { query: 'remove the ums from my video', limit: 20 }),
     );
-    // A match comes first; a miss is the whole list. Either way the skill is there.
-    if (got.matched) expect(got.skills[0]?.slug).toBe('cut-pauses-ums-and-restarts');
-    expect(got.skills.map((s) => s.slug)).toContain('cut-pauses-ums-and-restarts');
+    expect(got.matched).toBe(true);
+    expect(got.skills[0]?.slug).toBe('cut-pauses-ums-and-restarts');
+    expect(got.total).toBe(shown);
     expect(got.skills[0]).not.toHaveProperty('score');
-    const miss = SkillsSearchResult.parse(
+    // Off-topic still ranks every skill: whether any fits is the reader's call.
+    const off = SkillsSearchResult.parse(
       await ok(client, 'skills.search', { query: 'what is the weather in Lisbon tomorrow' }),
     );
-    expect(miss.matched).toBe(false);
+    expect(off.matched).toBe(true);
+    expect(off.total).toBe(shown);
   });
 
   it('pages the list of every skill, with or without a query', async () => {

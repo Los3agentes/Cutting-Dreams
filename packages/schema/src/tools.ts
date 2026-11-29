@@ -1005,6 +1005,13 @@ export const MediaAnalyzeInput = z
       .describe(
         'speech (required): a 32 ms frame with at least this speech probability is speech; sounds (required): a 40 ms frame has the sound when its probability is at least this',
       ),
+    include: z
+      .array(z.enum(['spans', 'peaks', 'scores']))
+      .min(1)
+      .optional()
+      .describe(
+        'sounds and speech: which parts come back: spans, peaks (sounds), scores (every probability, most of a long result). Default all; a whole-media run is kept in full either way',
+      ),
     labels: z
       .array(z.string().min(1).max(100))
       .min(1)
@@ -1698,7 +1705,10 @@ export const MediaAnalyzeResult = z.object({
       min_probability: z.number(),
       spans: z
         .array(z.object({ start: z.number(), end: z.number() }))
-        .describe('Runs of frames at or above min_probability, seconds'),
+        .optional()
+        .describe(
+          'Runs of frames at or above min_probability, seconds. Left out when include leaves it out',
+        ),
       frame_seconds: z.number(),
       from: z.number(),
       probabilities: z
@@ -1716,7 +1726,9 @@ export const MediaAnalyzeResult = z.object({
   notes: NotesAnalysis.optional(),
   key: KeyAnalysis.optional(),
   spectrum: SpectrumAnalysis.optional(),
-  sounds: SoundsAnalysis.optional(),
+  sounds: SoundsAnalysis.partial({ spans: true, peaks: true })
+    .optional()
+    .describe('sounds: spans, peaks and scores, each left out when include leaves it out'),
   speakers: SpeakersAnalysis.optional(),
   voice: VoiceAnalysis.optional(),
   colour: ColourAnalysis.optional(),
@@ -1729,6 +1741,12 @@ export const MediaAnalyzeResult = z.object({
     .string()
     .optional()
     .describe('In place of the analysis when it is too long to return: where to read it'),
+  warnings: z
+    .array(z.string())
+    .optional()
+    .describe(
+      'What to know about this run, such as a kind that is going away and what replaces it',
+    ),
 });
 
 /** Limits that protect the server: the most sound media.correlate reads from each side. */

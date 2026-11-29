@@ -1166,6 +1166,75 @@ describe('what results and errors say back', () => {
     expect(picture.warnings).toEqual([]);
   });
 
+  it('crops by fractions of the source picture, or of the fitted frame by default', async () => {
+    const client = await connect(env.runtime, 'cropsource');
+    // A facecam at x 12–234, y 346–480 of an 854x480 stream, in a vertical sequence.
+    const media = await fakeVideo('cropsource', 'm_aaaaaaaaaaaaaaaaaaaaaaaacs', 854, 480);
+    const { timeline_id: t0 } = await ok<{ timeline_id: string }>(client, 'timeline.create', {
+      sequence: { width: 1080, height: 1920, fps: { num: 25, den: 1 } },
+    });
+    const added = await ok<{ timeline_id: string; clip_id: string }>(client, 'clip.add', {
+      timeline_id: t0,
+      track_id: 't1',
+      media_id: media,
+      av: 'video',
+      preview: 'none',
+    });
+    type Box = { x: number; y: number; w: number; h: number };
+    type Placed = {
+      timeline_id: string;
+      placements: Array<{ frames: Array<{ visible: Box | null; source: Box | null }> }>;
+    };
+    const facecam = { left: 12 / 854, right: 1 - 234 / 854, top: 346 / 480, bottom: 0 };
+    const near = (got: Box | null | undefined, want: Box) => {
+      expect(got).not.toBeNull();
+      for (const k of ['x', 'y', 'w', 'h'] as const) expect(got?.[k]).toBeCloseTo(want[k], 0);
+    };
+    const set = (args: Record<string, unknown>) =>
+      ok<Placed>(client, 'clip.set_transform', {
+        timeline_id: added.timeline_id,
+        clip_id: added.clip_id,
+        preview: 'none',
+        ...args,
+      });
+
+    // Its own pixels, scaled 2 and moved: the box in source pixels is what shows.
+    const none = await set({ fit: 'none', scale: 2, x: 0.9, crop: { ...facecam, of: 'source' } });
+    near(none.placements[0]?.frames[0]?.source, { x: 12, y: 346, w: 222, h: 134 });
+    near(none.placements[0]?.frames[0]?.visible, { x: 142, y: 1172, w: 444, h: 268 });
+    const view = await ok<{ tracks: Array<{ clips: Array<{ transform?: { crop?: unknown } }> }> }>(
+      client,
+      'timeline.get',
+      { timeline_id: none.timeline_id },
+    );
+    expect(view.tracks[0]?.clips[0]?.transform?.crop).toEqual({ ...facecam, of: 'source' });
+
+    // Fitted inside the frame (contain): the same source box, at the fitted size.
+    const contain = await set({ crop: { ...facecam, of: 'source' } });
+    near(contain.placements[0]?.frames[0]?.source, { x: 12, y: 346, w: 222, h: 134 });
+    near(contain.placements[0]?.frames[0]?.visible, { x: 15.18, y: 1094.06, w: 280.75, h: 169.45 });
+
+    // The default is the fitted frame, as before: top 0.4 of a 1080x1920 box whose picture
+    // spans 0.342–0.658 of its height hides 18.4% of the picture, not 40%.
+    const frame = await set({ crop: { top: 0.4 } });
+    near(frame.placements[0]?.frames[0]?.source, { x: 0, y: 88.18, w: 854, h: 391.82 });
+    const source = await set({ crop: { top: 0.4, of: 'source' } });
+    near(source.placements[0]?.frames[0]?.source, { x: 0, y: 192, w: 854, h: 288 });
+    // Naming the default stores the crop as it always was.
+    const named = await set({ crop: { top: 0.4, of: 'frame' } });
+    const got = await ok<{ tracks: Array<{ clips: Array<{ transform?: { crop?: unknown } }> }> }>(
+      client,
+      'timeline.get',
+      { timeline_id: named.timeline_id },
+    );
+    expect(got.tracks[0]?.clips[0]?.transform?.crop).toEqual({
+      left: 0,
+      right: 0,
+      top: 0.4,
+      bottom: 0,
+    });
+  });
+
   it('warns how many clips no longer fill the frame after a sequence change', async () => {
     const client = await connect(env.runtime, 'reshape');
     const wide = await fakeVideo('reshape', 'm_aaaaaaaaaaaaaaaaaaaaaaaawd', 1920, 1080);

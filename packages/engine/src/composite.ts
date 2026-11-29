@@ -10,7 +10,7 @@ import {
   transformAnimates,
   transformAt,
 } from '@cuttingfloor/core';
-import type { BlendMode, StoredClip, StoredMask } from '@cuttingfloor/schema';
+import type { BlendMode, Crop, Flip, StoredClip, StoredMask } from '@cuttingfloor/schema';
 
 // Per-clip compositing for MLT: the qtblend rect/rotation for a clip's transform, and the
 // rotoscoping splines for its crop and mask. Values are baked per frame from @cuttingfloor/core
@@ -370,6 +370,41 @@ function outline(mask: StoredMask, m: MaskState, sw: number, sh: number): BPoint
   }
 }
 
+/**
+ * The share of the fitted frame's width and height the source spans: 1 on the axis where it
+ * touches the box's edges, its aspect over the sequence's (or the inverse) on the other.
+ */
+export function fittedShare(
+  src: { width: number; height: number },
+  frame: { width: number; height: number },
+): [number, number] {
+  const k = src.width / src.height / (frame.width / frame.height);
+  return [Math.min(1, k), Math.min(1, 1 / k)];
+}
+
+/**
+ * A crop's window [left, top, right, bottom] in fractions of the clip's fitted frame, the units
+ * rotoscoping reads: the source fitted (aspect kept) inside a box of the sequence's shape.
+ * `of: "source"` edges are fractions of the source's own pixels, so they are mirrored with the
+ * flip (applied before the crop) and moved into the fitted frame: the axis on which the source is
+ * narrower than the sequence spans only its share of the box, centred.
+ */
+export function cropWindow(
+  crop: Crop,
+  flip: Flip | undefined,
+  src: { width: number; height: number },
+  frame: { width: number; height: number },
+): [number, number, number, number] {
+  let [l, t, r, b] = [crop.left, crop.top, 1 - crop.right, 1 - crop.bottom];
+  if (crop.of !== 'source') return [l, t, r, b];
+  if (flip === 'horizontal' || flip === 'both') [l, r] = [1 - r, 1 - l];
+  if (flip === 'vertical' || flip === 'both') [t, b] = [1 - b, 1 - t];
+  const [kx, ky] = fittedShare(src, frame);
+  const x = (u: number) => 0.5 + (u - 0.5) * kx;
+  const y = (v: number) => 0.5 + (v - 0.5) * ky;
+  return [x(l), y(t), x(r), y(b)];
+}
+
 /** Maps source pixels to 0–1 units of the picture, which is what rotoscoping reads. */
 function placer(src: SourceSize) {
   return (p: Pt): Pt => [r4(p[0] / src.width), r4(p[1] / src.height)];
@@ -415,14 +450,13 @@ export function rotoFilters(
   const op = () => (filters.length || src.alpha ? 'min' : 'clear');
   const crop = clip.transform?.crop;
   if (crop) {
-    const place = placer(src);
-    const [l, t, r, b] = [crop.left, crop.top, 1 - crop.right, 1 - crop.bottom];
+    const [l, t, r, b] = cropWindow(crop, clip.transform?.flip, src, out);
     const pts: BPoint[] = [
       [l, t],
       [r, t],
       [r, b],
       [l, b],
-    ].map(([x, y]) => corner(place([(x as number) * src.width, (y as number) * src.height])));
+    ].map(([x, y]) => corner([r4(x as number), r4(y as number)]));
     filters.push({ spline: JSON.stringify(pts), invert: false, feather: 0, operation: op() });
   }
   const mask = clip.mask;
