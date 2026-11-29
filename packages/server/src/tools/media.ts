@@ -298,6 +298,30 @@ function inlineSpeech(result: Record<string, unknown>, mediaId?: string): Record
   };
 }
 
+/** media.analyze include: the parts of a sounds or speech result the caller asked for. */
+function included(
+  result: Record<string, unknown>,
+  include: ReadonlyArray<'spans' | 'peaks' | 'scores'> | undefined,
+): Record<string, unknown> {
+  if (!include) return result;
+  const out = { ...result };
+  if (out.sounds && typeof out.sounds === 'object') {
+    const s = { ...(out.sounds as Record<string, unknown>) };
+    for (const part of ['spans', 'peaks', 'scores'] as const)
+      if (!include.includes(part)) delete s[part];
+    out.sounds = s;
+  }
+  if (out.speech && typeof out.speech === 'object') {
+    const s = { ...(out.speech as Record<string, unknown>) };
+    if (!include.includes('spans')) delete s.spans;
+    if (!include.includes('scores')) delete s.probabilities;
+    out.speech = s;
+    // Without the scores, there is nothing too long to say so about.
+    if (!include.includes('scores')) delete out.note;
+  }
+  return out;
+}
+
 type LookFrame = JudgedFrame;
 
 type AnalyzeArgs = {
@@ -1083,7 +1107,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
             return ok({
               timeline_id: timelineId,
               kind: args.kind,
-              ...inlineSpeech(result),
+              ...included(inlineSpeech(result), args.include),
             }) as never;
           },
           { ...admit, work: seconds },
@@ -1380,7 +1404,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
               return ok({
                 media_id: mediaId,
                 kind: args.kind,
-                ...inlineSpeech(result, mediaId),
+                ...included(inlineSpeech(result, mediaId), args.include),
               }) as never;
             }
             case 'sounds': {
@@ -1405,7 +1429,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
                 media_id: mediaId,
                 kind: args.kind,
                 ...(latest ? { summary: mediaInfo(latest).analyses?.sounds } : {}),
-                sounds: result,
+                ...included({ sounds: result }, args.include),
               }) as never;
             }
             case 'onsets':

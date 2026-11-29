@@ -209,6 +209,13 @@ describe.skipIf(!ready)('sounds', () => {
       min_probability: 0.5,
     });
     expect(Object.keys(all.sounds.spans)).toContain('Laughter');
+    // include: spans and peaks without the scores; the stored run stays whole.
+    const lean = await job<{ sounds: { spans: object; peaks: object; scores?: unknown } }>(
+      'media.analyze',
+      { media_id: id, kind: 'sounds', min_probability: 0.5, include: ['spans', 'peaks'] },
+    );
+    expect(lean.sounds.scores).toBeUndefined();
+    expect(Object.keys(lean.sounds.spans)).toContain('Laughter');
     const info = await ok<{
       analyses: { sounds: { heard: string[] } };
       sounds: { scores: { values: Record<string, number[]> } };

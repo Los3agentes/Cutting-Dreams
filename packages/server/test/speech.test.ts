@@ -225,6 +225,16 @@ describe.skipIf(!ready)('speech and sound facts', () => {
     });
     const later = (again.structured.speech as { spans: unknown[] }).spans;
     expect(later).toHaveLength(2);
+    // include: the spans alone, without every frame's probability.
+    const spansOnly = await job('media.analyze', {
+      media_id: speech,
+      kind: 'speech',
+      min_probability: 0.5,
+      include: ['spans'],
+    });
+    const lean = spansOnly.structured.speech as { spans: unknown[]; probabilities?: unknown };
+    expect(lean.spans).toHaveLength(3);
+    expect(lean.probabilities).toBeUndefined();
   }, 300_000);
 
   it('answers a stretch without storing it, and writes a transcript file on request', async () => {
