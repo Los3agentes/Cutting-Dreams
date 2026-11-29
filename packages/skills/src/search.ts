@@ -2,19 +2,27 @@ import { CfError } from '@cuttingfloor/schema';
 import { bm25Score, termFrequencies, tokenize } from './bm25.ts';
 import type { Embedder } from './embed.ts';
 import type { Skill } from './library.ts';
-import { contractText, type StoredVector, textHash } from './vectors.ts';
+import { piecesHash, type StoredVector, sentences, skillPieces } from './vectors.ts';
 
 // Hybrid search over skills, as one-mcp searches playbooks (mcp-platform/src/playbooks/
 // hybrid-search.ts there): cosine similarity of sentence embeddings, fused with BM25.
 //
-// Both signals score a skill's contract (name + description: when to use it), never the body.
-// Steps are long prose whose common words saturate BM25 and dilute the embedding; in one-mcp
-// that once matched a restaurant question to calendar playbooks (MVP-72).
+// Both signals score what a skill is for, never its Steps: long prose whose common words
+// saturate BM25 and dilute the embedding (in one-mcp that once matched a restaurant question to
+// calendar playbooks, MVP-72). BM25 reads the contract (name + description). The embedding is
+// chunked in context, as one-mcp searches its history (web/src/lib/conversation-search there):
+// each piece of the skill (skillPieces) is stored as 80% its own vector and 20% the skill's
+// pooled one, the query is split into its sentences and clauses the same way, and a skill scores
+// its best piece against its best part. Measured on the live model with real users' requests:
+// the right skill came first 14 of 15 times (13 with one vector per contract), and the gap to
+// the next skill about doubled ("check my edit before I send it", 0.80 against 0.28).
 
 const SEMANTIC_WEIGHT = 0.6;
 const BM25_WEIGHT = 0.4;
 /** BM25 at or above this counts as a full keyword match. */
 const BM25_SATURATION = 10;
+/** A piece's or a query part's own share of its search vector; the rest is its whole. */
+const FOCUS_WEIGHT = 0.8;
 // No floor: every skill comes back ranked with its score, and the caller decides what fits.
 // Seen with all-MiniLM-L6-v2: asks for a skill in other words score 0.27 to 0.39, generic
 // video asks 0.15 to 0.23, off-topic ones below 0.1. Keywords alone (no model) need a match.
@@ -24,7 +32,7 @@ export interface SkillMatch {
   name: string;
   description: string;
   score: number;
-  /** Cosine of the query and the contract; null without the model. */
+  /** Cosine of the query's best part and the skill's best piece; null without the model. */
   semantic: number | null;
   /** BM25 of the query against the contract, 0 to 1. */
   keyword: number;
@@ -32,7 +40,8 @@ export interface SkillMatch {
 
 interface Entry {
   skill: Skill;
-  vector: Float32Array | null;
+  /** One search vector per piece; null without the model. */
+  vectors: Float32Array[] | null;
   terms: Map<string, number>;
   length: number;
 }
@@ -43,19 +52,44 @@ const words = (slug: string) => slug.replace(/-/g, ' ');
 const lexicalText = (s: Pick<Skill, 'slug' | 'name' | 'description'>) =>
   `${s.name} ${words(s.name)} ${words(s.slug)}\n${s.description}`;
 
-function cosine(a: Float32Array, b: Float32Array): number {
-  let dot = 0;
-  let na = 0;
-  let nb = 0;
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i] as number;
-    const y = b[i] as number;
-    dot += x * y;
-    na += x * x;
-    nb += y * y;
+function unit(v: Float32Array): Float32Array {
+  let n = 0;
+  for (const x of v) n += x * x;
+  n = Math.sqrt(n);
+  return n === 0 ? v : v.map((x) => x / n);
+}
+
+/** Cosine of two unit vectors. */
+function dot(a: Float32Array, b: Float32Array): number {
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d += (a[i] as number) * (b[i] as number);
+  return d;
+}
+
+/** The pooled direction of some vectors: the mean of their unit vectors, made unit. */
+function pooled(vectors: Float32Array[]): Float32Array {
+  const sum = new Float32Array(vectors[0]?.length ?? 0);
+  for (const v of vectors) {
+    const u = unit(v);
+    for (let i = 0; i < u.length; i++) sum[i] = (sum[i] as number) + (u[i] as number);
   }
-  const d = Math.sqrt(na) * Math.sqrt(nb);
-  return d === 0 ? 0 : dot / d;
+  return unit(sum);
+}
+
+/** A piece's search vector: FOCUS_WEIGHT of its own direction, the rest its whole's. */
+function inContext(piece: Float32Array, whole: Float32Array): Float32Array {
+  const own = unit(piece);
+  const ctx = unit(whole);
+  return unit(own.map((x, i) => FOCUS_WEIGHT * x + (1 - FOCUS_WEIGHT) * (ctx[i] as number)));
+}
+
+/** A query's parts: its sentences and clauses of two words or more, or the whole when it has one. */
+function queryParts(query: string): string[] {
+  const parts = sentences(query)
+    .flatMap((s) => s.split(/\s*[;—–]\s*|,\s+(?:and\s+)?/))
+    .map((p) => p.trim())
+    .filter((p) => p.split(/\s+/).length >= 2);
+  return parts.length > 1 ? parts : [query];
 }
 
 /** The skills, indexed in memory. Built once: the library ships in the image and never changes. */
@@ -83,22 +117,35 @@ export class SkillIndex {
     stored: ReadonlyMap<string, StoredVector> = new Map(),
   ): Promise<SkillIndex> {
     const shown = skills.filter((s) => !s.hidden);
-    let vectors: Float32Array[] | null = null;
+    let vectors: Float32Array[][] | null = null;
     let computed = 0;
     if (embedder) {
-      const texts = shown.map(contractText);
+      const pieces = shown.map(skillPieces);
       const kept = shown.map((s, i) => {
         const hit = stored.get(s.slug);
-        return hit && hit.hash === textHash(texts[i] as string) ? hit.vector : null;
+        const own = pieces[i] as string[];
+        return hit && hit.hash === piecesHash(own) && hit.vectors.length === own.length
+          ? hit.vectors
+          : null;
       });
       const missing = kept.flatMap((v, i) => (v ? [] : [i]));
       try {
         const fresh = missing.length
-          ? await embedder.embed(missing.map((i) => texts[i] as string))
+          ? await embedder.embed(missing.flatMap((i) => pieces[i] as string[]))
           : [];
-        for (const [j, i] of missing.entries()) kept[i] = fresh[j] ?? null;
+        let next = 0;
+        for (const i of missing) {
+          const n = (pieces[i] as string[]).length;
+          kept[i] = fresh.length >= next + n ? fresh.slice(next, next + n) : null;
+          next += n;
+        }
         computed = missing.length;
-        vectors = kept.every((v) => v) ? (kept as Float32Array[]) : null;
+        vectors = kept.every((v) => v)
+          ? (kept as Float32Array[][]).map((own) => {
+              const whole = pooled(own);
+              return own.map((v) => inContext(v, whole));
+            })
+          : null;
       } catch {
         vectors = null;
       }
@@ -107,7 +154,7 @@ export class SkillIndex {
       const terms = termFrequencies(tokenize(lexicalText(skill)));
       let length = 0;
       for (const f of terms.values()) length += f;
-      return { skill, vector: vectors?.[i] ?? null, terms, length };
+      return { skill, vectors: vectors?.[i] ?? null, terms, length };
     });
     const index = new SkillIndex(entries, vectors ? embedder : null);
     index.vectors = vectors
@@ -137,12 +184,20 @@ export class SkillIndex {
     if (!q || !this.#entries.length) return [];
     // Hyphens split, so "talking-head" in a query matches "talking head" in a contract.
     const terms = termFrequencies(tokenize(q.replace(/-/g, ' ')));
-    let vector: Float32Array | null = null;
+    // The whole query, then each part in its context: one embedding call.
+    let parts: Float32Array[] | null = null;
     if (this.#embedder) {
       try {
-        [vector = null] = await this.#embedder.embed([q]);
+        const texts = queryParts(q);
+        const got = await this.#embedder.embed(texts.length > 1 ? [q, ...texts] : [q]);
+        const whole = got[0];
+        parts = whole
+          ? got.length > 1
+            ? got.slice(1).map((p) => inContext(p, whole))
+            : [unit(whole)]
+          : null;
       } catch {
-        vector = null;
+        parts = null;
       }
     }
     const n = this.#entries.length;
@@ -150,7 +205,10 @@ export class SkillIndex {
       .map((e): SkillMatch => {
         const bm25 = bm25Score(terms, e.terms, e.length, this.#avgLength, n, this.#df);
         const keyword = Math.min(bm25 / BM25_SATURATION, 1);
-        const semantic = vector && e.vector ? cosine(vector, e.vector) : null;
+        let semantic: number | null = null;
+        if (parts && e.vectors)
+          for (const p of parts)
+            for (const v of e.vectors) semantic = Math.max(semantic ?? -1, dot(p, v));
         const score =
           semantic === null ? keyword : SEMANTIC_WEIGHT * semantic + BM25_WEIGHT * keyword;
         return {
