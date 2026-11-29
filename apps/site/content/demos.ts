@@ -1944,7 +1944,7 @@ const JINGLE: Demo = {
 const HOOPS: Demo = {
   id: 'hoops',
   slug: 'make-a-basketball-highlight-reel-with-music',
-  title: 'Turn a full NBA game into a 60-second hype reel, cut to music made for it',
+  title: 'Turn raw game footage into a highlight reel',
   description:
     'Claude is given the full game highlights of the Cavaliers at the Knicks, 16 minutes from the NBA’s YouTube channel, and asked to sell the excitement of an NBA game in 60 seconds: 15 seconds from each quarter, with a hip-hop beat that fits. cuttingfloor finds the plays, the crowd’s roars and the score graphic, cuts every play on the beat, lets the announcers’ best calls come through the music, and puts a comic-book burst and a cha-ching on every basket.',
   steps: [
