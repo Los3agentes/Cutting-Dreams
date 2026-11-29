@@ -38,7 +38,7 @@ export const SkillsSearchInput = z.object({
     .max(500)
     .optional()
     .describe(
-      'What the user wants done, in their words, e.g. "remove the ums from my video". Without it, the list of every skill',
+      'What the user wants done, in English (translated if they wrote in another language), close to their words, e.g. "remove the ums from my video". Without it, the list of every skill',
     ),
   limit: z
     .number()

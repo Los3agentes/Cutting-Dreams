@@ -18,7 +18,7 @@ export const QA_SKILL = 'how-to-qa-a-video-or-image-edit-before-delivery';
 export const QA_SKILL_NOTE = `Before it goes to the user, check it against their request with the QA skill: skills.get {slug: "${QA_SKILL}"}.`;
 
 /**
- * The skills that fit a request in the user's words, best first: at or above `min` (skills.search's
+ * The skills that fit a request (in English), best first: at or above `min` (skills.search's
  * own floor unless a caller asks for a looser one).
  */
 export async function matchingSkills(
@@ -41,7 +41,7 @@ export function registerSkillTools(server: McpServer): void {
     {
       title: 'Find a skill',
       description:
-        "Find step-by-step instructions for a common job, written for you to follow with these tools: cutting the pauses, ums and restarts out of a talking video, for one. Search in the user's words: the skills that fit come back, best first. When none fits, or with no query, the answer is the list of every skill, a page at a time, to choose from by description. Read one with skills.get, then follow its Steps.",
+        "Find step-by-step instructions for a common job, written for you to follow with these tools: cutting the pauses, ums and restarts out of a talking video, for one. Search in English, close to the user's words: the skills that fit come back, best first. When none fits, or with no query, the answer is the list of every skill, a page at a time, to choose from by description. Read one with skills.get, then follow its Steps.",
       inputSchema: SkillsSearchInput,
       outputSchema: SkillsSearchResult,
       annotations: {
