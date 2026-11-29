@@ -151,6 +151,11 @@ export async function transcribe(
         '-i',
         `file:${file}`,
         '-vn',
+        // whisper.cpp scales the whole recording to its loudest moment: on a long one, a roar
+        // later on left a quieter opening unheard and it looped one made-up line for minutes.
+        // Evened-out levels keep every stretch audible; times don't move.
+        '-af',
+        'dynaudnorm',
         '-ac',
         '1',
         '-ar',
