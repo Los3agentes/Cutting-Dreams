@@ -6,7 +6,7 @@
 //
 // CF_KEY is the guest account's script key (kazi-guests@mvp2o.com). With no urls it warms every
 // demo clip that has one (DEMO_CLIPS in packages/server/src/samples.ts). Each is imported, then
-// analysed for what the demos read first (transcript, scenes, speech); it prints each media_id.
+// analysed for what the demos read first (transcript, speech); it prints each media_id.
 
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { DEMO_CLIPS } from '../packages/server/src/samples.ts';
@@ -23,7 +23,7 @@ if (!key) throw new Error("Set CF_KEY to the guest account's script key");
 if (!urls.length) throw new Error('No demo clip has a url; give the file url of each to warm');
 
 /** What each demo's playbook reads before its first cut. */
-const KINDS = ['transcript', 'scenes', 'speech'] as const;
+const KINDS = ['transcript', 'speech'] as const;
 
 type Rec = Record<string, unknown>;
 const client = new Client({ name: 'warm-demo-flows', version: '0' });

@@ -117,6 +117,14 @@ export interface MediaConfig {
   uploadPage?: string;
   /** Told of each media as it becomes ready (imported, created or shared), never awaited. */
   onReady?: (owner: string, record: MediaRecord) => void;
+  /**
+   * Ready media another account holds that an import of these bytes may share (files and
+   * analyses), when the owner has none of its own. The caller decides which bytes qualify.
+   */
+  sharedFrom?: (
+    owner: string,
+    fingerprint: string,
+  ) => Promise<{ owner: string; record: MediaRecord } | undefined>;
 }
 
 export type Progress = (fraction: number, message: string) => void;
@@ -739,6 +747,10 @@ export class MediaLibrary {
       if (known && known.media_id !== record.media_id && known.status === 'ready') {
         return await this.#share(owner, record, known, progress);
       }
+      const elsewhere = await this.config.sharedFrom?.(owner, record.fingerprint);
+      if (elsewhere && elsewhere.owner !== owner && elsewhere.record.status === 'ready') {
+        return await this.#share(owner, record, elsewhere.record, progress, elsewhere.owner);
+      }
       // A web font (WOFF, WOFF2) is used as the TrueType or OpenType font it packs.
       const unpacked = await unwrapWebFont(
         file,
@@ -854,11 +866,18 @@ export class MediaLibrary {
     record: MediaRecord,
     known: MediaRecord,
     progress: Progress,
+    /** The account known is in, when it is another's (sharedFrom). */
+    from = owner,
   ): Promise<MediaRecord> {
-    progress(0.5, `same file as ${known.media_id}, already imported`);
+    progress(
+      0.5,
+      from === owner
+        ? `same file as ${known.media_id}, already imported`
+        : 'a known file, already imported',
+    );
     const { blobs } = this.#ws;
     const mine = `${this.prefix(owner, record.media_id)}/`;
-    const theirs = `${this.prefix(owner, known.media_id)}/`;
+    const theirs = `${this.prefix(from, known.media_id)}/`;
     // In an object store a media's files are not under its own prefix, and may be another's.
     const held = (ref: string | null): ref is BlobKey =>
       isBlob(ref) && (blobs.remote || ref.startsWith(theirs));
@@ -880,20 +899,20 @@ export class MediaLibrary {
     record.mezzanine = held(known.mezzanine) ? await shared(known.mezzanine) : null;
     record.proxy = held(known.proxy) ? await shared(known.proxy) : null;
     record.analysis = known.analysis;
-    const from = this.#analyses(owner, known.media_id);
+    const source = this.#analyses(from, known.media_id);
     const to = this.#analyses(owner, record.media_id);
-    for (const name of await from.ids()) {
+    for (const name of await source.ids()) {
       try {
         // Read and written whole: one that does not parse is not brought along, and a reader
         // of the new media never meets half of one.
-        const value = await from.get(name);
+        const value = await source.get(name);
         if (value !== undefined) await to.put(name, value);
       } catch {
         // One analysis that can't be read is left behind; the rest come along.
       }
     }
     // Its search index too, when known has one: the same picture indexes the same.
-    const search = `${blobs.keys.derived(owner, known.media_id, 'search')}/`;
+    const search = `${blobs.keys.derived(from, known.media_id, 'search')}/`;
     for (const { key } of await blobs.list(search)) {
       const name = key.slice(search.length);
       if (name.endsWith('.part') || name.includes('/')) continue;
