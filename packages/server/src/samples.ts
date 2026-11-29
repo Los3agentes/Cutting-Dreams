@@ -207,20 +207,50 @@ export const SAMPLES: Sample[] = [
   },
 ];
 
+/** A clip one of our demos opens with: its Kazi share and the task its sign-ups are activated with. */
+export interface DemoClip extends Sample {
+  /** The Kazi share code of the demo it opens. */
+  share: string;
+  /** The claim's use case for an account that signs up through the demo. */
+  task: string;
+  /** Where the clip is fetched from when it is too big to ship (then `file` is only its name). */
+  url?: string;
+}
+
 /**
  * Clips a demo of ours opens with, registered on purpose and never offered by the router: the
- * account is activated with one when it signs up through that demo, so the clip is in its library
- * before the demo starts. Another demo video is another entry and its file under assets/onboarding/.
+ * account is activated with one when it signs up through that demo (found by its share code), so
+ * the clip is in its library before the demo starts. Another demo video is another entry and its
+ * file under assets/onboarding/, or its url for one too big to ship (a whole game). The first is
+ * the one for a share code no entry names.
  */
-export const DEMO_CLIPS: Sample[] = [
+export const DEMO_CLIPS: DemoClip[] = [
   {
     slug: 'kazi-demo',
     file: 'big-buck-bunny-ending.mp4',
     shows: 'the last minute of Big Buck Bunny, an open animated film',
     fits: '',
     starter: 'Give this ending a happier ending.',
+    share: 'PsFVYwBiOA',
+    task: 'Kazi live demo: give the Big Buck Bunny ending a happier ending',
+  },
+  {
+    slug: 'kazi-demo-sports',
+    // The NBA's Cavaliers at Knicks full game highlights (YouTube ijXNLi63Xxw), 16:22 at 720p,
+    // too big to ship: a Kazi platform file (sha256 ceaeb666…6799).
+    file: 'cavaliers-at-knicks-full-game-highlights.mp4',
+    url: 'https://app.apifunnel.ai/s/QhgLAJmbZZ',
+    shows: 'the Cavaliers at the Knicks, full game highlights with the announcers and the crowd',
+    fits: '',
+    starter: 'Make a highlight reel from this game.',
+    share: 'qN1JQMzkP4',
+    task: 'Kazi live demo: a highlight reel from a whole game',
   },
 ];
+
+/** The demo clip for a Kazi share code: its own entry, or the first for any other. */
+export const demoClipFor = (share: string): DemoClip =>
+  DEMO_CLIPS.find((clip) => clip.share === share) ?? (DEMO_CLIPS[0] as DemoClip);
 
 /** A sample's file on disk. */
 export const samplePath = (sample: Sample) =>

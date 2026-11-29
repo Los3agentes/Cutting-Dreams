@@ -8,6 +8,7 @@ import {
   activateWithDemo,
   billedSeconds,
   DRAIN_RETRY_SECONDS,
+  demoClipFor,
   drainingError,
   listHeld,
   type MeterEntry,
@@ -80,7 +81,6 @@ const SPENT_TTL_MS = 60 * 24 * 3_600_000;
 // How often new accounts are looked at: a fallback welcome arrives within this of signing up.
 const SWEEP_MS = 10 * 60_000;
 /** The task a sign-up through the Kazi demo is activated with: the demo's own. */
-const KAZI_DEMO_TASK = 'Kazi live demo: give the Big Buck Bunny ending a happier ending';
 // The hour (UTC) the day's file reminders go: afternoon in Europe, morning in the Americas.
 const EXPIRY_HOUR_UTC = 15;
 
@@ -990,10 +990,10 @@ export class Lifecycle {
       return json(res, 503, { error: 'the account could not be read just now' });
     }
     if (!user.email || !user.email_verified) return json(res, 403, { error: 'email_unverified' });
-    // Activated with the demo's clip in their library while Kazi makes the link, and done before
+    // Activated with the clip of the demo they came from (by its share code) in their library while Kazi makes the link, and done before
     // the link is answered, so Kazi's first call finds it ready instead of importing it. Kazi's
     // own credits.claim still activates them if this fails.
-    const activated = activateWithDemo(this.#o.runtime, owner, KAZI_DEMO_TASK, 'kazi-demo').catch(
+    const activated = activateWithDemo(this.#o.runtime, owner, demoClipFor(share)).catch(
       (error: Error) =>
         process.stderr.write(`lifecycle: ${owner}: kazi demo clip: ${error.message}\n`),
     );

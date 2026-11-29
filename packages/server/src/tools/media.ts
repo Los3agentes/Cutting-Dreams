@@ -1731,6 +1731,22 @@ export async function importBundled(
 }
 
 /**
+ * Imports a file from its url (a demo clip too big to ship) into the owner's library, as
+ * media.import would, without admission or billing: the job carries `unbilled`.
+ */
+export async function importLinked(
+  rt: ServerDeps['runtime'],
+  owner: string,
+  url: string,
+  name: string,
+  unbilled: string,
+): Promise<{ record: MediaRecord; job: Job }> {
+  const record = await rt.media.create(owner, { url }, name);
+  const job = await startIngest(rt, owner, record, {}, { meta: { unbilled } });
+  return { record, job };
+}
+
+/**
  * Imports a complete staged upload as media (a take score.record placed): the upload becomes the
  * media's file, as media.import does it, and its processing job starts.
  */

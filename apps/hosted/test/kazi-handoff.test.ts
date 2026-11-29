@@ -22,6 +22,7 @@ const ACCOUNT_KEY = 'account-key-0123456789abcdef';
 const KAZI_KEY = 'kazi-service-key-0123456789';
 const VERIFIED = 'user_01ABCDEFGHJKMNPQRSTVWXYZ01';
 const UNVERIFIED = 'user_01ABCDEFGHJKMNPQRSTVWXYZ02';
+const OTHER = 'user_01ABCDEFGHJKMNPQRSTVWXYZ03';
 let base: string;
 let server: Server;
 let runtime: Runtime;
@@ -39,6 +40,7 @@ const users = new Map([
     },
   ],
   [UNVERIFIED, { id: UNVERIFIED, email: 'who@example.com', email_verified: false, metadata: {} }],
+  [OTHER, { id: OTHER, email: 'fan@example.com', email_verified: true, metadata: {} }],
 ]);
 const asked: Array<{ auth: string | null; body: Record<string, unknown> }> = [];
 let kaziStatus = 200;
@@ -177,6 +179,15 @@ describe('kazi handoff', () => {
     // A second hand-off keeps the clip it has.
     await handoff({ user: VERIFIED, share_code: 'PsFVYwBiOA' });
     expect(await runtime.media.list(VERIFIED)).toHaveLength(1);
+  });
+
+  it('activates with the first demo clip for a share code no clip names', async () => {
+    const res = await handoff({ user: OTHER, share_code: '2XDlD9QfXx' });
+    expect(res.status).toBe(200);
+    const named = await runtime.ws.records
+      .collection(ONBOARDING, { owner: OTHER })
+      .get('onboarding');
+    expect(named?.sample).toBe('kazi-demo');
   });
 
   it('leaves out a via that is not an app name, and still answers', async () => {

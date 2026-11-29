@@ -36,6 +36,7 @@ import { SearchIndexer } from './indexer.ts';
 import { METER, METER_TTL_MS, type MeterEntry, meterJob, meterJudgments } from './meter.ts';
 import { Outputs } from './outputs.ts';
 import { LEAD, leadWith } from './result.ts';
+import { DEMO_CLIPS } from './samples.ts';
 import {
   MongoSoundLibrary,
   RemoteSoundLibrary,
@@ -104,6 +105,13 @@ export interface DownloadDay {
 export interface RuntimeConfig {
   /** Data root: timelines, media, jobs, outputs and caches, all with TTLs. */
   dataDir: string;
+  /**
+   * The account Kazi's demo guests use, where demo clips are kept imported and analysed: another
+   * account's import of a demo clip shares that copy's files and analyses (never anything else).
+   */
+  demoOwner?: string;
+  /** The demo clips' urls (default: DEMO_CLIPS'), the only media demoOwner shares. */
+  demoUrls?: string[];
   /** `local`: one user, path imports from media roots, exports copied to `exportsDir`. */
   mode: 'local' | 'hosted';
   /** Base URL clients reach this server on, for signed output links. */
@@ -284,6 +292,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): RuntimeConf
   // The look-only name from before judge.ask still sets the shared budget.
   return {
     dataDir: env.CUTTINGFLOOR_DATA ?? '/data',
+    ...(env.CUTTINGFLOOR_DEMO_OWNER ? { demoOwner: env.CUTTINGFLOOR_DEMO_OWNER } : {}),
     mode,
     publicUrl: (env.CUTTINGFLOOR_PUBLIC_URL ?? `http://127.0.0.1:${port}`).replace(/\/$/, ''),
     mediaRoots:
@@ -453,6 +462,15 @@ export class Runtime {
       ...(config.mediaHostPath ? { hostFolders: { '/media/videos': config.mediaHostPath } } : {}),
       ...(config.uploadPage ? { uploadPage: config.uploadPage } : {}),
       onReady: (owner, record) => this.indexer.enqueue(owner, record.media_id),
+      ...(config.demoOwner
+        ? {
+            sharedFrom: demoCopy(
+              config.demoOwner,
+              config.demoUrls ?? DEMO_CLIPS.flatMap((clip) => (clip.url ? [clip.url] : [])),
+              () => this.media,
+            ),
+          }
+        : {}),
     });
     this.indexer = new SearchIndexer(this.media);
     if (config.maxRenders) setRenderLimit(config.maxRenders);
@@ -975,4 +993,16 @@ function exportsInWords<T>(value: T): T {
     for (const c of result.content ?? []) if (c.type === 'text') c.text = text;
   }
   return value;
+}
+
+/** The demo account's ready copy of a demo clip (one of `demoUrls`) holding these bytes. */
+function demoCopy(demoOwner: string, demoUrls: string[], media: () => MediaLibrary) {
+  const urls = new Set(demoUrls);
+  return async (_owner: string, fingerprint: string) => {
+    if (!urls.size) return undefined;
+    const record = await media().findByFingerprint(demoOwner, fingerprint);
+    return record && 'url' in record.source && urls.has(record.source.url)
+      ? { owner: demoOwner, record }
+      : undefined;
+  };
 }

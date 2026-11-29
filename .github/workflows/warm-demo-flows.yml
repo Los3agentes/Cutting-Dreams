@@ -1,0 +1,29 @@
+name: Warm demo flows
+
+# Keeps each demo clip that has a url imported and analysed on the account Kazi's guest chats use,
+# so a guest's arrival import comes back analysed. Media goes 7 days after last use; every 3 days
+# keeps it.
+on:
+  schedule:
+    - cron: '17 6 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  warm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/warm-demo-flows.ts
+        env:
+          CF_KEY: ${{ secrets.CF_GUESTS_KEY }}
