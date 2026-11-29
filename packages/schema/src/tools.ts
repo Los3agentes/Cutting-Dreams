@@ -1741,6 +1741,12 @@ export const MediaAnalyzeResult = z.object({
     .string()
     .optional()
     .describe('In place of the analysis when it is too long to return: where to read it'),
+  warnings: z
+    .array(z.string())
+    .optional()
+    .describe(
+      'What to know about this run, such as a kind that is going away and what replaces it',
+    ),
 });
 
 /** Limits that protect the server: the most sound media.correlate reads from each side. */
