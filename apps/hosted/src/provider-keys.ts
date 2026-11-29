@@ -83,13 +83,11 @@ export class ProviderKeys implements SavedKeys {
   async #write(owner: string, provider: ProviderId, sealed: string | null): Promise<void> {
     if (!SAVABLE.includes(provider)) throw new Error(`No key can be saved for ${provider}`);
     const path = `/user_management/users/${encodeURIComponent(owner)}`;
-    await oneWriteAtATime(owner, async () => {
-      const read = (await this.#workos(path)).metadata ?? {};
-      const metadata = { ...(read as Record<string, string>) };
-      if (sealed) metadata[`key_${provider}`] = sealed;
-      else delete metadata[`key_${provider}`];
-      await this.#workos(path, { method: 'PUT', body: { metadata } });
-    });
+    // WorkOS merges an update into the metadata it holds: only the key's own field is sent, and
+    // null is what removes it (a field left out stays).
+    await oneWriteAtATime(owner, () =>
+      this.#workos(path, { method: 'PUT', body: { metadata: { [`key_${provider}`]: sealed } } }),
+    );
     this.#cache.delete(owner);
   }
 

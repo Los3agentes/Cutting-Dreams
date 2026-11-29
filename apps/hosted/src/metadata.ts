@@ -1,8 +1,9 @@
-// WorkOS keeps a user's metadata as one object, and an update replaces it whole. Two updates that
-// each read it, add a field and write it back lose one of the fields when they overlap: an app's
-// first request marks both `first_call_at` and `first_client`, and the later write erased the
-// other. So every metadata write this server makes runs through one queue per user, each reading
-// the metadata after the one before it wrote.
+// WorkOS keeps a user's metadata as one object. Two updates that each read it, add a field and
+// write it back lost one of the fields when they overlapped: an app's first request marks both
+// `first_call_at` and `first_client`, and the later write erased the other. So every metadata
+// write this server makes runs through one queue per user, each reading the metadata after the
+// one before it wrote. An update is merged into what WorkOS holds (checked 2026-11-28, staging
+// and production): a field left out of it stays, and null is what removes one.
 
 const queues = new Map<string, Promise<unknown>>();
 

@@ -8,7 +8,7 @@ export async function POST(request: Request) {
   if (!user) return Response.redirect(`${origin}/account`, 303);
   const session = await stripe('/v1/billing_portal/sessions', {
     customer: await customerFor(user.id),
-    return_url: `${origin}/account#credits`,
+    return_url: `${origin}/account#buy`,
     ...(process.env.STRIPE_PORTAL_CONFIG
       ? { configuration: process.env.STRIPE_PORTAL_CONFIG }
       : {}),

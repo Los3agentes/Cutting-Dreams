@@ -138,13 +138,18 @@ export async function customerFor(userId: string): Promise<string> {
   return id;
 }
 
-/** Merges fields into the user's WorkOS metadata; an empty value removes the field. */
+/**
+ * Merges fields into the user's WorkOS metadata; an empty value removes the field. WorkOS merges
+ * an update into what it holds, so a field left out stays and only null removes one.
+ */
 export async function setMetadata(userId: string, patch: Record<string, string>): Promise<void> {
-  const path = `/user_management/users/${encodeURIComponent(userId)}`;
-  const user = await workos(path);
-  const metadata = { ...((user.metadata ?? {}) as Record<string, string>), ...patch };
-  for (const [k, v] of Object.entries(metadata)) if (v === '') delete metadata[k];
-  await workos(path, { method: 'PUT', body: { metadata } });
+  const metadata = Object.fromEntries(
+    Object.entries(patch).map(([k, v]) => [k, v === '' ? null : v]),
+  );
+  await workos(`/user_management/users/${encodeURIComponent(userId)}`, {
+    method: 'PUT',
+    body: { metadata },
+  });
 }
 
 /** The pack a form names, or an error for one that isn't ours. */
@@ -172,25 +177,34 @@ export function packMetadata(pack: Pack, userId: string, prefix: string): Record
   };
 }
 
-/** The customer's most recently saved card, if any. */
+/**
+ * The customer's most recently saved card or Link account, if any: the two methods checkout
+ * saves for later charges (the server reads the same, apps/hosted/src/purchase.ts).
+ */
 export async function savedCard(
   customer: string,
-): Promise<{ id: string; brand: string; last4: string } | undefined> {
+): Promise<{ id: string; type: 'card' | 'link' } | undefined> {
   const list = await stripe(
-    `/v1/payment_methods?customer=${encodeURIComponent(customer)}&type=card&limit=1`,
+    `/v1/payment_methods?customer=${encodeURIComponent(customer)}&limit=10`,
   );
-  const pm = (list.data as { id: string; card?: { brand?: string; last4?: string } }[])[0];
-  return pm
-    ? { id: pm.id, brand: pm.card?.brand ?? 'card', last4: pm.card?.last4 ?? '' }
-    : undefined;
+  const pm = (list.data as { id: string; type?: string }[]).find(
+    (m) => m.type === 'card' || m.type === 'link',
+  );
+  return pm ? { id: pm.id, type: pm.type as 'card' | 'link' } : undefined;
 }
 
 /**
- * One click: charges a pack to the saved card with the person here. The payment intent when it
- * went through; undefined when the card needs them (a bank check, a decline), and Checkout takes
- * over.
+ * One click: charges a pack to the saved card with the person here, and Stripe emails the receipt
+ * to `email`. The payment intent when it went through; undefined when the card needs them (a bank
+ * check, a decline), and Checkout takes over.
  */
-export async function buyOnSavedCard(userId: string, customer: string, pack: Pack, nonce: string) {
+export async function buyOnSavedCard(
+  userId: string,
+  customer: string,
+  pack: Pack,
+  nonce: string,
+  email?: string | null,
+) {
   const card = await savedCard(customer);
   if (!card) return undefined;
   try {
@@ -201,8 +215,11 @@ export async function buyOnSavedCard(userId: string, customer: string, pack: Pac
         currency: 'usd',
         customer,
         payment_method: card.id,
+        // Named, or a payment takes cards only and a saved Link account is refused.
+        'payment_method_types[0]': card.type,
         confirm: 'true',
         off_session: 'true',
+        ...(email ? { receipt_email: email } : {}),
         description: `cuttingfloor: ${pack.credits} credits`,
         ...packMetadata(pack, userId, 'metadata'),
         'metadata[reason]': 'one click',
