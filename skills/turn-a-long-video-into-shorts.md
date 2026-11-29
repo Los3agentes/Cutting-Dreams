@@ -1,11 +1,11 @@
 ---
 name: turn-a-long-video-into-shorts
 description: Turn a long video (a gaming stream or a clip from one, a livestream, a podcast, a film, a lecture) into several vertical Shorts, Reels or TikToks with cuttingfloor - one import, the best moments cut to 15 to 60 seconds with the hook first, each reframed to full-screen 9:16 (or the facecam on top and the game below), captioned, and exported once. Use when someone asks for Shorts, Reels, TikToks or clips from a long video or a stream, for its best moments as vertical clips, or to repurpose, clip or cut down a stream, episode or film.
-version: 3
+version: 4
 type: playbook
 source: system
 author: Ken Wiltshire
-related: pan-and-scan:prerequisite, shorts-style-captions:related
+related: pan-and-scan:prerequisite, split-screen:related, shorts-style-captions:related
 ---
 
 # Turn a long video into Shorts
@@ -29,7 +29,7 @@ The techniques are their own skills: pan-and-scan (with subject-tracking) for th
 ## Decision table
 | Situation | Do |
 |---|---|
-| A gaming stream with a facecam in a corner | A stack: the facecam cropped (`crop`) across the top third, the gameplay panned below |
+| A gaming stream with a facecam in a corner | A split screen (split-screen): the facecam across the top, the gameplay below |
 | Music drowns the speech in the transcript | Retime or retype those captions; caption no sound tags |
 | The user names the moments | Use their times; search only what they didn't name |
 | Many Shorts | One import and one set of analyses; one timeline and one export each |
