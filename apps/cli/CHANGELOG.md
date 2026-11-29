@@ -1,5 +1,11 @@
 # cuttingfloor
 
+## 0.82.1
+
+### Patch Changes
+
+- f3f480c: A long recording with loud and quiet stretches (a game with a roaring crowd) is transcribed whole: before, whisper could miss a quieter opening and repeat one made-up line for minutes.
+
 ## 0.82.0
 
 ### Minor Changes
