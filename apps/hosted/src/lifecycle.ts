@@ -24,7 +24,7 @@ import type { ScriptKeys } from './keys.ts';
 import { Insufficient, type Ledger, type Spend } from './ledger.ts';
 import { oneWriteAtATime } from './metadata.ts';
 import { type ProviderKeys, SAVABLE } from './provider-keys.ts';
-import { chargePack, savedCard } from './purchase.ts';
+import { cardName, chargePack, savedCard } from './purchase.ts';
 import type { Rights } from './rights.ts';
 import { forgetRecipient } from './sequence.ts';
 import { jsonBody, share } from './sound-routes.ts';
@@ -366,6 +366,7 @@ export class Lifecycle {
       card,
       key: `${owner}:top-up:${ref}`,
       reason: 'automatic top-up',
+      email: access.email,
     }).catch((error: Error) => ({ ok: false as const, message: error.message }));
     if (!paid.ok) return { ok: false, ...base, message: paid.message };
     const written = await this.#o.ledger.credit(owner, {
@@ -393,10 +394,10 @@ export class Lifecycle {
         to: access.email,
         subject: `Topped up: ${top.credits} credits`,
         lines: [
-          `Your credits were running low, so we bought ${top.credits} credits for $${top.price} on your ${top.card.brand} ending ${top.card.last4}, as you asked.`,
+          `Your credits were running low, so we bought ${top.credits} credits for $${top.price} on your ${cardName(top.card)}, as you asked.`,
           'Your agent keeps working. Change or turn off automatic top-up on your account page.',
         ],
-        action: { label: 'Open your account', url: `${this.#o.accountUrl}#credits` },
+        action: { label: 'Open your account', url: `${this.#o.accountUrl}#buy` },
       });
       return;
     }
@@ -409,7 +410,7 @@ export class Lifecycle {
           `Your credits are running low, and the automatic top-up of ${top.credits} credits for $${top.price} didn’t go through (${top.message}).`,
           'Top up on your account page to keep your agent working; it saves the card for next time.',
         ],
-        action: { label: 'Top up', url: `${this.#o.accountUrl}#credits` },
+        action: { label: 'Top up', url: `${this.#o.accountUrl}#buy` },
       });
     }
     if (mark.crossed) await this.#runningLow(owner, access, mark.crossed);
@@ -432,7 +433,7 @@ export class Lifecycle {
           : 'At zero, everything still works and exports download with a cuttingfloor watermark; removing watermarks waits until you top up.',
         `Top up on your account page: packs start at $${PACKS[0]?.price} for ${PACKS[0]?.credits} credits, and they never expire. Turn on automatic top-up there and this won't stop you again.`,
       ],
-      action: { label: 'Top up', url: `${this.#o.accountUrl}#credits` },
+      action: { label: 'Top up', url: `${this.#o.accountUrl}#buy` },
     });
   }
 

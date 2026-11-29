@@ -64,6 +64,10 @@ interface Pi {
   metadata: Record<string, string>;
 }
 
+const CARD = { id: 'pm_1', type: 'card', card: { brand: 'visa', last4: '4242' } };
+// Paying with Link at checkout saves a Link account, not a card.
+const LINK = { id: 'pm_link', type: 'link', link: { email: 'old@example.com' } };
+
 /** The stand-in Stripe's state, fresh for each store's run. */
 function stripeState() {
   const pi = (
@@ -100,6 +104,8 @@ function stripeState() {
     ],
     charges: [] as Record<string, string>[],
     cardFails: false,
+    // What the customer has saved, newest first, as Stripe lists every type.
+    methods: [CARD] as Record<string, unknown>[],
   };
 }
 
@@ -145,8 +151,7 @@ function stripeApi(url: URL, init?: RequestInit): Response {
         (r) => r.payment_intent === url.searchParams.get('payment_intent'),
       ),
     });
-  if (path === '/v1/payment_methods')
-    return json({ data: [{ id: 'pm_1', card: { brand: 'visa', last4: '4242' } }] });
+  if (path === '/v1/payment_methods') return json({ data: stripe.methods });
   if (path === '/v1/checkout/sessions/cs_test_1')
     return json({ id: 'cs_test_1', payment_intent: 'pi_checkout' });
   return json({ error: { message: 'not found' } }, 404);
@@ -317,7 +322,7 @@ for (const [name, makeLedger, up] of stores) {
         account: {
           plan: string;
           credits: Record<string, number | null>;
-          top_up: { automatic: boolean } | null;
+          top_up: { automatic: boolean; card_saved: boolean } | null;
         };
       };
     const release = async (user: string, file: string) => {
@@ -389,7 +394,16 @@ for (const [name, makeLedger, up] of stores) {
       );
     });
 
+    it('counts a saved card or a saved Link account as saved, and nothing else', async () => {
+      expect((await account(OLD)).account.top_up?.card_saved).toBe(true);
+      stripe.methods = [{ id: 'pm_bank', type: 'us_bank_account' }];
+      expect((await account(OLD)).account.top_up?.card_saved).toBe(false);
+      stripe.methods = [{ id: 'pm_bank', type: 'us_bank_account' }, LINK, CARD];
+      expect((await account(OLD)).account.top_up?.card_saved).toBe(true);
+    });
+
     it('keeps automatic top-up, and buys the pack once at the crossing', async () => {
+      // On Link, the newest saved method, named as the payment's type; the receipt goes by email.
       const res = await fetch(`${base}/account/top-up`, {
         method: 'POST',
         headers: { authorization: `Bearer ${ACCOUNT_KEY}` },
@@ -406,6 +420,9 @@ for (const [name, makeLedger, up] of stores) {
       expect(stripe.charges[0]).toMatchObject({
         amount: '1000',
         customer: 'cus_old',
+        payment_method: 'pm_link',
+        'payment_method_types[0]': 'link',
+        receipt_email: 'old@example.com',
         off_session: 'true',
         'metadata[app]': 'cuttingfloor',
         'metadata[workos_user_id]': OLD,
@@ -422,6 +439,7 @@ for (const [name, makeLedger, up] of stores) {
     });
 
     it('says when the top-up failed, then that credits are out, and never charges again for it', async () => {
+      stripe.methods = [CARD];
       stripe.cardFails = true;
       mail.length = 0;
       const file = await exported(OLD, 55 * 60); // 5 + 25: 30 credits
@@ -435,6 +453,10 @@ for (const [name, makeLedger, up] of stores) {
           'Your credits are used up',
         ]),
       );
+      expect(stripe.charges.at(-1)).toMatchObject({
+        payment_method: 'pm_1',
+        'payment_method_types[0]': 'card',
+      });
       const charges = stripe.charges.length;
       await lifecycle.sweep();
       expect(stripe.charges.length).toBe(charges);

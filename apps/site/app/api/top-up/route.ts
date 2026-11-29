@@ -10,5 +10,5 @@ export async function POST(request: Request) {
   const form = await request.formData();
   const id = String(form.get('pack') ?? '');
   await setTopUp(user.id, id ? packFor(id).id : null);
-  return Response.redirect(`${origin}/account#credits`, 303);
+  return Response.redirect(`${origin}/account#buy`, 303);
 }
