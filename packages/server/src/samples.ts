@@ -234,6 +234,18 @@ export const DEMO_CLIPS: DemoClip[] = [
     share: 'PsFVYwBiOA',
     task: 'Kazi live demo: give the Big Buck Bunny ending a happier ending',
   },
+  {
+    slug: 'kazi-demo-sports',
+    // The NBA's Cavaliers at Knicks full game highlights (YouTube ijXNLi63Xxw), 16:22 at 720p,
+    // too big to ship: a Kazi platform file (sha256 ceaeb666…6799).
+    file: 'cavaliers-at-knicks-full-game-highlights.mp4',
+    url: 'https://app.apifunnel.ai/s/QhgLAJmbZZ',
+    shows: 'the Cavaliers at the Knicks, full game highlights with the announcers and the crowd',
+    fits: '',
+    starter: 'Make a highlight reel from this game.',
+    share: 'qN1JQMzkP4',
+    task: 'Kazi live demo: a highlight reel from a whole game',
+  },
 ];
 
 /** The demo clip for a Kazi share code: its own entry, or the first for any other. */
