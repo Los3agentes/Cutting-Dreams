@@ -22,8 +22,14 @@ const key = process.env.CF_KEY;
 if (!key) throw new Error("Set CF_KEY to the guest account's script key");
 if (!urls.length) throw new Error('No demo clip has a url; give the file url of each to warm');
 
-/** What each demo's playbook reads before its first cut. */
-const KINDS = ['transcript', 'speech'] as const;
+/**
+ * What each demo's playbook reads before its first cut. speech keeps every probability, so the
+ * agent can ask again with its own min_probability and get the stored answer.
+ */
+const KINDS: Array<{ kind: string } & Rec> = [
+  { kind: 'transcript' },
+  { kind: 'speech', min_probability: 0.5 },
+];
 
 type Rec = Record<string, unknown>;
 const client = new Client({ name: 'warm-demo-flows', version: '0' });
@@ -61,10 +67,10 @@ try {
     const mediaId = imported.media_id as string;
     await settled(imported);
     process.stdout.write(`${url}\n  imported ${mediaId} in ${seconds(since)}\n`);
-    for (const kind of KINDS) {
+    for (const analysis of KINDS) {
       since = Date.now();
-      await settled(await call('media.analyze', { media_id: mediaId, kind }));
-      process.stdout.write(`  ${kind} in ${seconds(since)}\n`);
+      await settled(await call('media.analyze', { media_id: mediaId, ...analysis }));
+      process.stdout.write(`  ${analysis.kind} in ${seconds(since)}\n`);
     }
   }
 } finally {
