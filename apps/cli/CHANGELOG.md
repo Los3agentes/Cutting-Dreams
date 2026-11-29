@@ -1,5 +1,13 @@
 # cuttingfloor
 
+## 0.81.10
+
+### Patch Changes
+
+- 993885d: Skill search always returns every skill ranked by fit, with no score deciding whether one "matches"; the welcome after activation names the three best-ranked. `media.analyze` sounds and speech take `include`, so an agent can ask for the spans without every per-frame probability.
+- 3091b11: Crop can now be given in fractions of the source picture itself (`of: "source"`), so a box read off a full-size frame, such as a facecam in the corner of a gameplay recording, crops exactly whatever the fit, size or frame shape. The usual crop is unchanged. The placements an edit reports now also show the right visible area for a crop or mask on a picture stretched to fill the frame or pinned to four corners.
+- 6415606: `media.analyze` kind `sounds` is going on 2026-12-13: `media.listen` finds any sound described in words. Its results now say so. `media.listen` results stay small on long files: the scores come back at a coarser step, and a shorter stretch gives the detail.
+
 ## 0.81.9
 
 ### Patch Changes
