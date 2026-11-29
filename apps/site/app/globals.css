@@ -2811,6 +2811,19 @@ button.link-big {
 .dm-pair video.wide {
   aspect-ratio: 16 / 9;
 }
+/* Someone else's clip in YouTube's player, sized as a wide video would be. */
+.dm-pair iframe.yt,
+.dm-side iframe.yt {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--rule);
+  background: #000;
+}
+.dm-side iframe.yt {
+  max-width: min(100%, 960px);
+}
 .dm-pair-after video {
   border-color: var(--key);
 }
@@ -2862,6 +2875,7 @@ button.link-big {
     max-height: none;
   }
   /* A 16:9 clip in, sized by its width so it sits beside the finished video. */
+  .dm-pair-before iframe.yt,
   .dm-pair-before video.wide {
     width: min(24vw, 360px);
     height: auto;

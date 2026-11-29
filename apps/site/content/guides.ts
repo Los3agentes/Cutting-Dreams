@@ -1094,7 +1094,7 @@ export const GUIDES: Guide[] = [
       'Send your game clips or the whole game and ask ChatGPT, Claude or Kazi for a highlight reel: the plays you name found and cut, slow motion on the big one, names on screen, and music with the cuts on the beat.',
     answer:
       'Connect cuttingfloor to the AI you already use (ChatGPT, Claude or Kazi), send your clips or the whole game, and say which plays you want. Your agent finds them, puts them in the order you choose, slows the big one down, adds names and scores on screen and music with the cuts on the beat, and exports the highlight reel wide or vertical.',
-    updated: '2026-11-27',
+    updated: '2026-11-29',
     steps: [
       {
         title: 'Connect your agent once',
@@ -1125,6 +1125,10 @@ export const GUIDES: Guide[] = [
       'turn-a-gaming-stream-into-shorts',
     ],
     faqs: [
+      {
+        q: 'Can I make a recruiting video for my child?',
+        a: 'Yes: parents use it to show their child’s talent to college coaches, in football, basketball, soccer and other sports. Send the game film, say your child’s number, shirt colour and position, and ask for a recruiting video: a card with their details, the best plays first, and a mark on your child before each play. The guide How to make a recruiting highlight video walks through it.',
+      },
       {
         q: 'Can AI find the highlights in a full game?',
         a: 'It finds what you describe. Name a play or say what to look for (“the three-pointers”, “the save near the end”) and your agent searches the picture, and the commentary if there is one, then shows you frames from each moment before it cuts. Which plays make the reel is your call, and rough times help on a long game.',
@@ -1172,7 +1176,7 @@ export const GUIDES: Guide[] = [
       'Turn game footage into a recruiting video from ChatGPT, Claude or Kazi: a card with your details, your best plays first, an arrow on you before each play, and an MP4 to upload for coaches and scouts.',
     answer:
       'Connect cuttingfloor to the AI you already use (ChatGPT, Claude or Kazi), send your game footage, and say which player you are. Your agent opens with a card of your details, puts your best plays first, freezes before each play with an arrow on you so a coach or scout knows who to watch, and exports an MP4 for you to upload and send.',
-    updated: '2026-11-27',
+    updated: '2026-11-29',
     steps: [
       {
         title: 'Connect your agent once',
@@ -1199,6 +1203,14 @@ export const GUIDES: Guide[] = [
       'Make a recruiting highlight video from these game clips. I’m number 14 in the white shirt, a centre midfielder, class of 2028. Open with a card: my name, position, graduation year, height, club, and my email and my coach’s. Put my best plays first, freeze before each one with an arrow on me, then show the play at full speed. Keep the game sound, no music. Under four minutes, wide.',
     demos: ['make-a-football-player-tribute-edit', 'make-a-basketball-highlight-reel-with-music'],
     faqs: [
+      {
+        q: 'Can a parent make one for their son or daughter?',
+        a: 'Yes, and many recruiting videos are made by a parent. Send the game film you have (filmed from the stands, the school’s film, or downloads from Hudl), then say your child’s number, shirt colour and position, and which plays. Your agent finds them, marks your child before each play, and opens with a card of their details, with your contact and their coach’s. You see a frame from every play before anything is final.',
+      },
+      {
+        q: 'Does it work for college football recruiting?',
+        a: 'Yes. Send full-game film or clips and name the plays: “every catch”, “his sacks”, “the long run in the third quarter”. Coaches often decide in the first minute, so the best plays go first, with a spot or an arrow on your player before the snap. Offence and defence can be two cuts from the same film. Upload the MP4 to Hudl or YouTube and send that link.',
+      },
       {
         q: 'What should a recruiting video include?',
         a: 'An opening card (name, position, graduation year, height, school or club, number, and contact details for you and your coach), then your best plays first, each with a mark showing which player you are. Coaches watch a lot of these and may only see the first minute, so the strongest plays go at the top. Check what your sport and the programs you’re writing to ask for.',
