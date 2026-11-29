@@ -193,7 +193,31 @@ describe.skipIf(!engines)('blind-test regressions', () => {
       'yuv420p',
       join(m, 'blue.mp4'),
     ]);
-    for (const name of ['game', 'face', 'divider', 'blue']) {
+    // A facecam's box (green, x 12–234, y 346–470) in an 854x480 stream, and a portrait picture
+    // whose left quarter is blue.
+    await ff([
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=red:size=854x480:rate=24,drawbox=x=12:y=346:w=222:h=124:color=0x00ff00:t=fill',
+      '-t',
+      '4',
+      '-pix_fmt',
+      'yuv420p',
+      join(m, 'facecam.mp4'),
+    ]);
+    await ff([
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=red:size=1080x1920:rate=24,drawbox=x=0:y=0:w=270:h=1920:color=0x0000ff:t=fill',
+      '-t',
+      '4',
+      '-pix_fmt',
+      'yuv420p',
+      join(m, 'strip.mp4'),
+    ]);
+    for (const name of ['game', 'face', 'divider', 'blue', 'facecam', 'strip']) {
       const ext = name === 'divider' ? 'png' : 'mp4';
       ids[name] = (await importMedia(join(m, `${name}.${ext}`))).media_id;
     }
@@ -308,6 +332,103 @@ describe.skipIf(!engines)('blind-test regressions', () => {
       );
     }
     expect(await look(outer.timeline_id, 60, 1920, points)).toEqual(alone);
+  }, 240_000);
+
+  it('crops by fractions of the source picture: the box in source pixels is what shows', async () => {
+    type Box = { x: number; y: number; w: number; h: number };
+    const crop = async (
+      sequence: { width: number; height: number },
+      media: string | undefined,
+      transform: Record<string, unknown>,
+    ) => {
+      const { timeline_id } = await ok<{ timeline_id: string }>(client, 'timeline.create', {
+        sequence: { ...sequence, fps: { num: 24, den: 1 } },
+      });
+      const added = await ok<{ timeline_id: string; clip_id: string }>(client, 'clip.add', {
+        timeline_id,
+        track_id: 't1',
+        media_id: media,
+        av: 'video',
+        source: { in: 0, out: 48 },
+        preview: 'none',
+      });
+      return ok<{
+        timeline_id: string;
+        placements: Array<{ frames: Array<{ visible: Box | null; source: Box | null }> }>;
+      }>(client, 'clip.set_transform', {
+        timeline_id: added.timeline_id,
+        clip_id: added.clip_id,
+        preview: 'none',
+        ...transform,
+      });
+    };
+    const facecam = {
+      of: 'source',
+      left: 12 / 854,
+      right: 1 - 234 / 854,
+      top: 346 / 480,
+      bottom: 1 - 470 / 480,
+    };
+    // Its own pixels, scaled 2, in a vertical frame: the green box fills x 142–586, y 1172–1420.
+    const none = await crop({ width: 1080, height: 1920 }, ids.facecam, {
+      fit: 'none',
+      scale: 2,
+      x: 0.9,
+      crop: facecam,
+    });
+    expect(none.placements[0]?.frames[0]?.visible).toEqual({ x: 142, y: 1172, w: 444, h: 248 });
+    expect(none.placements[0]?.frames[0]?.source).toEqual({ x: 12, y: 346, w: 222, h: 124 });
+    expect(
+      await look(none.timeline_id, 12, 1920, [
+        [364, 1296],
+        [146, 1176],
+        [582, 1416],
+        [136, 1296],
+        [592, 1296],
+        [364, 1166],
+        [364, 1426],
+      ]),
+    ).toEqual(['green', 'green', 'green', 'black', 'black', 'black', 'black']);
+    // Flipped and fitted to a wide frame: the same source pixels, mirrored.
+    const flipped = await crop({ width: 1920, height: 1080 }, ids.facecam, {
+      flip: 'horizontal',
+      crop: facecam,
+    });
+    expect(flipped.placements[0]?.frames[0]?.source).toEqual({ x: 12, y: 346, w: 222, h: 124 });
+    expect(
+      await look(flipped.timeline_id, 12, 1920, [
+        [1643, 918],
+        [1380, 918],
+        [1902, 918],
+        [1643, 770],
+        [1643, 1064],
+      ]),
+    ).toEqual(['green', 'black', 'black', 'black', 'black']);
+    // Stretched to fill a wide frame: the source's blue quarter goes and nothing else does. A crop
+    // of the fitted frame (the default) is of the source letterboxed in it, whatever the fit:
+    // left 0.25 of it is all bars, so it hides nothing, and the placements say so.
+    const fill = await crop({ width: 1920, height: 1080 }, ids.strip, {
+      fit: 'fill',
+      crop: { left: 0.25, of: 'source' },
+    });
+    expect(fill.placements[0]?.frames[0]?.visible).toEqual({ x: 480, y: 0, w: 1440, h: 1080 });
+    expect(
+      await look(fill.timeline_id, 12, 1920, [
+        [470, 540],
+        [490, 540],
+      ]),
+    ).toEqual(['black', 'red']);
+    const frame = await crop({ width: 1920, height: 1080 }, ids.strip, {
+      fit: 'fill',
+      crop: { left: 0.25 },
+    });
+    expect(frame.placements[0]?.frames[0]?.visible).toEqual({ x: 0, y: 0, w: 1920, h: 1080 });
+    expect(
+      await look(frame.timeline_id, 12, 1920, [
+        [240, 540],
+        [490, 540],
+      ]),
+    ).toEqual(['blue', 'red']);
   }, 240_000);
 
   it('pins a picture to four corners: warped onto the quad, clear outside, cropped first, keyframable', async () => {

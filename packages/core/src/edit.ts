@@ -2365,7 +2365,11 @@ function clipSetTransform(doc: TimelineDoc, a: EditArgsOf<'clip.set_transform'>)
   if (a.crop !== undefined) {
     const c = a.crop;
     if (c === null || (!c.left && !c.right && !c.top && !c.bottom)) delete t.crop;
-    else t.crop = c;
+    else if (c.of === 'frame') {
+      // The default basis is stored as no basis, as timelines from before it were.
+      const { of: _, ...rest } = c;
+      t.crop = rest;
+    } else t.crop = c;
   }
   if (Object.keys(t).length) clip.transform = t;
   else delete clip.transform;

@@ -8,7 +8,7 @@ import {
   transformAt,
 } from '@cuttingfloor/core';
 import type { StoredClip } from '@cuttingfloor/schema';
-import { maskSpline, rectFor, type SourceSize } from './composite.ts';
+import { cropWindow, fittedShare, maskSpline, rectFor, type SourceSize } from './composite.ts';
 
 // Where a clip's picture lands in the frame, in sequence pixels, worked out the way the
 // compositor places it (composite.ts): the fitted and transformed picture box, then what of it
@@ -56,10 +56,9 @@ function placementAt(
   const [rx = 0, ry = 0, rw = 0, rh = 0] = rectFor(clip, s, src, frame);
   // The window left by crop and mask, in fractions of the fitted frame (then of the picture).
   const crop = clip.transform?.crop;
-  let fx0 = crop?.left ?? 0;
-  let fy0 = crop?.top ?? 0;
-  let fx1 = 1 - (crop?.right ?? 0);
-  let fy1 = 1 - (crop?.bottom ?? 0);
+  let [fx0, fy0, fx1, fy1] = crop
+    ? cropWindow(crop, clip.transform?.flip, src, frame)
+    : [0, 0, 1, 1];
   // Only a mask that shows its selection narrows what shows: hide (or invert) leaves its
   // outside, fill and a matte keep the whole picture box. Measured at frame i of the clip.
   const m = clip.mask;
@@ -83,13 +82,13 @@ function placementAt(
     }
   }
   // Crop and mask are fractions of the clip's fitted frame: a box the sequence's shape with the
-  // picture fitted inside it (bars where the shapes differ), centred on the picture. Measured:
-  // a 0.5 x 0.5 mask on a 9:16 picture in a 16:9 frame keeps the picture's whole width.
-  const aspect = frame.width / frame.height;
-  const fw = rw / rh < aspect ? rh * aspect : rw;
-  const fh = rw / rh < aspect ? rh : rw / aspect;
-  const toPicX = (f: number) => Math.min(1, Math.max(0, (rx + rw / 2 - fw / 2 + f * fw - rx) / rw));
-  const toPicY = (f: number) => Math.min(1, Math.max(0, (ry + rh / 2 - fh / 2 + f * fh - ry) / rh));
+  // source fitted inside it, aspect kept (bars where the shapes differ), whatever the fit or
+  // scale; the box is then drawn stretched onto the picture box. Measured: a 0.5 x 0.5 mask on a
+  // 9:16 picture in a 16:9 frame keeps the picture's whole width, and so does a 0.25 crop of a
+  // 9:16 picture filling a 16:9 frame (fit fill).
+  const [kx, ky] = fittedShare(src, frame);
+  const toPicX = (f: number) => Math.min(1, Math.max(0, 0.5 + (f - 0.5) / kx));
+  const toPicY = (f: number) => Math.min(1, Math.max(0, 0.5 + (f - 0.5) / ky));
   if (rw > 0 && rh > 0) {
     fx0 = toPicX(fx0);
     fx1 = toPicX(fx1);
