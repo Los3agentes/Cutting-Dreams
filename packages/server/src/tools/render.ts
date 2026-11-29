@@ -509,7 +509,16 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
           throw new CfError('not_found', `No job ${args.job_id}`, {
             hint: `Finished jobs are kept ${span(KEEP_MS.job)}`,
           });
-        return ok(view(job), extra(job));
+        const shown = ok(view(job), extra(job));
+        // A finished export reads as its own result does: the copies to offer first, in words.
+        const words = (
+          job.result as { content?: Array<{ type: string; text?: string }> } | undefined
+        )?.content?.find((c) => c.type === 'text')?.text;
+        if (mode === 'full' && job.tool === 'export.video' && words?.startsWith('## ')) {
+          const text = shown.content.find((c) => c.type === 'text');
+          if (text?.type === 'text') text.text = words;
+        }
+        return shown;
       }
       const found = await rt.freshLinks(
         await Promise.all(ids.map((id) => rt.jobs.store.get(id, owner))),

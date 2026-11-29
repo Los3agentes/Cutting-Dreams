@@ -370,6 +370,43 @@ describe('the download gate', () => {
     expect(balances.get('alice')).toBe(2);
     await alice.close();
   });
+  it('tells the agent in words which copies to offer: the final copy first, then the review copy', async () => {
+    balances.set('alice', 3);
+    const { jobId } = await exported('alice', 'words.mp4', 'video/mp4', 40);
+    const alice = await connect(KEY);
+    const got = (await alice.callTool({ name: 'job.get', arguments: { job_id: jobId } })) as {
+      structuredContent: { result: { url: string; final_url: string; watermarked: boolean } };
+      content: Array<{ type: string; text?: string }>;
+    };
+    const result = got.structuredContent.result;
+    // The structured result is as the schema says; the text is the Markdown the model reads.
+    expect(result.watermarked).toBe(true);
+    const text = got.content.find((c) => c.type === 'text')?.text ?? '';
+    expect(text.startsWith('## Exported words.mp4')).toBe(true);
+    const final = text.indexOf(
+      '- **Final copy, without watermark** (no QA required): **0.75 credits**. They have 3.',
+    );
+    const review = text.indexOf(
+      "- **Review copy, with watermark** (cuttingfloor's logo on the picture): **free**",
+    );
+    expect(final).toBeGreaterThan(0);
+    expect(review).toBeGreaterThan(final);
+    expect(text).toContain(`  [Download](${result.final_url})`);
+    expect(text.slice(review)).toContain(`[Download](${result.url})`);
+    expect(text).toContain('**May also be relevant**');
+    expect(text).not.toContain('"watermark_note"');
+
+    // Too few credits: the final copy's link shows how to get more.
+    balances.set('alice', 0.5);
+    const short = (await alice.callTool({ name: 'job.get', arguments: { job_id: jobId } })) as {
+      content: Array<{ type: string; text?: string }>;
+    };
+    const shortText = short.content.find((c) => c.type === 'text')?.text ?? '';
+    expect(shortText).toContain('**0.75 credits**. They have 0.5, not enough.');
+    expect(shortText).toContain('[See how to get credits](');
+    await alice.close();
+  });
+
   it('reads many files at once as it reads each, from the records in hand', async () => {
     balances.set('alice', 5);
     const video = await exported('alice', 'many.mp4', 'video/mp4', 70);
