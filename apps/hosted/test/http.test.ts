@@ -266,7 +266,9 @@ describe('HTTP face', () => {
     // The link parts and the text copy carry the fresh links too.
     const link = got.content.find((c) => c.type === 'resource_link');
     expect((await fetch(link?.uri ?? '')).status).toBe(200);
-    expect(got.content.find((c) => c.type === 'text')?.text).toContain(fresh.expires_at);
+    const text = got.content.find((c) => c.type === 'text')?.text ?? '';
+    expect(text).toContain(`[Download](${fresh.url})`);
+    expect(text).toContain(`(${fresh.page_url})`);
     await alice.close();
 
     // Another account can't read the job to get links to it.

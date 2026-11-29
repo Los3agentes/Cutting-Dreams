@@ -30,6 +30,7 @@ import { FileJobStore, type Job, JobRunner } from '@cuttingfloor/jobs';
 import { CfError, KEEP, type LibrarySound, type SoundShareInput } from '@cuttingfloor/schema';
 import { CALLS, CALLS_TTL_MS, type CallEntry, jobEnd, recordCall } from './calls.ts';
 import { Drain } from './drain.ts';
+import { exportText } from './export-text.ts';
 import { DownloadGate, type GateHooks, RELEASES } from './gate.ts';
 import { SearchIndexer } from './indexer.ts';
 import { METER, METER_TTL_MS, type MeterEntry, meterJob, meterJudgments } from './meter.ts';
@@ -734,7 +735,7 @@ export class Runtime {
    * each old expiry time in the value moves to the new one.
    */
   async freshLinks<T>(value: T): Promise<T> {
-    return this.#markState(await this.#freshLinks(value));
+    return exportsInWords(await this.#markState(await this.#freshLinks(value)));
   }
 
   /**
@@ -948,4 +949,27 @@ export class Runtime {
   get bucketOrigin(): string | undefined {
     return (this.ws.blobs as { origin?: string }).origin;
   }
+}
+
+/**
+ * A finished export.video job (or a list of jobs) with its result's text in Markdown (exportText),
+ * as the facts stand now: the structured result is left as it is.
+ */
+function exportsInWords<T>(value: T): T {
+  if (value === undefined || value === null) return value;
+  for (const job of (Array.isArray(value) ? value : [value]) as Array<Partial<Job>>) {
+    if (job?.tool !== 'export.video' || job.status !== 'completed' || !job.id) continue;
+    const result = job.result as
+      | {
+          isError?: boolean;
+          structuredContent?: Record<string, unknown>;
+          content?: Array<{ type: string; text?: string }>;
+        }
+      | undefined;
+    const out = result?.structuredContent;
+    if (!result || result.isError || !out || typeof out.url !== 'string') continue;
+    const text = exportText(out, { id: job.id });
+    for (const c of result.content ?? []) if (c.type === 'text') c.text = text;
+  }
+  return value;
 }
