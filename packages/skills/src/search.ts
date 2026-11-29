@@ -86,8 +86,8 @@ function inContext(piece: Float32Array, whole: Float32Array): Float32Array {
 /** A query's parts: its sentences and clauses of two words or more, or the whole when it has one. */
 function queryParts(query: string): string[] {
   const parts = sentences(query)
-    .flatMap((s) => s.split(/\s*[;—–]\s*|,\s+(?:and\s+)?/))
-    .map((p) => p.trim())
+    .flatMap((s) => s.split(/[;—–,]/))
+    .map((p) => p.trim().replace(/^and /i, ''))
     .filter((p) => p.split(/\s+/).length >= 2);
   return parts.length > 1 ? parts : [query];
 }
