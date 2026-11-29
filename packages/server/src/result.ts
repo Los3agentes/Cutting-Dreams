@@ -257,6 +257,10 @@ export function jobView(
     tool: job.tool,
     // A tool error completes the MCP task, but to anyone reading a job it failed.
     status: result?.isError && job.status === 'completed' ? 'failed' : job.status,
+    // The outcome straight after the status: a host may show its model only this object.
+    ...(done && mode === 'full' ? { result: freshExpiry(result.structuredContent) } : {}),
+    ...(done && mode === 'summary' ? { result_summary: summarize(result.structuredContent) } : {}),
+    ...(result?.isError ? { error: result.structuredContent } : {}),
     ...(job.statusMessage ? { status_message: job.statusMessage } : {}),
     ...(job.progress !== undefined ? { progress: job.progress } : {}),
     ...(what ? { for: what } : {}),
@@ -264,9 +268,6 @@ export function jobView(
     ...(estimate?.startsIn !== undefined ? { starts_in_seconds: estimate.startsIn } : {}),
     created_at: job.createdAt,
     updated_at: job.lastUpdatedAt,
-    ...(done && mode === 'full' ? { result: freshExpiry(result.structuredContent) } : {}),
-    ...(done && mode === 'summary' ? { result_summary: summarize(result.structuredContent) } : {}),
-    ...(result?.isError ? { error: result.structuredContent } : {}),
   };
 }
 
@@ -362,4 +363,27 @@ export async function waitForChange(
     }, WAIT_POLL_MS);
     signal?.addEventListener('abort', finish, { once: true });
   });
+}
+
+/**
+ * What a reader of the structured result meets first (some hosts show their model only that):
+ * which copy to offer and its links, then the rest. Key order is not part of the schema.
+ */
+export const LEAD = [
+  'watermark_note',
+  'final_url',
+  'release_credits',
+  'credits_left',
+  'watermarked',
+  'url',
+  'page_url',
+  'qa_note',
+] as const;
+
+/** Moves `keys` (those present) to the front of `out`, in place, the rest keeping their order. */
+export function leadWith(out: Record<string, unknown>, keys: readonly string[]): void {
+  const rest = { ...out };
+  for (const k of Object.keys(out)) delete out[k];
+  for (const k of keys) if (k in rest) out[k] = rest[k];
+  for (const [k, v] of Object.entries(rest)) if (!(k in out)) out[k] = v;
 }

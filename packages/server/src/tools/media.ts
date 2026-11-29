@@ -69,7 +69,7 @@ import { LIBRARY_TOOL_META } from '../library.ts';
 import { admitJob } from '../meter.ts';
 import { PLAYER_TOOL_META } from '../player.ts';
 import { type SourceSpan, timelineImage } from '../render.ts';
-import { doneReply, guard, jobReply, jobView, ok } from '../result.ts';
+import { doneReply, guard, jobReply, jobView, LEAD, leadWith, ok } from '../result.ts';
 import type { ServerDeps } from '../server.ts';
 import { checkSound, type Sound, withSound } from '../sound.ts';
 import { listHeld, startUpload, storageOf, storageRoom } from '../storage.ts';
@@ -1641,7 +1641,10 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
         args.to_seconds !== undefined ||
         args.offset > 0 ||
         args.limit !== undefined;
-      return ok({
+      const mark = rt.gate
+        ? await rt.gate.described(owner, record.media_id, undefined, link?.url)
+        : undefined;
+      const answer: Record<string, unknown> = {
         ...info,
         ...(windowed
           ? paged(info, {
@@ -1652,9 +1655,12 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
             })
           : {}),
         ...(link ? { url: link.url, page_url: link.pageUrl, expires_at: link.expiresAt } : {}),
-        ...(rt.gate ? await rt.gate.described(owner, record.media_id, undefined, link?.url) : {}),
+        ...mark,
         ...making,
-      });
+      };
+      // A watermarked file leads with which copy to offer: a host may show its model only this.
+      if (mark?.watermarked) leadWith(answer, LEAD);
+      return ok(answer);
     }),
   );
 }

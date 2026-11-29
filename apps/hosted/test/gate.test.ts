@@ -131,7 +131,7 @@ describe('the download gate', () => {
       credits_left: 3,
     });
     expect(before.result.watermark_note).toBe(
-      'url is the review copy, with a cuttingfloor watermark, free. final_url is the final copy without it: opening it uses 0.75 credits once; this account has 3 credits, enough. Give the user both links, with the price and their credits beside final_url.',
+      "Ask the user which copy they want, and give them that link. Final copy, without watermark (no QA required): final_url, 0.75 credits once; they have 3 credits. Review copy, with watermark (cuttingfloor's logo on the picture): free, url; check it against their request with the QA skill before sending it.",
     );
     // Both links, in the text a client reads as well as the structured result.
     const finalUrl = (before.result as unknown as { final_url: string }).final_url;
@@ -186,7 +186,7 @@ describe('the download gate', () => {
     };
     expect(told.result.credits_left).toBe(0.5);
     expect(told.result.watermark_note).toBe(
-      'url is the review copy, with a cuttingfloor watermark, free. final_url is the final copy without it: opening it uses 1.25 credits once; this account has 0.5 credits, too few, and shows how to get more. Give the user both links, with the price and their credits beside final_url.',
+      "Ask the user which copy they want, and give them that link. Final copy, without watermark (no QA required): final_url, 1.25 credits once; they have 0.5 credits, too few, so final_url shows how to get more. Review copy, with watermark (cuttingfloor's logo on the picture): free, url; check it against their request with the QA skill before sending it.",
     );
     expect(told.result.watermark_note).not.toMatch(/https?:|buy/i);
     const refused = await call(poor, 'export.release', { job_id: jobId });
@@ -395,6 +395,14 @@ describe('the download gate', () => {
     expect(text.slice(review)).toContain(`[Download](${result.url})`);
     expect(text).toContain('**May also be relevant**');
     expect(text).not.toContain('"watermark_note"');
+    // Hosts that show their model only the structured result meet the choice first.
+    const view = got.structuredContent as unknown as Record<string, unknown>;
+    expect(Object.keys(view).slice(0, 4)).toEqual(['job_id', 'tool', 'status', 'result']);
+    expect(Object.keys(result).slice(0, 3)).toEqual([
+      'watermark_note',
+      'final_url',
+      'release_credits',
+    ]);
 
     // Too few credits: the final copy's link shows how to get more.
     balances.set('alice', 0.5);

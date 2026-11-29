@@ -35,6 +35,7 @@ import { DownloadGate, type GateHooks, RELEASES } from './gate.ts';
 import { SearchIndexer } from './indexer.ts';
 import { METER, METER_TTL_MS, type MeterEntry, meterJob, meterJudgments } from './meter.ts';
 import { Outputs } from './outputs.ts';
+import { LEAD, leadWith } from './result.ts';
 import {
   MongoSoundLibrary,
   RemoteSoundLibrary,
@@ -772,6 +773,7 @@ export class Runtime {
         if (state[key] !== undefined) out[key] = state[key];
         else delete out[key];
       }
+      leadWith(out, LEAD);
       const content = (job.result as { content?: Array<{ type: string; text?: string }> }).content;
       for (const c of content ?? [])
         if (c.type === 'text' && c.text === before) c.text = JSON.stringify(out);
@@ -968,6 +970,7 @@ function exportsInWords<T>(value: T): T {
       | undefined;
     const out = result?.structuredContent;
     if (!result || result.isError || !out || typeof out.url !== 'string') continue;
+    leadWith(out, LEAD);
     const text = exportText(out, { id: job.id });
     for (const c of result.content ?? []) if (c.type === 'text') c.text = text;
   }
