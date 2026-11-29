@@ -18,6 +18,9 @@ export const KAZI_LINKS = {
   'demo-jev': 'CV5zUYdD9T',
   'demo-memory': 'YILSUsgTRG',
   'demo-explainer': 'sNyWwyygY9',
+  // The sports highlights demo flow: a whole game in the viewer, made into a reel to taste.
+  'demo-sports': 'qN1JQMzkP4',
+  'demo-hoops': 'qN1JQMzkP4',
   // The general demos link until the stream demo gets a guest chat of its own (every demo link
   // stages the same sample clip today).
   'demo-stream': 'PsFVYwBiOA',
@@ -37,11 +40,8 @@ export const KAZI_LINKS = {
   'demo-broll': 'PsFVYwBiOA',
   // The general demos link until the kids' story demo gets a guest chat of its own.
   'demo-kids': 'PsFVYwBiOA',
-  // The general demos link until the sports tribute demo gets a guest chat of its own.
-  'demo-sports': 'PsFVYwBiOA',
   // The general demos link until the music demos get guest chats of their own.
   'demo-talk': 'PsFVYwBiOA',
-  'demo-hoops': 'PsFVYwBiOA',
   'demo-jingle': 'PsFVYwBiOA',
   'demo-trip': 'PsFVYwBiOA',
   'demo-hum': 'PsFVYwBiOA',
