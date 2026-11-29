@@ -428,8 +428,9 @@ export function finalLink(url: string): string | undefined {
 }
 
 /**
- * A watermarked file in words, for the agent: url is the free review copy, final_url the clean
- * copy (when there is one), what it costs and what the user has; give the user both.
+ * A watermarked file in words, for the agent and whichever part of a result its host shows it
+ * (some show only the structured result): ask the user which copy they want, the final copy
+ * without watermark first with its price and their credits, then the free review copy.
  */
 export function watermarkNote(
   price: number,
@@ -441,16 +442,17 @@ export function watermarkNote(
     left === undefined
       ? ''
       : left === null
-        ? '; this account has no credit cap'
-        : `; this account has ${credits(left)}, ${short ? 'too few' : 'enough'}`;
+        ? '; their account has no credit cap'
+        : `; they have ${credits(left)}${short ? ', too few' : ''}`;
+  const review = "Review copy, with watermark (cuttingfloor's logo on the picture): free";
   if (final)
-    return `url is the review copy, with a cuttingfloor watermark, free. final_url is the final copy without it: opening it uses ${credits(price)} once${has}${
-      short ? ', and shows how to get more' : ''
-    }. Give the user both links, with the price and their credits beside final_url.`;
-  return `This copy has a cuttingfloor watermark, for reviewing, which is free. Releasing it removes the watermark for ${credits(price)}${has}. ${
+    return `Ask the user which copy they want, and give them that link. Final copy, without watermark (no QA required): final_url, ${credits(price)} once${has}${
+      short ? ', so final_url shows how to get more' : ''
+    }. ${review}, url; check it against their request with the QA skill before sending it.`;
+  return `This is the review copy, with watermark (cuttingfloor's logo on the picture), free. Final copy, without watermark: ${credits(price)}${has}. ${
     short
-      ? 'The watermarked copy is what downloads until then.'
-      : 'Once the user has reviewed it, offer to release it now.'
+      ? 'The review copy is what downloads until then.'
+      : 'Ask the user whether they want the final copy; export.release removes the watermark when they do.'
   }`;
 }
 
