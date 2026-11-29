@@ -125,7 +125,7 @@ export function AgentDemo({ demo }: { demo: Demo }) {
             {videos.map((v, i) => (
               <VideoLayer
                 key={v.src}
-                src={v.src}
+                src={v.youtube ? undefined : v.src}
                 poster={v.poster}
                 wide={v.wide}
                 on={i === stage}
@@ -208,7 +208,8 @@ function VideoLayer({
   wide,
   on,
 }: {
-  src: string;
+  /** None for someone else's clip: its thumbnail stands in. */
+  src: string | undefined;
   poster?: string;
   wide?: boolean;
   on: boolean;
@@ -216,12 +217,12 @@ function VideoLayer({
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const v = ref.current;
-    if (!v) return;
+    if (!v || !src) return;
     if (on) {
       v.currentTime = 0;
       v.play().catch(() => {});
     } else v.pause();
-  }, [on]);
+  }, [on, src]);
   return (
     <video
       ref={ref}

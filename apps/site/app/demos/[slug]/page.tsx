@@ -20,6 +20,7 @@ import { AgentDemo } from '../demo.tsx';
 import { BeforeAfter } from '../pair.tsx';
 import { Seek } from '../seek.tsx';
 import { videoObject } from '../video.ts';
+import { YouTube } from '../youtube.tsx';
 
 // One watch page per demo. It opens on the result (the finished video beside the clip it came
 // from), a link to try it live in Kazi and links down to each act, then tells it in order: the
@@ -220,6 +221,7 @@ export default async function DemoPage({ params }: Props) {
 }
 
 function Clip({ v, id }: { v: DemoVideo; id?: string }) {
+  if (v.youtube) return <YouTube v={v} />;
   return (
     <video
       id={id}

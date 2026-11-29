@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { type DemoVideo, length } from '../../content/demos.ts';
+import { YouTube } from './youtube.tsx';
 
 // The demo's result before anything else: the finished video, bigger and playing, with the clip
 // it came from beside it, so the first thing a visitor sees is what the agent made, not the raw
@@ -31,12 +32,14 @@ export function BeforeAfter({ before, after }: { before: DemoVideo; after: DemoV
 export function Loop({ v, controls }: { v: DemoVideo; controls?: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
+    if (v.youtube) return;
     const el = ref.current;
     // A hidden variant (from.tsx) stays a poster.
     if (!el || el.offsetParent === null) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     el.play().catch(() => {});
-  }, []);
+  }, [v.youtube]);
+  if (v.youtube) return <YouTube v={v} />;
   return (
     <video
       ref={ref}
