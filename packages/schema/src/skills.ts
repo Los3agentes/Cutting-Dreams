@@ -12,9 +12,12 @@ export const SKILL_LIMITS = {
 
 /**
  * The score (0–1: 60% meaning, 40% shared words) a skill needs to count as a match. A search
- * with none at or above it is a miss and answers with the list of every skill instead.
+ * with none at or above it is a miss and answers with the list of every skill, best fit first.
+ * Measured 2026-11-29 on the live model with real users' requests: the right skill 0.52 to 0.85;
+ * video jobs no skill covers ("make my video brighter", "trim 3 s and fade in") 0.46 at most;
+ * off-topic asks about 0.15. 0.7 (from 2026-11-15) missed even "remove the ums from my video".
  */
-export const SKILL_MATCH_MIN = 0.7;
+export const SKILL_MATCH_MIN = 0.5;
 
 /** A skill's slug: its file name and its frontmatter name. */
 export const SkillSlug = z

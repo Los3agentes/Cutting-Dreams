@@ -54,9 +54,23 @@ export function registerSkillTools(server: McpServer): void {
     },
     guard(async (args) => {
       const { index } = await skills();
-      const all = index.list();
-      const hits = args.query ? await matchingSkills(args.query) : [];
-      const answer = hits.length ? hits : all;
+      // A miss is still every skill, but ranked by fit, so the nearest are on the first page.
+      const ranked = args.query
+        ? (await index.search(args.query, index.list().length)).map((m) => ({
+            slug: m.slug,
+            name: m.name,
+            description: m.description,
+            score: m.score,
+          }))
+        : [];
+      const hits = ranked.filter((m) => m.score >= SKILL_MATCH_MIN);
+      const byFit = [
+        ...ranked,
+        ...index.list().filter((s) => !ranked.some((m) => m.slug === s.slug)),
+      ];
+      const answer = (hits.length ? hits : ranked.length ? byFit : index.list()).map(
+        ({ slug, name, description }) => ({ slug, name, description }),
+      );
       const next = args.offset + args.limit;
       return ok({
         matched: hits.length > 0,

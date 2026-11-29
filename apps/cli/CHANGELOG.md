@@ -1,5 +1,17 @@
 # cuttingfloor
 
+## 0.81.8
+
+### Patch Changes
+
+- d371e85: A split-screen skill: a facecam across the top of a Short with the game below, or any two parts of a picture in their own panels, placed with one transform each and no crop.
+
+## 0.81.7
+
+### Patch Changes
+
+- e131946: Skill search finds the right skill more often: each skill is searched by its sentences and "When to use" lines, a search with no clear match lists every skill best fit first, and skills that clearly fit count as matches. The talking-video, Shorts and caption skills say to give the caption style on every caption call. `media.analyze sounds` results stay small, with every frame kept with the media.
+
 ## 0.81.6
 
 ### Patch Changes

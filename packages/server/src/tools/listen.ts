@@ -101,6 +101,14 @@ export function shortRunsFact(
 }
 
 /**
+ * Score values a media.analyze sounds result carries: about 20,000 characters (two decimals
+ * each), the size media.analyze keeps every other analysis's data under in a result. The full
+ * run, every frame, stays with the media (media.get include sounds). At 60,000 a four-minute file
+ * came back as tens of thousands of numbers when the answer was "no music" (2026-11-29).
+ */
+const RESULT_VALUES = 4_000;
+
+/**
  * The stored analysis (every frame) and the result (scores coarsened only if they would pass
  * the result's limit), for `columns` or, without them, every column that reaches `min`.
  */
@@ -128,7 +136,7 @@ export function soundsReport(
     values: Object.fromEntries(columns.map((i, k) => [names[k], scoreSeries(scores, i, step)])),
   });
   const full = series(0.04);
-  const step = seriesStep(scores.frames, columns.length, SOUNDS_LIMITS.values);
+  const step = seriesStep(scores.frames, columns.length, RESULT_VALUES);
   return {
     stored: { ...base, scores: full },
     result: { ...base, scores: step === 0.04 ? full : series(step) },

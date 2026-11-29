@@ -4,18 +4,18 @@ import { join } from 'node:path';
 import { CfError } from '@cuttingfloor/schema';
 import {
   bm25Score,
-  contractText,
   type Embedder,
   findSkill,
   loadEmbedder,
   loadLibrary,
   parseSkill,
+  piecesHash,
   readVectors,
   type Skill,
   SkillIndex,
+  skillPieces,
   skills,
   termFrequencies,
-  textHash,
   tokenize,
   writeVectors,
 } from '@cuttingfloor/skills';
@@ -30,11 +30,18 @@ const temp = async (prefix: string) => {
 };
 afterAll(() => Promise.all(temps.splice(0).map((d) => rm(d, { recursive: true, force: true }))));
 
-// Hybrid search: BM25 plus cosine over name + description, never the body. A stand-in embedder
+// Hybrid search: BM25 over name + description, cosine over the pieces of what a skill is for
+// (name, description sentences, When to use), never the Steps. A stand-in embedder
 // maps words to a few meanings, so the semantic half is checked without the model; the model
 // itself is checked where it is installed (the image).
 
-const make = (name: string, description: string, extra = '', hidden = false): Skill =>
+const make = (
+  name: string,
+  description: string,
+  extra = '',
+  hidden = false,
+  when = 'Someone asks for it.',
+): Skill =>
   parseSkill(
     `---
 name: ${name}
@@ -48,7 +55,7 @@ author: Ken Wiltshire${hidden ? '\nhidden: true' : ''}
 # ${name}
 
 ## When to use
-- ${extra}
+- ${when}
 
 ## Prerequisites
 - The cuttingfloor MCP server is connected.
@@ -79,13 +86,14 @@ const SKILLS = [
   make(
     'add-captions',
     'Put words on screen as the speaker says them. Use when someone asks for captions or subtitles.',
-    // The body talks about pauses and ums a lot; search must not see it.
+    // The Steps talk about pauses and ums a lot; search must not see them.
     'pauses ums ums ums pauses restarts filler dead air pauses ums',
   ),
+  make('make-it-square', 'Make a video square for a feed.', '', false, 'Someone posts to a grid.'),
   make('secret-skill', 'Cut the ums, but hidden.', '', true),
 ];
 
-/** Words to one of three meanings, so "tidy" and "filler" land together; others count for none. */
+/** Words to one of four meanings, so "tidy" and "filler" land together; others count for none. */
 const MEANINGS: Record<string, number> = {
   ums: 0,
   um: 0,
@@ -100,11 +108,12 @@ const MEANINGS: Record<string, number> = {
   captions: 2,
   subtitles: 2,
   words: 2,
+  grid: 3,
 };
 const standIn: Embedder = {
   async embed(texts) {
     return texts.map((t) => {
-      const v = new Float32Array(3);
+      const v = new Float32Array(4);
       for (const w of tokenize(t)) {
         const m = MEANINGS[w];
         if (m !== undefined) v[m] = (v[m] as number) + 1;
@@ -141,10 +150,41 @@ describe('skill search', () => {
     expect(first?.semantic).toBeNull();
   });
 
-  it('scores name and description, never the body', async () => {
-    const index = await SkillIndex.build(SKILLS, null);
-    const found = await index.search('ums pauses filler');
-    expect(found.map((m) => m.slug)).not.toContain('add-captions');
+  it('scores what a skill is for, never its Steps', async () => {
+    const keywords = await SkillIndex.build(SKILLS, null);
+    expect((await keywords.search('ums pauses filler')).map((m) => m.slug)).not.toContain(
+      'add-captions',
+    );
+    const hybrid = await SkillIndex.build(SKILLS, standIn);
+    const [first] = await hybrid.search('tidy it, the filler');
+    expect(first?.slug).toBe('cut-pauses-ums-and-restarts');
+    expect(first?.semantic).toBeGreaterThan(0.5);
+    expect(
+      (await hybrid.search('tidy it', 20)).find((m) => m.slug === 'add-captions')?.semantic,
+    ).toBe(0);
+  });
+
+  it('scores a skill by its best piece, and a query by its best part', async () => {
+    const index = await SkillIndex.build(SKILLS, standIn);
+    // Only a When to use bullet of make-it-square says grid: no keyword, but its best piece fits.
+    const [square] = await index.search('grid');
+    expect(square?.slug).toBe('make-it-square');
+    expect(square?.keyword).toBe(0);
+    expect(square?.semantic).toBeGreaterThan(0.5);
+    // One clause asks for captions, the other for nothing a skill does.
+    const [first] = await index.search('Here is my trip. Add subtitles, and send it to Mum.');
+    expect(first?.slug).toBe('add-captions');
+    expect(first?.semantic).toBeGreaterThan(0.9);
+  });
+
+  it('splits what a skill is for into its pieces', () => {
+    const skill = make('a-skill', 'Does one thing. Use when "asked" to.', '', false, 'They ask.');
+    expect(skillPieces(skill)).toEqual([
+      'a skill',
+      'Does one thing.',
+      'Use when "asked" to.',
+      'They ask.',
+    ]);
   });
 
   it('finds by meaning when no word matches', async () => {
@@ -210,9 +250,8 @@ describe('stored vectors', () => {
     expect(Object.keys(json.skills).sort()).toEqual(SKILLS.map((s) => s.slug).sort());
     const stored = readVectors(file);
     const first = SKILLS[0] as Skill;
-    expect(stored.get(first.slug)?.hash).toBe(textHash(contractText(first)));
-    const [want] = await standIn.embed([contractText(first)]);
-    expect(stored.get(first.slug)?.vector).toEqual(want);
+    expect(stored.get(first.slug)?.hash).toBe(piecesHash(skillPieces(first)));
+    expect(stored.get(first.slug)?.vectors).toEqual(await standIn.embed(skillPieces(first)));
   });
 
   it('embeds only the query when every vector is stored and current', async () => {
@@ -220,11 +259,17 @@ describe('stored vectors', () => {
     await writeVectors(SKILLS, standIn, file);
     const { embedder, seen } = counting();
     const index = await SkillIndex.build(SKILLS, embedder, readVectors(file));
-    expect(index.vectors).toEqual({ stored: 3, computed: 0 });
+    expect(index.vectors).toEqual({ stored: 4, computed: 0 });
     expect(seen).toEqual([]);
     const [first] = await index.search('make it portrait');
     expect(first?.slug).toBe('reframe-to-vertical');
     expect(seen).toEqual(['make it portrait']);
+    await index.search('Make it portrait, then add subtitles.');
+    expect(seen.slice(1)).toEqual([
+      'Make it portrait, then add subtitles.',
+      'Make it portrait',
+      'then add subtitles.',
+    ]);
   });
 
   it('re-embeds a skill whose text changed, and one with no vector', async () => {
@@ -235,8 +280,12 @@ describe('stored vectors', () => {
     );
     const { embedder, seen } = counting();
     const index = await SkillIndex.build(edited, embedder, readVectors(file));
-    expect(index.vectors).toEqual({ stored: 1, computed: 2 });
-    expect(seen.map((t) => t.split('.')[0])).toEqual(['reframe to vertical', 'add captions']);
+    expect(index.vectors).toEqual({ stored: 1, computed: 3 });
+    expect(seen.filter((t) => /^[a-z ]+$/.test(t))).toEqual([
+      'reframe to vertical',
+      'add captions',
+      'make it square',
+    ]);
   });
 
   it('reads a missing, broken or other-model file as no vectors', async () => {
@@ -249,7 +298,7 @@ describe('stored vectors', () => {
       JSON.stringify({
         model: 'other',
         dimensions: 1,
-        skills: { a: { hash: 'x', vector: 'AAAAAA==' } },
+        skills: { a: { hash: 'x', vectors: ['AAAAAA=='] } },
       }),
     );
     expect(readVectors(join(dir, 'other.json')).size).toBe(0);
