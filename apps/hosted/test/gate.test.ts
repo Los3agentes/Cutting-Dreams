@@ -370,4 +370,43 @@ describe('the download gate', () => {
     expect(balances.get('alice')).toBe(2);
     await alice.close();
   });
+  it('reads many files at once as it reads each, from the records in hand', async () => {
+    balances.set('alice', 5);
+    const video = await exported('alice', 'many.mp4', 'video/mp4', 70);
+    const audio = await exported('alice', 'many.wav', 'audio/wav', 70);
+    const clean = await exported('alice', 'kept.mp4', 'video/mp4', 10);
+    const alice = await connect(KEY);
+    await call(alice, 'export.release', { job_id: clean.jobId });
+    await alice.close();
+    const gate = runtime.gate;
+    if (!gate) throw new Error('no gate');
+    const jobs = await Promise.all(
+      [video, audio, clean].map(async ({ jobId }) => {
+        const job = await runtime.jobs.store.get(jobId, 'alice');
+        if (!job) throw new Error(`no job ${jobId}`);
+        return job;
+      }),
+    );
+    // A still the server made: its media record, as media.list gives it.
+    const still = {
+      media_id: 'm_00000000000000000000000001',
+      created_at: new Date().toISOString(),
+      file: 'blob:still.png',
+      probe: { kind: 'image', mime: 'image/png' },
+      source: { still: 'html' },
+    } as never;
+    const many = await gate.statesOf('alice', [
+      ...jobs.map((job) => ({ export: job })),
+      { media: still },
+    ]);
+    const each = await Promise.all(jobs.map((job) => gate.state('alice', job.id)));
+    expect(many.slice(0, 3)).toEqual(each);
+    expect(many.map((s) => s.watermarked)).toEqual([true, false, false, true]);
+    // A given plan: nothing is marked.
+    exempt.add('alice');
+    expect((await gate.statesOf('alice', [{ export: jobs[0] as never }]))[0]).toEqual({
+      watermarked: false,
+    });
+    exempt.delete('alice');
+  });
 });
