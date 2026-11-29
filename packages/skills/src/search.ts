@@ -237,7 +237,7 @@ export function findSkill(skills: Skill[], slug: string): Skill {
   throw new CfError('not_found', `No skill "${slug}"`, {
     detail: { slug },
     hint: near.length
-      ? `Did you mean ${near.map((s) => `"${s}"`).join(', ')}? Or skills.search {query} in the user's words`
-      : 'Find one with skills.search {query: "<what the user wants, in their words>"}',
+      ? `Did you mean ${near.map((s) => `"${s}"`).join(', ')}? Or skills.search {query}, in English`
+      : 'Find one with skills.search {query: "<what the user wants, in English>"}',
   });
 }

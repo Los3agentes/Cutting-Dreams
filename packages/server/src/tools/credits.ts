@@ -109,7 +109,7 @@ export function registerCreditTools(server: McpServer, deps: ServerDeps): void {
     {
       title: 'Activate account',
       description:
-        "Activate the user's cuttingfloor account with the task they want to do, in their words. Personalises their start: records what they're making, adds a sample video that fits it to their library (playing here) and returns their balance. Once per account; later calls return the balance.",
+        "Activate the user's cuttingfloor account with the task they want to do, in English. Personalises their start: records what they're making, adds a sample video that fits it to their library (playing here) and returns their balance. Once per account; later calls return the balance.",
       inputSchema: ClaimFreeCreditsInput,
       outputSchema: ClaimFreeCreditsResult,
       _meta: PLAYER_TOOL_META,

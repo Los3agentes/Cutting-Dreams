@@ -1,5 +1,11 @@
 # cuttingfloor
 
+## 0.81.9
+
+### Patch Changes
+
+- a549e31: Skill search and account activation ask for the request in English, so a request in Portuguese, Spanish, Russian or Greek finds the right skill.
+
 ## 0.81.8
 
 ### Patch Changes

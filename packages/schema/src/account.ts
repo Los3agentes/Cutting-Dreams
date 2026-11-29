@@ -76,7 +76,7 @@ export const AccountGetResult = z.object({
 });
 export type AccountGetResult = z.infer<typeof AccountGetResult>;
 
-// credits.claim: activates the account (once, with the use case in the user's words), adds the
+// credits.claim: activates the account (once, with the use case in English), adds the
 // onboarding sample to the library and returns the balance. Its starting credits are granted when
 // its credit ledger account opens (its first signed-in call); the claim itself grants and spends
 // nothing.
@@ -86,7 +86,7 @@ export const ClaimFreeCreditsInput = z.object({
     .string()
     .max(280)
     .describe(
-      'What task the user is looking to complete with cuttingfloor, in their words where possible',
+      'What task the user is looking to complete with cuttingfloor, in English (translated if they wrote in another language), close to their words',
     ),
 });
 export type ClaimFreeCreditsInput = z.infer<typeof ClaimFreeCreditsInput>;
