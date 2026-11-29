@@ -1,5 +1,4 @@
 import {
-  SKILL_MATCH_MIN,
   SkillsGetInput,
   SkillsGetResult,
   SkillsSearchInput,
@@ -18,17 +17,20 @@ export const QA_SKILL = 'how-to-qa-a-video-or-image-edit-before-delivery';
 export const QA_SKILL_NOTE = `Before it goes to the user, check it against their request with the QA skill: skills.get {slug: "${QA_SKILL}"}.`;
 
 /**
- * The skills that fit a request (in English), best first: at or above `min` (skills.search's
- * own floor unless a caller asks for a looser one).
+ * Every skill, ranked by fit to a request (in English), best first. Whether one fits is the
+ * reader's judgment, from the descriptions: no score decides it.
  */
-export async function matchingSkills(
+export async function rankedSkills(
   query: string,
-  min = SKILL_MATCH_MIN,
 ): Promise<Array<{ slug: string; name: string; description: string }>> {
   const { index } = await skills();
-  return (await index.search(query, index.list().length))
-    .filter((m) => m.score >= min)
-    .map((m) => ({ slug: m.slug, name: m.name, description: m.description }));
+  const ranked = (await index.search(query, index.list().length)).map((m) => ({
+    slug: m.slug,
+    name: m.name,
+    description: m.description,
+  }));
+  // Keywords alone (no model) leave out skills sharing no word; they follow, by name.
+  return [...ranked, ...index.list().filter((s) => !ranked.some((m) => m.slug === s.slug))];
 }
 
 export function registerSkillTools(server: McpServer): void {
@@ -41,7 +43,7 @@ export function registerSkillTools(server: McpServer): void {
     {
       title: 'Find a skill',
       description:
-        "Find step-by-step instructions for a common job, written for you to follow with these tools: cutting the pauses, ums and restarts out of a talking video, for one. Search in English, close to the user's words: the skills that fit come back, best first. When none fits, or with no query, the answer is the list of every skill, a page at a time, to choose from by description. Read one with skills.get, then follow its Steps.",
+        "Find step-by-step instructions for a common job, written for you to follow with these tools: cutting the pauses, ums and restarts out of a talking video, for one. Search in English, close to the user's words: every skill comes back ranked by fit, best first, a page at a time; with no query, in name order. Choose by description, read one with skills.get, then follow its Steps.",
       inputSchema: SkillsSearchInput,
       outputSchema: SkillsSearchResult,
       annotations: {
@@ -54,26 +56,10 @@ export function registerSkillTools(server: McpServer): void {
     },
     guard(async (args) => {
       const { index } = await skills();
-      // A miss is still every skill, but ranked by fit, so the nearest are on the first page.
-      const ranked = args.query
-        ? (await index.search(args.query, index.list().length)).map((m) => ({
-            slug: m.slug,
-            name: m.name,
-            description: m.description,
-            score: m.score,
-          }))
-        : [];
-      const hits = ranked.filter((m) => m.score >= SKILL_MATCH_MIN);
-      const byFit = [
-        ...ranked,
-        ...index.list().filter((s) => !ranked.some((m) => m.slug === s.slug)),
-      ];
-      const answer = (hits.length ? hits : ranked.length ? byFit : index.list()).map(
-        ({ slug, name, description }) => ({ slug, name, description }),
-      );
+      const answer = args.query ? await rankedSkills(args.query) : index.list();
       const next = args.offset + args.limit;
       return ok({
-        matched: hits.length > 0,
+        matched: Boolean(args.query),
         skills: answer.slice(args.offset, next),
         total: answer.length,
         next_offset: next < answer.length ? next : null,

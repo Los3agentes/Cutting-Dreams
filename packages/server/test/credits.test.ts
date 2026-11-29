@@ -76,11 +76,11 @@ describe('credits.claim', () => {
     for (const use_case of ['something else entirely', 'make a trailer']) {
       const res = await call(client, 'credits.claim', { use_case });
       expect(res.isError).toBe(false);
-      expect(res.structured).toMatchObject({
-        claimed_now: false,
-        message: 'The account is already active: 42 left.',
-        credits: ACCOUNT.credits,
-      });
+      expect(res.structured).toMatchObject({ claimed_now: false, credits: ACCOUNT.credits });
+      // The best-ranked skills for the task, three, for the agent to judge.
+      expect((res.structured as { message: string }).message).toMatch(
+        /^The account is already active: 42 left\. Skills that may fit this task, to read with skills\.get: [a-z-]+; [a-z-]+; [a-z-]+\.$/,
+      );
     }
     expect(await stored('user_repeat')).toEqual(before);
   });
