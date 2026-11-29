@@ -213,13 +213,16 @@ export interface DemoClip extends Sample {
   share: string;
   /** The claim's use case for an account that signs up through the demo. */
   task: string;
+  /** Where the clip is fetched from when it is too big to ship (then `file` is only its name). */
+  url?: string;
 }
 
 /**
  * Clips a demo of ours opens with, registered on purpose and never offered by the router: the
  * account is activated with one when it signs up through that demo (found by its share code), so
  * the clip is in its library before the demo starts. Another demo video is another entry and its
- * file under assets/onboarding/. The first is the one for a share code no entry names.
+ * file under assets/onboarding/, or its url for one too big to ship (a whole game). The first is
+ * the one for a share code no entry names.
  */
 export const DEMO_CLIPS: DemoClip[] = [
   {

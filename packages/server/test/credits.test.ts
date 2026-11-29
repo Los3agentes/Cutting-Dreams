@@ -1,6 +1,14 @@
+import { createServer as createHttpServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { LocalCredentialStore } from '@cuttingfloor/credentials';
 import type { AccountGetResult } from '@cuttingfloor/schema';
-import { CLAIM_REFUSALS, CLAIM_TASKS, createServer } from '@cuttingfloor/server';
+import {
+  activateWithDemo,
+  CLAIM_REFUSALS,
+  CLAIM_TASKS,
+  createServer,
+  ONBOARDING,
+} from '@cuttingfloor/server';
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -220,5 +228,43 @@ describe('the claim gate', () => {
     const rest = new Client({ name: 'test', version: '0.0.0' });
     await rest.connect(clientSide);
     expect((await call(rest, 'media.list', {})).isError).toBe(false);
+  });
+});
+
+describe('activateWithDemo', () => {
+  it('imports a demo clip that has a url from its link, free', async () => {
+    const site = createHttpServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'video/mp4' });
+      res.end(Buffer.alloc(1024));
+    });
+    await new Promise<void>((done) => site.listen(0, '127.0.0.1', done));
+    try {
+      const { port } = site.address() as AddressInfo;
+      const owner = 'user_demo_linked';
+      const url = `http://127.0.0.1:${port}/game.mp4`;
+      const { media_id } = await activateWithDemo(env.runtime, owner, {
+        slug: 'a-linked-demo',
+        file: 'a-whole-game.mp4',
+        shows: 'a whole game',
+        fits: '',
+        starter: 'Make a highlight reel.',
+        share: 'AbCdEf1234',
+        task: 'Kazi live demo: a highlight reel',
+        url,
+      });
+      const clip = await env.runtime.media.get(owner, media_id);
+      expect(clip.name).toBe('a-whole-game.mp4');
+      expect(clip.source).toEqual({ url });
+      const named = await env.runtime.ws.records
+        .collection(ONBOARDING, { owner })
+        .get('onboarding');
+      expect(named).toEqual({ media_id, sample: 'a-linked-demo' });
+      const job = (await env.runtime.jobs.store.list(owner)).find(
+        (j) => j.meta?.media_id === media_id,
+      );
+      expect(job?.meta?.unbilled).toBe('onboarding');
+    } finally {
+      site.close();
+    }
   });
 });

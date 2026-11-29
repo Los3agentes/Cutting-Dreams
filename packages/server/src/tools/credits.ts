@@ -21,7 +21,7 @@ import {
 } from '../samples.ts';
 import type { ServerDeps } from '../server.ts';
 import { LOCAL } from './account.ts';
-import { importBundled } from './media.ts';
+import { importBundled, importLinked } from './media.ts';
 import { rankedSkills } from './skills.ts';
 
 // credits.claim: the first call records the claim on the account, once
@@ -286,13 +286,9 @@ export async function activateWithDemo(
   const named = await onboarding.get('onboarding');
   const held = named && (await runtime.media.find(owner, named.media_id));
   if (held) return { media_id: held.media_id };
-  const { record } = await importBundled(
-    runtime,
-    owner,
-    samplePath(sample),
-    sample.file,
-    'onboarding',
-  );
+  const { record } = sample.url
+    ? await importLinked(runtime, owner, sample.url, sample.file, 'onboarding')
+    : await importBundled(runtime, owner, samplePath(sample), sample.file, 'onboarding');
   await onboarding.put('onboarding', { media_id: record.media_id, sample: sample.slug });
   return { media_id: record.media_id };
 }
