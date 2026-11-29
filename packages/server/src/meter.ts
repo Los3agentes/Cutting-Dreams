@@ -88,11 +88,10 @@ export async function* meterEntries(
   const from = since.toISOString();
   for (const name of (await ws.records.parents(METER, { owner })).sort()) {
     if (name < month(from)) continue;
-    const entries = ws.records.collection(METER, { owner, parent: name });
-    for (const id of await entries.ids()) {
-      const entry = await entries.get(id);
-      if (entry && entry.ended_at >= from) yield entry;
-    }
+    // A month is read in one go: an entry at a time, a busy account's months took the account
+    // page longer than it waits.
+    const entries = await ws.records.collection(METER, { owner, parent: name }).find();
+    for (const { value } of entries) if (value.ended_at >= from) yield value;
   }
 }
 
