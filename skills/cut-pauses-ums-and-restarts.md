@@ -1,11 +1,11 @@
 ---
 name: cut-pauses-ums-and-restarts
 description: Clean up a talking video with cuttingfloor. Cut the long pauses, the ums, the lines the speaker started over, and lines said twice, then smooth every cut so nothing jumps. Use when someone asks to tighten a talking-head, vlog, interview, tutorial or listing video, remove dead air, remove filler words, or fix restarts and retakes.
-version: 9
+version: 10
 type: playbook
 source: system
 author: Ken Wiltshire
-related: add-captions:related, shorts-style-captions:related
+related: shorts-style-captions:related
 ---
 
 # Cut pauses, ums and restarts
@@ -29,7 +29,7 @@ related: add-captions:related, shorts-style-captions:related
    - add the pauses from step 3 that are longer than about 0.6 s, trimmed to about 0.15 s each side of the speech; the judgment model reads text and does not see pauses;
    - keep an opening "okay, so" when it is the speaker's voice; cut it when the next words make a stronger start.
 6. The assistant should build the cut on one timeline: `timeline.create` at the takes' size and frame rate, `clip.add` each take in order, then one `edit.batch` of `range.extract` ranges, latest first, so earlier frame numbers do not move. Or, often simpler: one `clip.add` per kept range with `source: {in, out}` in frames.
-7. The assistant should smooth every cut: `transition.add {kind: "crossfade", duration_frames: 4, mode: "handles"}` on the clip before each cut (the video clip or its linked audio clip; either way only the sound crossfades and the picture cuts hard, and `changed` lists each crossfade added), and `clip.set_transform {scale: 1.1}` on every other section so a cut between two moments of the same shot reads as a cut-in rather than a jump.
+7. The assistant should smooth every cut: `transition.add {kind: "crossfade", duration_frames: 4, mode: "handles"}` on the clip before each cut (the video clip or its linked audio clip; either way only the sound crossfades and the picture cuts hard, and `changed` lists each crossfade added), and `clip.set_transform {scale: 1.1}` on every other section so a cut between two moments of the same shot reads as a cut-in rather than a jump, with `x` and `y` moved so the speaker's face stays where it was (a centred 1.1 crops the top of a head framed high; check it on `render.frames`).
 8. The assistant should even out the sound if it needs it: `audio.set_master {gain_db, limit_db: -1}`, with the gain worked out from the loudness `qa.check` measures.
 9. The assistant should look at its work before handing it over: `render.frames` on both sides of every cut, and `qa.check`.
 10. The assistant should export with `export.video` (`mp4_h264`) and hand back the file, saying how much was cut and that the order and every intended line are kept.
@@ -40,7 +40,7 @@ related: add-captions:related, shorts-style-captions:related
 | A pause is a deliberate beat before a punchline | Keep it, shortened to about 0.4 s |
 | A restart changes the meaning ("no, sorry, 214 Maple") | Keep the corrected version only |
 | A silent stretch shows something worth seeing (food, the room) | Keep the picture; it is B-roll, not dead air |
-| The user wants captions as well | Group the kept words into captions and add them with `caption.add {in_clip: {clip_id, segments}}` per clip, in transcript seconds, then look at `render.frames` on both sides of every cut |
+| The user wants captions as well | Group the kept words into captions and add them with `caption.add {in_clip: {clip_id, segments}}` per clip, in transcript seconds, with the same `style` on every call (a field left out is the default) or one `text.set {track_id}` on the caption track afterwards, then look at `render.frames` on both sides of every cut |
 
 ## Required behavior
 - Never change the order of what was said, and never cut a line the speaker meant to keep.
