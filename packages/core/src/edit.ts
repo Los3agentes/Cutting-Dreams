@@ -163,7 +163,7 @@ export function applyEdit<T extends EditTool>(
     'range.lift': (d, a) => rangeRemove(d, a, false),
     'range.extract': (d, a) => rangeRemove(d, a, true),
     'title.add': titleAdd,
-    'caption.add': (d, a) => captionAdd(d, a),
+    'caption.add': (d, a, _m, _t, s) => captionAdd(d, a, s),
     'text.set': textSet,
     'audio.set_gain': audioSetGain,
     'audio.set_pan': audioSetPan,
@@ -1765,6 +1765,37 @@ function titleAdd(doc: TimelineDoc, a: EditArgsOf<'title.add'>): OpOutcome {
 }
 
 type Segment = NonNullable<EditArgsOf<'caption.add'>['segments']>[number];
+type InClipSegment = NonNullable<EditArgsOf<'caption.add'>['in_clip']>['segments'][number];
+
+/** Transcript words i to j of a clip's media as a segment in source seconds: their text and times. */
+function transcriptSegment(
+  { transcript_words: [i, j], spans }: Extract<InClipSegment, { transcript_words: unknown }>,
+  clip: StoredClip,
+  facts: FactsResolver,
+): Exclude<InClipSegment, { transcript_words: unknown }> {
+  if (clip.type !== 'media') {
+    throw new CfError('bad_request', `Clip ${clip.id} plays no media, so it has no transcript`);
+  }
+  const words = facts(clip.media_id)?.words;
+  if (!words?.length) {
+    throw new CfError('bad_request', `Media ${clip.media_id} has no transcript`, {
+      hint: 'Run media.analyze {kind: "transcript"} on it first',
+    });
+  }
+  const picked = words.slice(i, j + 1);
+  if (j < i || !words[i] || !words[j]) {
+    throw new CfError('bad_request', `Words ${i} to ${j} are not in the transcript`, {
+      hint: `It has words 0 to ${words.length - 1}`,
+    });
+  }
+  return {
+    start: (picked[0] as { start: number }).start,
+    end: (picked.at(-1) as { end: number }).end,
+    text: picked.map((w) => w.text).join(' '),
+    words: picked,
+    ...(spans ? { spans } : {}),
+  };
+}
 
 /**
  * Segments timed in a clip's source seconds, placed where those moments play: each frame of
@@ -1774,6 +1805,7 @@ type Segment = NonNullable<EditArgsOf<'caption.add'>['segments']>[number];
 function inClipSegments(
   doc: TimelineDoc,
   given: NonNullable<EditArgsOf<'caption.add'>['in_clip']>,
+  facts: FactsResolver,
 ): Segment[] {
   const { clip } = locate(doc, given.clip_id);
   const tpf = ticksPerFrame(doc.sequence.fps);
@@ -1811,7 +1843,8 @@ function inClipSegments(
     return { start_frame: start + first, end_frame: start + last + 1 };
   };
   const out: Segment[] = [];
-  for (const seg of given.segments) {
+  for (const asked of given.segments) {
+    const seg = 'transcript_words' in asked ? transcriptSegment(asked, clip, facts) : asked;
     const at = place(seg.start, seg.end);
     if (!at) continue;
     const words = seg.words?.flatMap((w) => {
@@ -1828,7 +1861,11 @@ function inClipSegments(
   return out;
 }
 
-function captionAdd(doc: TimelineDoc, a: EditArgsOf<'caption.add'>): OpOutcome {
+function captionAdd(
+  doc: TimelineDoc,
+  a: EditArgsOf<'caption.add'>,
+  facts: FactsResolver,
+): OpOutcome {
   const given = [a.segments, a.srt, a.vtt, a.in_clip].filter((x) => x !== undefined).length;
   if (given !== 1) {
     throw new CfError('bad_request', 'Give exactly one of segments, srt, vtt or in_clip');
@@ -1839,7 +1876,7 @@ function captionAdd(doc: TimelineDoc, a: EditArgsOf<'caption.add'>): OpOutcome {
   const toFrame = (sec: number) => Math.round((sec * fps.num) / fps.den) + a.offset_frames;
   const segments =
     a.segments ??
-    (a.in_clip ? inClipSegments(doc, a.in_clip) : undefined) ??
+    (a.in_clip ? inClipSegments(doc, a.in_clip, facts) : undefined) ??
     parseSubtitles((a.srt ?? a.vtt) as string, a.srt !== undefined ? 'srt' : 'vtt').map((cue) => ({
       start_frame: toFrame(cue.start),
       end_frame: toFrame(cue.end),

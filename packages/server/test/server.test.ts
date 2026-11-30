@@ -1126,6 +1126,56 @@ describe('what results and errors say back', () => {
     });
   });
 
+  it('captions transcript word ranges from the stored transcript, words never sent', async () => {
+    const client = await connect(env.runtime, 'lyrics');
+    const media = await fakeVideo('lyrics', 'm_aaaaaaaaaaaaaaaaaaaaaaaaly', 1280, 720);
+    const words = ['one', 'two', 'three', 'four'].map((text, i) => ({
+      text,
+      start: 1 + i * 0.5,
+      end: 1.4 + i * 0.5,
+      confidence: 0.9,
+    }));
+    await env.runtime.media.saveAnalysis('lyrics', media, 'transcript', {
+      model: 'base',
+      language: 'en',
+      text: 'one two three four',
+      words,
+    });
+    const { timeline_id: t0 } = await ok<{ timeline_id: string }>(client, 'timeline.create', {
+      sequence: SEQ_720P25,
+    });
+    const added = await ok<{ timeline_id: string; clip_ids: string[] }>(client, 'clip.add', {
+      timeline_id: t0,
+      track_id: 't1',
+      media_id: media,
+      preview: 'none',
+    });
+    const track = await ok<{ timeline_id: string; track_id: string }>(client, 'track.add', {
+      timeline_id: added.timeline_id,
+      kind: 'video',
+      preview: 'none',
+    });
+    const captioned = await ok<{ timeline_id: string; clip_ids: string[] }>(client, 'caption.add', {
+      timeline_id: track.timeline_id,
+      track_id: track.track_id,
+      in_clip: {
+        clip_id: added.clip_ids[0],
+        segments: [{ transcript_words: [0, 1] }, { transcript_words: [2, 3] }],
+      },
+      preview: 'none',
+    });
+    const view = await ok<{
+      tracks: Array<{
+        id: string;
+        clips: Array<{ text?: string; start: number; words?: unknown[] }>;
+      }>;
+    }>(client, 'timeline.get', { timeline_id: captioned.timeline_id });
+    const caps = view.tracks.find((t) => t.id === track.track_id)?.clips ?? [];
+    expect(caps.map((c) => c.text)).toEqual(['one two', 'three four']);
+    expect(caps.map((c) => c.start)).toEqual([25, 50]);
+    expect(caps[0]?.words).toHaveLength(2);
+  });
+
   it('says when a range takes the sound too, and which clips each track lost', async () => {
     const client = await connect(env.runtime, 'ranges');
     const media = await fakeVideo('ranges', 'm_aaaaaaaaaaaaaaaaaaaaaaaara', 1280, 720);

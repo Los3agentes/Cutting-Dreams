@@ -2135,6 +2135,37 @@ describe('transcripts', () => {
     expect(results[0]?.clip_ids).toHaveLength(2);
   });
 
+  it('captions transcript word ranges with their text and word times, unwritten', () => {
+    const { doc } = run(textStart(), {
+      tool: 'clip.add',
+      args: { track_id: 't1', media_id: AV, source: { in: 0, out: 200 } },
+    });
+    const { doc: captioned } = run(doc, {
+      tool: 'caption.add',
+      args: {
+        track_id: 't2',
+        in_clip: {
+          clip_id: 'c5',
+          segments: [{ transcript_words: [0, 3] }, { transcript_words: [4, 4] }],
+        },
+      },
+    });
+    const clips = toView('tl_x', captioned).tracks[1]?.clips ?? [];
+    expect(clips.map((c) => c.text)).toEqual(['w0 w1 w2 w3', 'end.']);
+    // Word 0 starts at 1 s: frame 25 at 25 fps.
+    expect(clips[0]?.start).toBe(25);
+    expect(clips[0]?.words?.map((w) => w.text)).toEqual(['w0', 'w1', 'w2', 'w3']);
+    expect(() =>
+      run(doc, {
+        tool: 'caption.add',
+        args: {
+          track_id: 't2',
+          in_clip: { clip_id: 'c5', segments: [{ transcript_words: [8, 12] }] },
+        },
+      }),
+    ).toThrow(/not in the transcript/);
+  });
+
   it('keeps a word shorter than a frame, on the frame nearest it', () => {
     // 25 fps: frames start every 0.04 s; "I" at 1.01–1.03 s holds no frame start of its own.
     let { doc } = run(textStart(), {
