@@ -2077,6 +2077,93 @@ const HOOPS: Demo = {
   ],
 };
 
+// The NFL's own broadcast of the Eagles' Thanksgiving comeback in Dallas (the whole fourth quarter,
+// 57 minutes, played from its YouTube upload, not copied here), edited for real by cuttingfloor into
+// a two-and-a-half-minute reel: an original beat written to the comeback, the announcers' biggest
+// calls through it, and a live stat card pinned to the player each key play is about.
+const EAGLES: Demo = {
+  id: 'eagles',
+  slug: 'make-a-football-highlight-reel-with-player-stats',
+  title: 'Turn a full football game into a highlight reel with player stats',
+  description:
+    'Claude is given the whole fourth quarter of the Eagles at the Cowboys on Thanksgiving, 57 minutes of the NFL’s own broadcast, and asked for a two-to-three-minute reel with stat overlays on the players the big plays are about. cuttingfloor finds every play, writes an original hip-hop beat to the comeback, lets the announcers’ calls through, pins a stat card to four players as they move, and lands the biggest hit of the music on the 59-yard game-winner.',
+  steps: [
+    'Read the whole 57-minute quarter: the plays, the score graphic, the broadcast’s own stat lines, and the announcers word by word.',
+    'Took the real game numbers from the box score and from FOX’s graphics at each moment, so every stat card is true at the moment it shows.',
+    'Told it as the comeback: down 14 with 13:53 to play, a blocked punt, Dallas answering, Milton running it in, Aubrey missing, Lemon, a fourth-down sack, the 59-yarder and the interception that ends it.',
+    'Wrote a hip-hop beat for it from scratch at 99.9 beats a minute, so each beat is exactly 18 frames: a choir and Rhodes loop in E minor, lo-fi drums, a gliding 808, brass stabs, strings and risers.',
+    'Shaped the music to the story: thin and dark while Dallas pulls away, a breakdown for the missed kick, a bar of near-silence as the 59-yarder is in the air, then everything at once as it goes through.',
+    'Cut every play on the beat, with slow motion only on the hero moments: Milton’s run, Robinson’s sack, Smith on the sideline and the kick.',
+    'Tracked each player’s helmet and pinned a stat card above him (or beside him when the shot left no room): Joe Milton III, Ty Robinson, DeVonta Smith and Jake Elliott.',
+    'Let five calls through over the music, with the beat dipping under each one, and transcribed the finished mix to check every call can be heard.',
+    'Checked the finished file: no gaps, every frame, −14.2 LUFS with peaks at −1.9 dB, and the loudest hit of the music on the frame the kick goes through.',
+  ],
+  uploaded: '2026-11-30',
+  skill: 'make-a-highlight-reel',
+  guide: 'make-background-music-for-a-video',
+  moments: [
+    { name: 'Down 14 with 13:53 to play', start: 0, end: 9.6 },
+    { name: 'Ty Robinson blocks the punt, Kenny Moore II scores', start: 9.6, end: 28.8 },
+    { name: 'Dallas answers: Lamb, then Dak dives in', start: 28.8, end: 48 },
+    { name: 'Joe Milton runs it in', start: 48, end: 67.3 },
+    { name: 'Aubrey misses from 40', start: 67.3, end: 86.5 },
+    { name: 'Makai Lemon pulls them within two', start: 86.5, end: 105.7 },
+    { name: 'A fourth-down sack, and Smith reaches 200 yards', start: 105.7, end: 124.9 },
+    { name: 'Elliott from 59: is it enough?', start: 124.9, end: 139.3 },
+    { name: 'The interception that ends it', start: 139.3, end: 151.5 },
+  ],
+  agent: 'Claude',
+  raw: {
+    src: 'https://www.youtube.com/watch?v=27EDjdd9ybk',
+    youtube: '27EDjdd9ybk',
+    poster: 'https://i.ytimg.com/vi/27EDjdd9ybk/maxresdefault.jpg',
+    label: 'Eagles at Cowboys, Thanksgiving, the whole fourth quarter · the NFL on YouTube · 57:14',
+    seconds: 3434,
+    wide: true,
+    sound: true,
+  },
+  transcript: [
+    { text: '“Oh my goodness, how about this, it’s a block!”' },
+    { text: '“Look at Milton. He’s going to score! Oh my goodness. Joe Milton having a day.”' },
+    { text: '“Throw it now for the end zone. It is! Touchdown! Makai Lemon!”' },
+    { text: '“Elliott gets into one. It’s drilled. Is it enough?”' },
+    {
+      text: '“The Eagles, a stunner on Thanksgiving, coming back from 21 down to beat the Cowboys.”',
+    },
+  ],
+  turns: [
+    {
+      prompt:
+        'Here’s the Eagles at the Cowboys on Thanksgiving, the whole fourth quarter. Make me a 2 or 3 minute highlight reel. Put overlays on the players the highlight is about, only the center of attention, with their game stats above their heads: yards, catches and so on. Not on every play, choose wisely. And I want a hip-hop beat that’s better than usual.',
+      reply:
+        'I’ll read the whole quarter for its plays, its calls and the stats on screen, tell it as the comeback on a beat written for it, and pin a stat card to the four players who decide it.',
+      calls: [
+        { fn: 'media.upload', note: 'the quarter, 57 minutes at 1080p' },
+        { fn: 'media.analyze', note: 'the announcers, word by word' },
+        { fn: 'render.frames', note: 'every play, the score and the stat graphics' },
+        { fn: 'score.create', note: '99.9 a minute: a beat is 18 frames' },
+        { fn: 'score.batch', note: 'nine parts: choir, Rhodes, drums, 808, brass, strings…' },
+        { fn: 'score.render', note: 'the beat, with the hit on bar 56' },
+        { fn: 'create.motion', note: 'four stat cards, an opening title, an end card' },
+        { fn: 'media.analyze', note: 'tracked four helmets to pin the cards' },
+        { fn: 'edit.batch', note: '35 shots on the beat, slow motion on the hero plays' },
+        { fn: 'audio.set_gain', note: 'five calls up, the beat dipped under each' },
+        { fn: 'qa.check', note: 'peaks too hot, so the master came down 2.5 dB' },
+        { fn: 'export.video', note: '1080p, 2:31' },
+      ],
+      status: 'Reading the quarter and writing the beat…',
+      done: 'Here’s your 2:31 reel. It opens down 14, drops the beat on Ty Robinson’s blocked punt, goes dark while Dallas answers, and builds through Milton’s run and Lemon’s touchdown. A bar of near-silence holds while Elliott’s 59-yarder is in the air, and everything hits as it goes through. Stat cards follow Milton, Robinson, Smith and Elliott as they move. Want the cards on more plays, or a vertical cut for Shorts?',
+      video: {
+        src: '/demo/eagles/reel.mp4',
+        poster: '/demo/eagles/reel.jpg',
+        label: 'eagles-cowboys-thanksgiving-reel.mp4 · 2:31',
+        seconds: 151.5,
+        wide: true,
+      },
+    },
+  ],
+};
+
 // One take of a man talking to his phone, voice only (generated footage, edited for real by
 // cuttingfloor): background music made for it and set under the voice, with captions.
 const TALK: Demo = {
@@ -2409,6 +2496,7 @@ export const DEMOS: Demo[] = [
   KIDS,
   BROLL,
   HOOPS,
+  EAGLES,
   TALK,
   JINGLE,
   TRIP,

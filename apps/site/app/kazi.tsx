@@ -21,6 +21,8 @@ export const KAZI_LINKS = {
   // The sports highlights demo flow: a whole game in the viewer, made into a reel to taste.
   'demo-sports': 'qN1JQMzkP4',
   'demo-hoops': 'qN1JQMzkP4',
+  // The general demos link: this game is too long to stage as a guest demo flow.
+  'demo-eagles': 'PsFVYwBiOA',
   // The general demos link until the stream demo gets a guest chat of its own (every demo link
   // stages the same sample clip today).
   'demo-stream': 'PsFVYwBiOA',
