@@ -1,5 +1,11 @@
 # cuttingfloor
 
+## 0.83.0
+
+### Minor Changes
+
+- 0b96dcd: Captions can be made from a clip's transcript by word range: caption.add in_clip takes segments as transcript_words [i, j], and the server fills in the text and word times, so the agent never writes the words out.
+
 ## 0.82.1
 
 ### Patch Changes

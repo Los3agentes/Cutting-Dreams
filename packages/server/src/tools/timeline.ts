@@ -145,7 +145,7 @@ const EDIT_DESCRIPTIONS: Record<EditTool, { title: string; description: string }
   'caption.add': {
     title: 'Add captions',
     description:
-      "Captions on a video track from segments (with optional word timings for highlights), from SRT/VTT text, or in_clip: segments timed in seconds of a clip's media, such as transcript word times, placed where they play. One clip per caption; returns their clip_ids. A style field you leave out takes the published default (video://catalog/text: bold white Inter at 6% of the frame height, near the bottom, with a black outline); timeline.get shows the full style. Lines wrap on their own at style max_width (a fraction of the frame width), balanced in length; \\n forces a break. style max_lines caps the lines on screen at once: a longer caption shows a screenful at a time, each from its first word's time. A segment's spans style part of its text (words first_word to last_word, from 0: the timed words, or the text split at spaces), e.g. the key word in yellow. Burned in when exported.",
+      "Captions on a video track from segments (with optional word timings for highlights), from SRT/VTT text, or in_clip: segments timed in seconds of a clip's media, placed where they play; a segment given as transcript_words [i, j] takes its text and word times from that media's transcript, so the words need not be written out. One clip per caption; returns their clip_ids. A style field you leave out takes the published default (video://catalog/text: bold white Inter at 6% of the frame height, near the bottom, with a black outline); timeline.get shows the full style. Lines wrap on their own at style max_width (a fraction of the frame width), balanced in length; \\n forces a break. style max_lines caps the lines on screen at once: a longer caption shows a screenful at a time, each from its first word's time. A segment's spans style part of its text (words first_word to last_word, from 0: the timed words, or the text split at spaces), e.g. the key word in yellow. Burned in when exported.",
   },
   'text.set': {
     title: 'Set text',
@@ -416,11 +416,13 @@ async function applyAndReply(
   await assertFonts(fontsIn(ops));
   const media = await mediaResolver(rt, owner, mediaIdsIn(ops));
   const nestable = await timelineResolver(rt, owner, nestedIdsIn(ops));
-  // Word-range clips read the transcript media.analyze found, and speed changes the source's
-  // frame rate; only those load the media records.
+  // Word-range clips and captions read the transcript media.analyze found, and speed changes
+  // the source's frame rate; only those load the media records.
   const needsFacts = ops.some(
     (o) =>
       (o.tool === 'clip.add' && JSON.stringify(o.args.source ?? '').includes('"words"')) ||
+      (o.tool === 'caption.add' &&
+        JSON.stringify(o.args.in_clip ?? '').includes('"transcript_words"')) ||
       o.tool === 'clip.set_speed',
   );
   const facts = needsFacts

@@ -378,22 +378,32 @@ export const EditArgs = {
         clip_id: z.string(),
         segments: z
           .array(
-            z.object({
-              start: z.number().min(0),
-              end: z.number().min(0),
-              text: z.string().min(1).max(2000),
-              words: z
-                .array(
-                  z.object({
-                    text: z.string().min(1).max(200),
-                    start: z.number().min(0),
-                    end: z.number().min(0),
-                  }),
-                )
-                .max(500)
-                .optional(),
-              spans: TextSpans.optional(),
-            }),
+            z.union([
+              z.object({
+                start: z.number().min(0),
+                end: z.number().min(0),
+                text: z.string().min(1).max(2000),
+                words: z
+                  .array(
+                    z.object({
+                      text: z.string().min(1).max(200),
+                      start: z.number().min(0),
+                      end: z.number().min(0),
+                    }),
+                  )
+                  .max(500)
+                  .optional(),
+                spans: TextSpans.optional(),
+              }),
+              z
+                .object({
+                  transcript_words: z.tuple([z.number().int().min(0), z.number().int().min(0)]),
+                  spans: TextSpans.optional(),
+                })
+                .describe(
+                  "Transcript words i to j (inclusive) of the clip's media, as media.get include transcript numbers them: the server fills in the text and each word's times",
+                ),
+            ]),
           )
           .min(1)
           .max(5000),
