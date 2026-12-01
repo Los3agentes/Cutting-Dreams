@@ -436,11 +436,7 @@ export class Runtime {
         ? new SoundSharing({
             db: () => records.database(),
             files,
-            embed: async (file, signal) => {
-              const [vector] = await clapSounds([file], { signal });
-              if (!vector) throw new Error('No embedding');
-              return vector;
-            },
+            embed: (files, signal) => clapSounds(files, { signal }),
             model: CLAP_MODEL,
           })
         : undefined;
@@ -909,6 +905,40 @@ export class Runtime {
       throw new CfError('service_unavailable', 'Sounds are shared on cuttingfloor.ai only');
     }
     return this.sharing.share(owner, await this.#shareable(owner, from), meta, signal);
+  }
+
+  /**
+   * Shares several of the owner's files as `shareSound` does, answering them in order: the
+   * sound, or why that one was not shared.
+   */
+  async shareSounds(
+    owner: string,
+    items: Array<{
+      from: { upload_id: string } | { media_id: string };
+      meta: SoundShareInput;
+    }>,
+    signal: AbortSignal,
+    progress?: (done: number) => void,
+  ): Promise<Array<LibrarySound | CfError>> {
+    if (!this.sharing) {
+      throw new CfError('service_unavailable', 'Sounds are shared on cuttingfloor.ai only');
+    }
+    const out: Array<LibrarySound | CfError | undefined> = items.map(() => undefined);
+    const found: Array<{ i: number; file: string; meta: SoundShareInput }> = [];
+    for (const [i, { from, meta }] of items.entries()) {
+      try {
+        found.push({ i, file: await this.#shareable(owner, from), meta });
+      } catch (error) {
+        if (!(error instanceof CfError)) throw error;
+        out[i] = error;
+      }
+    }
+    const missing = items.length - found.length;
+    const shared = await this.sharing.shareMany(owner, found, signal, (done) =>
+      progress?.(missing + done),
+    );
+    for (const [n, { i }] of found.entries()) out[i] = shared[n];
+    return out.map((o) => o ?? new CfError('engine_error', 'The sound was not shared'));
   }
 
   async #shareable(

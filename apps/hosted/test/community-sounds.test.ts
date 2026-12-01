@@ -69,7 +69,7 @@ describe.skipIf(!ready)('community sounds over HTTP', { timeout: 60_000 }, () =>
         },
         delete: async () => undefined,
       },
-      embed: async () => [1, 0, 0],
+      embed: async (files) => files.map(() => [1, 0, 0]),
       model: 'stand-in',
     });
     const access = {
