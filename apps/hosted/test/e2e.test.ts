@@ -3229,7 +3229,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       expect(half).toMatchObject({ kind: 'image', width: 320, height: 180 });
       const bad = await call(client, 'create.matte', { width: 320, height: 180 });
       expect(bad.isError).toBe(true);
-    });
+      // Four jobs and a rendered frame: 2.2 s and 3.2 s in the image's earlier runs, then 5.0 s.
+    }, 60_000);
 
     it('deletes a media for good: its room comes back and timelines using it stop rendering', async () => {
       const spec = { color: '#ff00ff', width: 640, height: 360 };
