@@ -22,6 +22,7 @@
     "@changesets/cli": "2.31.1",
     "@modelcontextprotocol/client": "2.3.1",
     "@types/node": "24.19.2",
+    "@types/yauzl": "3.4.0",
     "puppeteer-core": "25.14.0",
     "sharp": "0.34.5",
     "typescript": "6.0.3",

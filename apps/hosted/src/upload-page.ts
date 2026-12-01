@@ -250,7 +250,11 @@ ${RECORDER_JS}
         }
       }
       fill.style.width = '100%';
-      say('Sent. Go back to the chat and say it’s in. (Upload ' + id + ')', true);
+      // A .zip is unpacked as it lands: how it stands says the files it became.
+      const zip = /[.]zip$/i.test(file.name) ? await fetch(url, { cache: 'no-store' }).then((r) => r.json()).catch(() => null) : null;
+      if (zip && zip.unpacked) say('Sent and unpacked: ' + zip.unpacked.length + ' files. Go back to the chat and say they’re in. (Upload ' + id + ')', true);
+      else if (zip && zip.unpack_refused) say('Sent, but not unpacked: ' + zip.unpack_refused + '. Go back to the chat and say it’s in. (Upload ' + id + ')', true);
+      else say('Sent. Go back to the chat and say it’s in. (Upload ' + id + ')', true);
       sent = true;
       drop.hidden = true;
       also.hidden = true;

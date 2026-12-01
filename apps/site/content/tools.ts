@@ -526,7 +526,7 @@ export const TOOLS: ToolEntry[] = [
     name: 'sounds.share',
     title: 'Share a sound with the community',
     readOnly: false,
-    longRunning: 'never',
+    longRunning: 'sometimes',
   },
   {
     name: 'sounds.unshare',

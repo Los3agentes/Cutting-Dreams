@@ -73,6 +73,7 @@ import { doneReply, guard, jobReply, jobView, LEAD, leadWith, ok } from '../resu
 import type { ServerDeps } from '../server.ts';
 import { checkSound, type Sound, withSound } from '../sound.ts';
 import { listHeld, startUpload, storageOf, storageRoom } from '../storage.ts';
+import { ZIP_FILES } from '../unzip.ts';
 import { UPLOAD_TOOL_META } from '../upload.ts';
 import {
   checkHearingArgs,
@@ -859,6 +860,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
               `Files the user drops on their upload page, ${rt.config.uploadPage}, are staged too: many at once, after signing in to the same account.`,
             ]
           : []),
+        `A .zip is unpacked once it is in: each file in it (up to ${ZIP_FILES}) is staged as an upload of its own, listed with the user's sent files, and the .zip's own upload_id then stands for no file.`,
         'The box and the page also record from the microphone (a hum, a tapped rhythm, a spoken note), sent the same way as a file. It records in free time, with nothing playing under it.',
       ].join(' '),
       inputSchema: MediaUploadInput,
@@ -913,6 +915,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
         await listHeld(rt, deps.owner(), await deps.limits?.(), args.name, {
           limit: args.limit,
           offset: args.offset,
+          uploadOffset: args.upload_offset,
         }),
       ),
     ),

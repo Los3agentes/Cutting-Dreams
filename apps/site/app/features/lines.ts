@@ -110,11 +110,11 @@ export const LINES: Record<string, Line> = {
   },
   'sounds.share': {
     group: 'audio',
-    say: 'Share a sound you made as a community sound, free for other creators to use.',
+    say: 'Share sounds you made as community sounds, one or a whole pack, free for other creators to use.',
   },
   'sounds.unshare': {
     group: 'audio',
-    say: 'Take down a sound you shared.',
+    say: 'Take down sounds you shared.',
   },
   'media.correlate': {
     group: 'audio',

@@ -1,5 +1,7 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { extname } from 'node:path';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { extname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import {
   type BlobKey,
@@ -13,6 +15,7 @@ import {
 } from '@cuttingfloor/core';
 import { readableSize } from '@cuttingfloor/engine';
 import { CfError, KEEP_MS, span } from '@cuttingfloor/schema';
+import { unzip, ZipRefused } from './unzip.ts';
 
 /** How long an upload URL works, and how long an unimported upload is kept. */
 export const UPLOAD_TTL_MS = KEEP_MS.upload;
@@ -59,6 +62,38 @@ interface UploadMeta {
    */
   taken?: string;
   taken_at?: number;
+
+  // A sent .zip is unpacked: each file in it becomes an upload of its own, and the .zip's bytes go.
+  /** On a .zip that was unpacked: the uploads its files became, in its order. */
+  unpacked?: UnpackedFile[];
+  /** On a .zip that was left as it is: why it could not be unpacked. */
+  unpack_refused?: string;
+  /** On a file that came out of a .zip: that .zip's upload. */
+  unpacked_from?: string;
+}
+
+/** A file that came out of a sent .zip, as the upload it now is. */
+export interface UnpackedFile {
+  upload_id: string;
+  name: string;
+  bytes: number;
+}
+
+const isZip = (name: string) => /\.zip$/i.test(name);
+
+const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567';
+
+/**
+ * The upload a file of a .zip becomes: always the same one for that place in that .zip, so
+ * unpacking it again (a request repeated, a server that stopped part way) stages nothing twice.
+ */
+function unpackedId(zipId: string, index: number): string {
+  let out = '';
+  for (const byte of createHash('sha256').update(`${zipId}/${index}`).digest()) {
+    out += BASE32[byte & 31];
+    if (out.length === 26) break;
+  }
+  return `u_${out}`;
 }
 
 /** A request that stops saying it is still sending for this long has let go of its upload. */
@@ -95,6 +130,10 @@ export interface UploadState {
   upload_id: string;
   received: number;
   complete: boolean;
+  /** A .zip that was unpacked: the uploads its files became. */
+  unpacked?: UnpackedFile[];
+  /** A .zip that was left as it is: why. */
+  unpack_refused?: string;
 }
 
 /** Thrown by `receive` for a request the upload can't take; the HTTP face sends `status`. */
@@ -126,6 +165,8 @@ export class Uploads {
   readonly #uploadPage: string | undefined;
   /** Uploads taking a request on this server, so two never write one file at once. */
   readonly #busy = new Set<string>();
+  /** The .zips being unpacked on this server, so one asked for twice is unpacked once. */
+  readonly #unpacking = new Map<string, Promise<UploadState | undefined>>();
 
   /** Files are in an object store: an upload's state is its record, not a file's size. */
   get #remote(): boolean {
@@ -264,7 +305,97 @@ export class Uploads {
   async state(owner: string, id: string): Promise<UploadState | undefined> {
     const meta = await this.#meta(owner, id);
     if (!meta) return undefined;
-    return { upload_id: id, received: await this.#size(owner, meta), complete: meta.complete };
+    return this.#state(owner, meta);
+  }
+
+  async #state(owner: string, meta: UploadMeta): Promise<UploadState> {
+    return {
+      upload_id: meta.upload_id,
+      // An unpacked .zip's bytes have gone into its files.
+      received: meta.unpacked ? (meta.bytes ?? 0) : await this.#size(owner, meta),
+      complete: meta.complete,
+      ...(meta.unpacked ? { unpacked: meta.unpacked } : {}),
+      ...(meta.unpack_refused ? { unpack_refused: meta.unpack_refused } : {}),
+    };
+  }
+
+  /**
+   * A complete upload named as a .zip becomes the files in it: each is staged as a complete
+   * upload of its own, sent the way the .zip was, and the .zip's bytes go (its record stays, to
+   * say what it became). A .zip that cannot be unpacked whole is left as the one file it is,
+   * with the reason. Answers how the upload stands; undefined for one that is no complete .zip.
+   * Asked again, it says the same.
+   */
+  async unpack(owner: string, id: string): Promise<UploadState | undefined> {
+    const key = ownerKey(owner);
+    const meta = await this.#meta(key, id);
+    if (!meta?.complete || meta.taken || !isZip(meta.name)) return undefined;
+    if (meta.unpacked || meta.unpack_refused) return this.#state(key, meta);
+    const running = this.#unpacking.get(`${key}/${id}`);
+    if (running) return running;
+    const work = this.#unpack(key, meta).finally(() => this.#unpacking.delete(`${key}/${id}`));
+    this.#unpacking.set(`${key}/${id}`, work);
+    return work;
+  }
+
+  async #unpack(key: string, meta: UploadMeta): Promise<UploadState | undefined> {
+    const { blobs } = this.#ws;
+    const uploads = this.#records(key);
+    const id = meta.upload_id;
+    const zip = this.#blob(key, meta);
+    const dir = await mkdtemp(join(tmpdir(), 'cf-unzip-'));
+    try {
+      let files: Awaited<ReturnType<typeof unzip>>;
+      try {
+        files = await unzip(
+          await this.#ws.scratch.materialize(zip),
+          dir,
+          meta.max_bytes ?? this.maxBytes,
+        );
+      } catch (error) {
+        // Unpacked meanwhile by another server, which took the .zip's bytes away.
+        const now = await this.#meta(key, id);
+        if (now?.unpacked) return this.#state(key, now);
+        if (!(error instanceof ZipRefused)) throw error;
+        await uploads.update(id, { set: { unpack_refused: error.message } });
+        return this.#state(key, { ...meta, unpack_refused: error.message });
+      }
+      const unpacked: UnpackedFile[] = [];
+      const at = Date.now();
+      for (const [i, file] of files.entries()) {
+        const upload_id = unpackedId(id, i);
+        const ext = extname(file.name)
+          .slice(0, 8)
+          .replace(/[^.\w]/g, '');
+        const staged: UploadMeta = {
+          upload_id,
+          name: file.name,
+          file: `data${ext}`,
+          bytes: file.bytes,
+          complete: true,
+          // Listed newest first, they keep the .zip's order.
+          created_at: new Date(at + files.length - i).toISOString(),
+          ...(meta.via ? { via: meta.via } : {}),
+          unpacked_from: id,
+          ...(this.#remote
+            ? { mpu: '', offset: file.bytes, part: null, lock: '', lock_at: 0, rev: 0 }
+            : {}),
+        };
+        await blobs.put(
+          this.#blob(key, staged),
+          { file: file.file, move: true },
+          { private: true },
+        );
+        await uploads.put(upload_id, staged);
+        unpacked.push({ upload_id, name: file.name, bytes: file.bytes });
+      }
+      await uploads.update(id, { set: { unpacked } });
+      await blobs.delete(zip);
+      await floorChanged(this.#ws, key);
+      return this.#state(key, { ...meta, unpacked });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }
 
   /**
@@ -389,6 +520,25 @@ export class Uploads {
         },
       );
     }
+    // A .zip is its files: unpacked now if it has not been (a server stopped part way).
+    const zip = isZip(meta.name) ? await this.unpack(key, id) : undefined;
+    if (zip?.unpacked) {
+      const shown = zip.unpacked.slice(0, 20);
+      const more = zip.unpacked.length - shown.length;
+      throw new CfError(
+        'bad_request',
+        `Upload ${id} was ${meta.name}, a .zip: its ${zip.unpacked.length} files are staged as uploads of their own`,
+        {
+          hint: `${shown.map((f) => `${f.name}: ${f.upload_id}`).join(', ')}${more > 0 ? `, and ${more} more, listed with the user's sent files` : ''}`,
+        },
+      );
+    }
+    if (zip?.unpack_refused) {
+      throw new CfError(
+        'bad_request',
+        `Upload ${id} is ${meta.name}, a .zip that was not unpacked: ${zip.unpack_refused}`,
+      );
+    }
     const blob = this.#blob(key, meta);
     return {
       blob,
@@ -433,6 +583,7 @@ export class Uploads {
       complete: boolean;
       created_at: string;
       expires_at: string;
+      unpacked_from?: string;
     }>
   > {
     const key = ownerKey(owner);
@@ -440,7 +591,8 @@ export class Uploads {
     for (const id of await this.#records(key).ids()) {
       if (!/^u_[0-9a-z]{26}$/.test(id)) continue;
       const meta = await this.#meta(key, id);
-      if (!meta) continue;
+      // An unpacked .zip holds nothing now: its files are listed.
+      if (!meta || meta.unpacked) continue;
       const expires = Date.parse(meta.created_at) + UPLOAD_TTL_MS;
       if (expires <= Date.now()) continue;
       out.push({
@@ -451,6 +603,7 @@ export class Uploads {
         complete: meta.complete,
         created_at: meta.created_at,
         expires_at: new Date(expires).toISOString(),
+        ...(meta.unpacked_from ? { unpacked_from: meta.unpacked_from } : {}),
       });
     }
     return out.sort((a, b) => b.created_at.localeCompare(a.created_at));

@@ -93,8 +93,11 @@ export async function listHeld(
   limits: OwnerLimits | undefined,
   /** Part of a name, any case: only what holds it. */
   name?: string,
-  /** A page of media, most recently used first. */
-  page: { limit: number; offset: number } = { limit: MEDIA_LIST_LIMIT, offset: 0 },
+  /** A page of media, most recently used first, and where the page of uploads starts. */
+  page: { limit: number; offset: number; uploadOffset?: number } = {
+    limit: MEDIA_LIST_LIMIT,
+    offset: 0,
+  },
 ): Promise<z.infer<typeof MediaListResult>> {
   const [allMedia, allUploads, storage] = await Promise.all([
     rt.media.list(owner),
@@ -105,6 +108,7 @@ export async function listHeld(
   const holds = (n: string) => !wanted || n.toLowerCase().includes(wanted);
   const media = allMedia.filter((r) => holds(r.name));
   const uploads = allUploads.filter((u) => holds(u.name));
+  const from = page.uploadOffset ?? 0;
   return {
     next_offset: page.offset + page.limit < media.length ? page.offset + page.limit : null,
     media: await Promise.all(
@@ -134,9 +138,10 @@ export async function listHeld(
     ),
     media_count: media.length,
     uploads: uploads
-      .slice(0, MEDIA_LIST_LIMIT)
+      .slice(from, from + MEDIA_LIST_LIMIT)
       .map((u) => ({ ...u, expiry: expiry(Date.parse(u.expires_at), KEEP_THEN.upload) })),
     upload_count: uploads.length,
+    next_upload_offset: from + MEDIA_LIST_LIMIT < uploads.length ? from + MEDIA_LIST_LIMIT : null,
     storage,
   };
 }

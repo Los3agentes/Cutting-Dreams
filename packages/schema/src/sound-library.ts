@@ -178,33 +178,73 @@ export const SoundShareInput = z.object({
     ),
 });
 
-export const SoundsShareInput = SoundShareInput.extend({
-  source: z
-    .union([
-      z.object({ media_id: MediaId.describe('An audio media of the user') }),
-      z.object({
-        upload_id: UploadId.describe('An audio file the user sent, fully sent; imported or not'),
+/** Most sounds one sounds.share or sounds.unshare call takes. */
+export const SOUNDS_SHARE_LIMIT = 500;
+
+export const SoundsShareInput = z.object({
+  sounds: z
+    .array(
+      SoundShareInput.extend({
+        source: z
+          .union([
+            z.object({ media_id: MediaId.describe('An audio media of the user') }),
+            z.object({
+              upload_id: UploadId.describe(
+                'An audio file the user sent, fully sent; imported or not',
+              ),
+            }),
+          ])
+          .describe('The sound: one of media_id, upload_id'),
       }),
-    ])
-    .describe('The sound: one of media_id, upload_id'),
+    )
+    .min(1)
+    .max(SOUNDS_SHARE_LIMIT)
+    .describe('The sounds to share, each with its own details'),
 });
 
 export const SoundsShareResult = z.object({
-  sound: LibrarySound.describe('The sound as the library lists it'),
-  page_url: z
-    .string()
-    .describe(
-      'The sound on the community sounds page, open to anyone: the link to give the user, who can also take it down there',
-    ),
+  sounds: z
+    .array(
+      z.object({
+        sound: LibrarySound.optional().describe(
+          'The sound as the library lists it; left out when it was not shared',
+        ),
+        page_url: z
+          .string()
+          .optional()
+          .describe(
+            'The sound on the community sounds page, open to anyone: the link to give the user, who can also take it down there',
+          ),
+        error: z
+          .object({ code: z.string(), message: z.string(), hint: z.string().optional() })
+          .optional()
+          .describe('Why this one was not shared; the others are not affected'),
+      }),
+    )
+    .describe('One answer for each sound given, in the same order'),
 });
 
 export const SoundsUnshareInput = z.object({
-  sound_id: z.string().min(1).max(200).describe('A sound this account shared'),
+  sound_ids: z
+    .array(z.string().min(1).max(200))
+    .min(1)
+    .max(SOUNDS_SHARE_LIMIT)
+    .describe('Sounds this account shared'),
 });
 
 export const SoundsUnshareResult = z.object({
-  sound_id: z.string(),
-  removed: z.boolean().describe('true: out of the library, its public file deleted'),
+  sounds: z
+    .array(
+      z.object({
+        sound_id: z.string(),
+        removed: z
+          .boolean()
+          .describe(
+            'true: out of the library, its public file deleted. false: no sound shared by this account has that id',
+          ),
+      }),
+    )
+    .describe('One answer for each sound_id given, in the same order'),
 });
 
 export type SoundsListInput = z.infer<typeof SoundsListInput>;

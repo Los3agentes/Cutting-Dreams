@@ -93,7 +93,7 @@ describe.skipIf(!client)('community sounds', { timeout: 60_000 }, () => {
     db = (client as MongoClient).db(`cf_share_${Date.now().toString(36)}`);
     dir = await mkdtemp(join(tmpdir(), 'cf-share-'));
     files = folderFiles(join(dir, 'bucket'));
-    const embed = async () => [1, 0, 0];
+    const embed = async (files: string[]) => files.map(() => [1, 0, 0]);
     sharing = new SoundSharing({ db: async () => db, files, embed, model: 'stand-in' });
     sharing.author = async (owner) => (owner === 'user_a' ? 'Ada L.' : null);
     library = new MongoSoundLibrary({
