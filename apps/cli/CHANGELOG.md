@@ -1,5 +1,11 @@
 # cuttingfloor
 
+## 0.84.0
+
+### Minor Changes
+
+- 045d4a0: An assistant can share a sound for its user: `sounds.share` publishes one of their sounds (media, or a file they sent) as a community sound, and `sounds.unshare` takes it down.
+
 ## 0.83.0
 
 ### Minor Changes
