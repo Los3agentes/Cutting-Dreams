@@ -108,6 +108,14 @@ export const LINES: Record<string, Line> = {
     group: 'audio',
     say: 'Search a library of free sound effects by describing the sound: footsteps, rain, a roar.',
   },
+  'sounds.share': {
+    group: 'audio',
+    say: 'Share a sound you made as a community sound, free for other creators to use.',
+  },
+  'sounds.unshare': {
+    group: 'audio',
+    say: 'Take down a sound you shared.',
+  },
   'media.correlate': {
     group: 'audio',
     say: 'Find how far apart two recordings are, to line up a camera and a mic.',

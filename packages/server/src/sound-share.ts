@@ -24,8 +24,8 @@ import {
 // voice lines, their own effects) into the sound library, where sounds.list and the community
 // sounds page find them like any other. Each is the file as it was sent, in the public sounds
 // bucket, with its length, channels, levels and CLAP embedding, and the account that shared it
-// (never shown). Sharing is a person's choice, made in the upload box or on the site, never an
-// agent's.
+// (never shown). Sharing is a person's choice: made in the upload box or on the site, or carried
+// out by their agent when they ask it to (sounds.share).
 //
 // Its uploader vouches for it, not cuttingfloor: its owner can take it down at any time, and a
 // sound reported by REPORTS_TO_HOLD people is held out of the library until it is looked at.
@@ -42,6 +42,10 @@ export const SHARED_LICENCE = 'Shared by its uploader';
 
 /** The community sounds page: where people find, play and share them. */
 export const COMMUNITY_SOUNDS_PAGE = 'https://cuttingfloor.ai/community-sounds';
+
+/** One sound on that page. */
+export const communitySoundPage = (soundId: string): string =>
+  `${COMMUNITY_SOUNDS_PAGE}?sound=${encodeURIComponent(soundId)}`;
 
 /** People who report a sound before it is held out of the library. */
 export const REPORTS_TO_HOLD = 3;
