@@ -523,6 +523,18 @@ export const TOOLS: ToolEntry[] = [
     longRunning: 'never',
   },
   {
+    name: 'sounds.share',
+    title: 'Share a sound with the community',
+    readOnly: false,
+    longRunning: 'never',
+  },
+  {
+    name: 'sounds.unshare',
+    title: 'Take down a shared sound',
+    readOnly: false,
+    longRunning: 'never',
+  },
+  {
     name: 'judge.ask',
     title: 'Ask questions about text or pictures',
     readOnly: true,

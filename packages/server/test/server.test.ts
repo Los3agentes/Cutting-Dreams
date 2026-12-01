@@ -297,6 +297,8 @@ describe('protocol surface', () => {
         'skills.get',
         'skills.search',
         'sounds.list',
+        'sounds.share',
+        'sounds.unshare',
         'text.set',
         'timeline.create',
         'timeline.diff',
@@ -355,10 +357,19 @@ describe('protocol surface', () => {
         'timeline.history',
       ].sort(),
     );
-    // The exports can replace an earlier file (overwrite: true); media.analyze replaces the stored result.
+    // The exports can replace an earlier file (overwrite: true); media.analyze replaces the stored
+    // result; sounds.unshare deletes the public file.
     expect(where('destructiveHint')).toEqual(
-      ['export.timeline', 'export.video', 'job.cancel', 'media.analyze', 'media.delete'].sort(),
+      [
+        'export.timeline',
+        'export.video',
+        'job.cancel',
+        'media.analyze',
+        'media.delete',
+        'sounds.unshare',
+      ].sort(),
     );
+    // sounds.share and sounds.unshare change what everyone finds in the sound library.
     expect(where('openWorldHint')).toEqual(
       [
         'create.lipsync',
@@ -367,6 +378,8 @@ describe('protocol surface', () => {
         'media.import',
         'media.search',
         'media.seek',
+        'sounds.share',
+        'sounds.unshare',
       ].sort(),
     );
     for (const t of tools) {

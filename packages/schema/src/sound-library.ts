@@ -1,8 +1,10 @@
 import * as z from 'zod/v4';
+import { MediaId, UploadId } from './ids.ts';
 
 // sounds.list: the sound library (sound effects from CC0 and public-domain packs, kept by
 // cuttingfloor, and the community pack: sounds people shared) by page, or ranked by a sound
-// described in words. SoundShareInput: what a person gives to share a sound of theirs.
+// described in words. SoundShareInput: what a person gives to share a sound of theirs, in the
+// upload box, on the site, or through their agent (sounds.share; sounds.unshare takes it down).
 
 /** Most sounds in one page. */
 export const SOUNDS_LIST_LIMIT = 50;
@@ -147,15 +149,66 @@ export const SHARED_SOUND_BYTES = 25 * 1024 ** 2;
 
 /** What a person gives to share one of their sounds in the community pack. */
 export const SoundShareInput = z.object({
-  name: z.string().trim().min(1).max(80),
-  description: z.string().trim().min(1).max(500),
-  tags: z.array(z.string().trim().min(1).max(30)).max(10).default([]),
-  category: z.string().trim().min(1).max(60),
-  /** The name it is credited to; left out, the account's first name. */
-  author: z.string().trim().min(1).max(60).optional(),
+  name: z.string().trim().min(1).max(80).describe('Its name in the library'),
+  description: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .describe('What it is, in a sentence or two; searches match its words'),
+  tags: z
+    .array(z.string().trim().min(1).max(30))
+    .max(10)
+    .default([])
+    .describe('Words people would search it by; kept in lower case'),
+  category: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .describe('Its category: one the library has, or a new one'),
+  author: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .optional()
+    .describe(
+      "The name it is credited to, shown to everyone. Default: the account's first name and last initial",
+    ),
+});
+
+export const SoundsShareInput = SoundShareInput.extend({
+  source: z
+    .union([
+      z.object({ media_id: MediaId.describe('An audio media of the user') }),
+      z.object({
+        upload_id: UploadId.describe('An audio file the user sent, fully sent; imported or not'),
+      }),
+    ])
+    .describe('The sound: one of media_id, upload_id'),
+});
+
+export const SoundsShareResult = z.object({
+  sound: LibrarySound.describe('The sound as the library lists it'),
+  page_url: z
+    .string()
+    .describe(
+      'The sound on the community sounds page, open to anyone: the link to give the user, who can also take it down there',
+    ),
+});
+
+export const SoundsUnshareInput = z.object({
+  sound_id: z.string().min(1).max(200).describe('A sound this account shared'),
+});
+
+export const SoundsUnshareResult = z.object({
+  sound_id: z.string(),
+  removed: z.boolean().describe('true: out of the library, its public file deleted'),
 });
 
 export type SoundsListInput = z.infer<typeof SoundsListInput>;
 export type SoundShareInput = z.infer<typeof SoundShareInput>;
+export type SoundsShareInput = z.infer<typeof SoundsShareInput>;
 export type LibrarySound = z.infer<typeof LibrarySound>;
 export type SoundsListResult = z.infer<typeof SoundsListResult>;

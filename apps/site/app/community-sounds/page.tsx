@@ -5,7 +5,7 @@ import { CommunitySounds } from './community-sounds.tsx';
 
 // /community-sounds: sounds creators shared (the community pack of the sound library). Anyone plays
 // and searches them; a signed-in user shares a sound of their own and takes theirs down. An agent
-// finds the same sounds with sounds.list.
+// finds the same sounds with sounds.list, and shares one for its user with sounds.share.
 
 const TITLE = 'Community sounds';
 const DESCRIPTION =
@@ -34,7 +34,7 @@ export default async function CommunitySoundsPage() {
             <p className="lede">
               Beats, voice lines, meme sounds and effects other creators shared, free to use. Play
               any of them here, then ask your AI to add it to your video. Have a sound of your own?
-              Share it: a small way to give back.
+              Share it here, or ask your AI to share it: a small way to give back.
             </p>
           </div>
           <CommunitySounds first={first ?? null} base={soundsBase()} />
