@@ -249,7 +249,9 @@ __RECORDER__
         }
       }
       progress(file.size, file.size);
-      await sent(file.name);
+      // A .zip is unpacked as it lands: how it stands says the files it became.
+      const zip = /\.zip$/i.test(file.name) ? await fetch(up.url, { cache: 'no-store' }).then((r) => r.json()).catch(() => null) : null;
+      await sent(file.name, zip);
     } catch (error) {
       going(file.name, error.message || String(error), 'bad');
       // The page behind the url sends the same file from outside the chat app's frame.
@@ -264,23 +266,34 @@ __RECORDER__
   }
 
   // The file is staged: say so in the chat as the person, which is what starts the next turn.
-  async function sent(name) {
+  async function sent(name, zip) {
     S.sent = true;
-    going(name, 'Sent', 'done');
+    const files = zip?.unpacked;
+    going(name, files ? `Sent: ${files.length} files` : 'Sent', 'done');
     $('#page').hidden = true;
     if (S.audio) offerShare(name);
-    const text = `I sent “${name}” to cuttingfloor (upload_id ${S.upload.upload_id}). Import it.`;
+    const id = S.upload.upload_id;
+    const listed = files ? `${files.slice(0, 20).map((f) => `${f.name} (upload_id ${f.upload_id})`).join(', ')}${files.length > 20 ? `, and ${files.length - 20} more, listed with my sent files` : ''}` : '';
+    const text = files
+      ? `I sent “${name}” to cuttingfloor. It was unpacked into ${files.length} files, each an upload of its own: ${listed}.`
+      : zip?.unpack_refused
+        ? `I sent “${name}” to cuttingfloor (upload_id ${id}). It was not unpacked: ${zip.unpack_refused}.`
+        : `I sent “${name}” to cuttingfloor (upload_id ${id}). Import it.`;
+    const inNote = files ? 'They are in.' : 'It is in.';
     if (host.caps.message) {
       try {
         const r = await request('ui/message', { role: 'user', content: [{ type: 'text', text }] });
         if (r?.isError) throw new Error('refused');
-        return note('It is in. The chat carries on from here.');
+        return note(`${inNote} The chat carries on from here.`);
       } catch {}
     }
     if (host.caps.updateModelContext) {
-      request('ui/update-model-context', { content: [{ type: 'text', text: `The user sent “${name}”: upload ${S.upload.upload_id} is complete.` }] }).catch(() => {});
+      const context = files
+        ? `The user sent “${name}”, unpacked into ${files.length} uploads: ${listed}.`
+        : `The user sent “${name}”: upload ${id} is complete.${zip?.unpack_refused ? ` It was not unpacked: ${zip.unpack_refused}.` : ''}`;
+      request('ui/update-model-context', { content: [{ type: 'text', text: context }] }).catch(() => {});
     }
-    note('It is in. Tell the chat you sent it.');
+    note(`${inNote} Tell the chat you sent ${files ? 'them' : 'it'}.`);
   }
 
   // ---------- sharing a sent sound (off unless the person turns it on) ----------

@@ -43,9 +43,11 @@ const anyResult = z.object({}).passthrough();
  * level on steps, beat candidates, a timeline's transcript) and the result filters on
  * media.listen and media.seek (545 873 measured), and for music: the two pictures of
  * sound (render.spectrogram, render.notes) and the score tools, music made in layers (30 tools,
- * score.render among them; 675 327 measured before it), 690 000.
+ * score.render among them; 675 327 measured before it), 690 000, and to 700 000 for sharing
+ * sounds (sounds.share, each sound answered as the library lists it, and sounds.unshare) and a
+ * .zip sent as its files (691 301 measured).
  */
-const BUDGET_BYTES = 690_000;
+const BUDGET_BYTES = 700_000;
 let env: TestEnv;
 
 beforeAll(async () => {

@@ -30,6 +30,7 @@ import {
   recordPageCsp,
   recordPageSession,
   UploadRefused,
+  type UploadState,
 } from '@cuttingfloor/server';
 import { toWebRequest } from '@modelcontextprotocol/node';
 import {
@@ -880,19 +881,20 @@ async function handleUpload(
     } catch {
       name = undefined;
     }
-    const state = await runtime.uploads.receive(target.owner, target.id, req, {
+    const received = await runtime.uploads.receive(target.owner, target.id, req, {
       ...(name ? { name } : {}),
       length,
       range: range
         ? { start: Number(range[1]), total: range[3] === '*' ? null : Number(range[3]) }
         : null,
     });
+    const state = received.complete ? await unpacked(runtime, target, received) : received;
     reply(
       200,
       {
         ...state,
         next: state.complete
-          ? `media.import {source: {upload_id: "${state.upload_id}"}}`
+          ? nextStep(state)
           : 'send the rest: PUT with Content-Range from the bytes received',
       },
       state,
@@ -911,6 +913,30 @@ async function handleUpload(
       state,
     );
   }
+}
+
+/**
+ * A file that is all in, as it stands once a .zip has been unpacked into its files (uploads.ts).
+ * A .zip the server could not get to just now stays as it is: it is unpacked when next asked for.
+ */
+async function unpacked(
+  runtime: Runtime,
+  target: { owner: string; id: string },
+  state: UploadState,
+): Promise<UploadState> {
+  try {
+    return (await runtime.uploads.unpack(target.owner, target.id)) ?? state;
+  } catch (error) {
+    process.stderr.write(`uploads: ${target.id} not unpacked: ${(error as Error).message}\n`);
+    return state;
+  }
+}
+
+/** What a sender that is no person does with a file that is all in. */
+function nextStep(state: UploadState): string {
+  return state.unpacked
+    ? `the .zip's ${state.unpacked.length} files are uploads of their own (unpacked): media.import {source: {upload_id}} each`
+    : `media.import {source: {upload_id: "${state.upload_id}"}}`;
 }
 
 /**
@@ -935,19 +961,16 @@ async function handleUploadParts(
     if (what === 'complete') {
       req.resume();
       if (req.method !== 'POST') return reply(405, { error: 'POST completes an upload' });
-      const done = await runtime.uploads.completeParts(target.owner, target.id);
-      if (!done.complete) {
+      const parts = await runtime.uploads.completeParts(target.owner, target.id);
+      if (!parts.complete) {
         return reply(
           409,
-          { error: 'parts are missing; send them, then complete', ...done },
-          { received: done.received, complete: false },
+          { error: 'parts are missing; send them, then complete', ...parts },
+          { received: parts.received, complete: false },
         );
       }
-      return reply(
-        200,
-        { ...done, next: `media.import {source: {upload_id: "${done.upload_id}"}}` },
-        done,
-      );
+      const done = await unpacked(runtime, target, parts);
+      return reply(200, { ...done, next: nextStep(done) }, done);
     }
     if (number === undefined) {
       req.resume();

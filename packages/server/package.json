@@ -9,17 +9,18 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.3.1",
-    "@modelcontextprotocol/ext-tasks": "0.2.2",
-    "zod": "4.6.7",
-    "@cuttingfloor/schema": "workspace:*",
     "@cuttingfloor/core": "workspace:*",
-    "@cuttingfloor/jobs": "workspace:*",
     "@cuttingfloor/credentials": "workspace:*",
     "@cuttingfloor/engine": "workspace:*",
+    "@cuttingfloor/jobs": "workspace:*",
+    "@cuttingfloor/plans": "workspace:*",
+    "@cuttingfloor/schema": "workspace:*",
     "@cuttingfloor/skills": "workspace:*",
     "@modelcontextprotocol/client": "2.3.1",
-    "@cuttingfloor/plans": "workspace:*",
-    "mongodb": "7.9.1"
+    "@modelcontextprotocol/ext-tasks": "0.2.2",
+    "@modelcontextprotocol/server": "2.3.1",
+    "mongodb": "7.9.1",
+    "yauzl": "3.4.0",
+    "zod": "4.6.7"
   }
 }

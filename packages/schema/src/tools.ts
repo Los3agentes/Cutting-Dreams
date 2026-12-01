@@ -1564,6 +1564,12 @@ export const MediaListInput = z.object({
     .min(0)
     .default(0)
     .describe('Where a page of media starts: the next_offset of the page before'),
+  upload_offset: z
+    .number()
+    .int()
+    .min(0)
+    .default(0)
+    .describe('Where a page of uploads starts: the next_upload_offset of the page before'),
 });
 
 export const MediaListResult = z.object({
@@ -1615,15 +1621,23 @@ export const MediaListResult = z.object({
         created_at: z.string(),
         expires_at: z.string(),
         expiry: z.string().describe('expires_at in words: how long is left to import it'),
+        unpacked_from: UploadId.optional().describe(
+          'A file out of a .zip the user sent: the upload_id the .zip had',
+        ),
       }),
     )
     .describe(
-      `Files sent to the server and not imported yet, newest first (up to ${MEDIA_LIST_LIMIT}): through media.upload, or dropped on the cuttingfloor site by the user`,
+      `Files sent to the server and not imported yet, newest first (up to ${MEDIA_LIST_LIMIT} a page): through media.upload, or dropped on the cuttingfloor site by the user. A .zip is listed as the files in it`,
     ),
   upload_count: z
     .number()
     .int()
     .describe('All uploads waiting (that match name), including any not listed'),
+  next_upload_offset: z
+    .number()
+    .int()
+    .nullable()
+    .describe('upload_offset for the next page of uploads; null on the last'),
   storage: z.object({
     used_bytes: z.number().describe('Everything held: uploads, media with its proxies, exports'),
     max_bytes: z
