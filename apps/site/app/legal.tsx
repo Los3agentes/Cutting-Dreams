@@ -82,3 +82,24 @@ export function Items({ items }: { items: ReactNode[] }) {
     </ul>
   );
 }
+
+/** Numbered steps, in order, styled like Items. */
+export function Steps({ items }: { items: ReactNode[] }) {
+  return (
+    <ol
+      style={{
+        margin: '0.75em 0 0',
+        paddingLeft: '1.4em',
+        lineHeight: 1.6,
+        fontSize: 'clamp(17px, 1.4vw, 19px)',
+      }}
+    >
+      {items.map((item, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list
+        <li key={i} style={{ marginTop: '0.3em' }}>
+          {item}
+        </li>
+      ))}
+    </ol>
+  );
+}

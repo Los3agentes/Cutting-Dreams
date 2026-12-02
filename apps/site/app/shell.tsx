@@ -155,6 +155,7 @@ export function Footer({ cta = 'Start free' }: { cta?: string }) {
           <a href="/status">Status</a>
           <a href="/terms">Terms</a>
           <a href="/privacy">Privacy</a>
+          <a href="/delete-account">Delete account</a>
           <a href="/refunds">Refunds</a>
           <a href="/acceptable-use">Acceptable use</a>
         </div>
