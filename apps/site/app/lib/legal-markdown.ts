@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import { Children, isValidElement, type ReactElement, type ReactNode } from 'react';
-import { EFFECTIVE, Items, LegalPage, P, Part } from '../legal.tsx';
+import { EFFECTIVE, Items, LegalPage, P, Part, Steps } from '../legal.tsx';
 import { abs, doc } from './markdown.ts';
 
 // A policy page's Markdown, read from the very elements the page renders: LegalPage's title and
-// lede, each Part as a section, each P as a paragraph, each Items as a list, links kept. Nothing is
+// lede, each Part as a section, each P as a paragraph, each Items as a list, each Steps as a numbered list, links kept. Nothing is
 // written twice, so the HTML and the Markdown cannot disagree.
 
 type Props = { children?: ReactNode; href?: string; title?: string; items?: ReactNode[] };
@@ -31,6 +31,12 @@ function blocks(node: ReactNode): string[] {
     if (child.type === Items)
       return [
         (props.items ?? []).map((i) => `- ${inline(i).replace(/\s+/g, ' ').trim()}`).join('\n'),
+      ];
+    if (child.type === Steps)
+      return [
+        (props.items ?? [])
+          .map((i, n) => `${n + 1}. ${inline(i).replace(/\s+/g, ' ').trim()}`)
+          .join('\n'),
       ];
     return blocks(props.children);
   });

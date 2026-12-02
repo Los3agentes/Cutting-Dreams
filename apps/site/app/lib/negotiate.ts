@@ -13,6 +13,7 @@ export const TOP_TWINS = [
   'skills',
   'terms',
   'privacy',
+  'delete-account',
   'refunds',
   'support',
   'sign-in-warning',

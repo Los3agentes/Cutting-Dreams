@@ -81,6 +81,7 @@ export const ROUTES: Route[] = [
   ...SKILLS.map((s) => ({ path: `/skills/${s.slug}`, title: s.title, updated: SKILLS_UPDATED })),
   { path: '/terms', title: 'Terms', updated: '2026-11-23' },
   { path: '/privacy', title: 'Privacy', updated: '2026-10-20' },
+  { path: '/delete-account', title: 'Delete your account', updated: '2026-12-01' },
   { path: '/refunds', title: 'Refunds', updated: '2026-10-20' },
   { path: '/support', title: 'Support', updated: '2026-11-05' },
   { path: '/acceptable-use', title: 'Acceptable use', updated: '2026-10-20' },
