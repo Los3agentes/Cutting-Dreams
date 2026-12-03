@@ -854,7 +854,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
     {
       title: 'Upload media',
       description: [
-        `Stage one file on this server: returns a url and an upload_id. A staged file is inert until imported. A chat app that displays this server's views shows the result to the user as an upload box: they pick a video, photo or other file from their phone or computer there and it is sent without leaving the chat, and the box says in the chat when it is in. The url works for ${span(KEEP_MS.upload)} and takes the file from whoever holds it, with no other credentials; opened in a browser, it is a page to pick the file and send it, so it reaches the same files where no box is shown, including one attached in a chat that isn't handed to you.`,
+        `A private link where the user sends one file from their phone or computer: returns a url and an upload_id to import it with. A chat app that displays this server's views shows the result to the user as an upload box: they pick a video, photo or other file there and it is sent without leaving the chat, and the box says in the chat when it is in. Opened in a browser, the url is a page where the user picks a file and sends it; it is for this one upload and works for ${span(KEEP_MS.upload)}. For a file on the user's device that you can't reach, such as a path on their computer.`,
         ...(rt.config.uploadPage
           ? [
               `Files the user drops on their upload page, ${rt.config.uploadPage}, are staged too: many at once, after signing in to the same account.`,

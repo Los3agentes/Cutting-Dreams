@@ -780,7 +780,7 @@ export const MediaUploadResult = z.object({
   upload_id: UploadId,
   record: z.boolean().optional().describe('true when a recording was asked for'),
   native_view: NativeView.optional(),
-  url: z.string().describe('The staging url; no other credentials needed'),
+  url: z.string().describe('The upload page for this one file, private to this upload'),
   expires_at: z.string(),
   expiry: z
     .string()
