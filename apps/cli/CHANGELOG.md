@@ -1,5 +1,11 @@
 # cuttingfloor
 
+## 0.85.1
+
+### Patch Changes
+
+- 42f8aa4: media.upload describes its link in plain words (a private link for one upload), so ChatGPT no longer flags it as suspicious.
+
 ## 0.85.0
 
 ### Minor Changes
