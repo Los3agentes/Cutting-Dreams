@@ -65,7 +65,7 @@ describe('protocol surface', () => {
     const local = (await connect(env.runtime)).getInstructions() ?? '';
     expect(local).not.toContain('/samples');
     expect(local).toContain(`a path under ${env.mediaDir}`);
-    expect(local).toContain('attached but not handed to you: media.upload');
+    expect(local).toContain("on their device that you can't reach: media.upload");
     expect(local).toContain('Download finished or approved work');
     expect(local).toContain('links work 1 hour (');
     expect(local).not.toContain('Credits:');
