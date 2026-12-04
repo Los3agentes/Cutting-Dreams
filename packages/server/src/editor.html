@@ -267,9 +267,9 @@
   .toast { position: fixed; left: 50%; bottom: 20px; translate: -50% 0; background: var(--fg); color: var(--card); padding: 8px 13px; border-radius: 10px; font-size: 12.5px; max-width: calc(100% - 32px); opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; }
   .toast.on { opacity: 1; }
 
-  /* .fill: the host gives a fixed or capped height (containerDimensions, as --frame-h); .full:
-   * full screen. The picture takes what the header, controls and a short timeline leave, so it
-   * always shows whole; the timeline scrolls instead. */
+  /* .fill: the frame has a fixed height, or a cap the view would pass (containerDimensions, as
+   * --frame-h; see fitFrame); .full: full screen. The picture takes what the header, controls
+   * and a short timeline leave, so it always shows whole; the timeline scrolls instead. */
   .fill body, .full body, .fill #root, .full #root { height: 100%; }
   .fill .card { height: var(--frame-h, 100vh); }
   .full .card { height: 100vh; }
@@ -335,7 +335,9 @@ __FINAL_COPY__
   // ---------- host protocol (MCP Apps, ui/*) ----------
   let nextId = 1;
   const pending = new Map();
-  const host = { caps: {}, modes: [], mode: 'inline', ready: false };
+  const host = { caps: {}, modes: [], mode: 'inline', ready: false, height: null, cap: null };
+  // The timeline's height inline, where it grows to ~8 rows.
+  const TL_MAX = '300px';
   const send = (msg) => window.parent.postMessage(msg, '*');
   const request = (method, params) => new Promise((resolve, reject) => {
     const id = nextId++;
@@ -363,15 +365,33 @@ __FINAL_COPY__
       host.mode = ctx.displayMode;
       html.classList.toggle('full', host.mode === 'fullscreen');
     }
-    // A host that caps the frame (maxHeight) clips anything taller, so lay out to the cap too.
     const dims = ctx.containerDimensions;
     if (dims) {
-      const h = dims.height || dims.maxHeight;
-      html.classList.toggle('fill', !!h);
-      if (h) html.style.setProperty('--frame-h', `${h}px`);
-      else html.style.removeProperty('--frame-h');
+      host.height = dims.height || null;
+      host.cap = dims.height ? null : dims.maxHeight || null;
     }
     if (ui) ui.onLayout();
+  }
+
+  // A fixed height is the frame, so the view lays out to it. A cap (maxHeight) is a ceiling, not
+  // a size: the view keeps its own height and reports it, and lays out to the cap only when it
+  // would be taller, since a host clips what is over its cap. `again` measures the view's own
+  // height afresh (the inline layout), after something that can make it shorter. Returns
+  // whether the layout changed.
+  function fitFrame(again) {
+    const was = html.classList.contains('fill');
+    let h = host.height;
+    if (!h && host.cap) {
+      if (again) {
+        html.classList.remove('fill');
+        document.getElementById('scroller')?.style.setProperty('--tl-max', TL_MAX);
+      }
+      if (html.classList.contains('fill') || root.getBoundingClientRect().height > host.cap) h = host.cap;
+    }
+    html.classList.toggle('fill', !!h);
+    if (h) html.style.setProperty('--frame-h', `${h}px`);
+    else html.style.removeProperty('--frame-h');
+    return was !== !!h;
   }
 
   // ---------- helpers ----------
@@ -1453,12 +1473,13 @@ __FINAL_COPY__
   }
 
   function onLayout() {
+    fitFrame(true);
     paintHeader();
     // A fixed-height frame keeps the timeline short (it scrolls) so the picture shows whole;
     // inline it grows to ~8 rows.
     const fixed = html.classList.contains('fill') || html.classList.contains('full');
     const sc = $('#scroller');
-    if (sc) sc.style.setProperty('--tl-max', fixed ? `${Math.max(72, Math.min(300, Math.round(window.innerHeight * 0.28)))}px` : '300px');
+    if (sc) sc.style.setProperty('--tl-max', fixed ? `${Math.max(72, Math.min(300, Math.round(window.innerHeight * 0.28)))}px` : TL_MAX);
     if (S.stageH && !S.mini) setStageH(S.stageH);
     if (S.view) { measureFit(); if (S.ppf < S.fitPpf) fit(); paintCanvases(); }
   }
@@ -1689,6 +1710,7 @@ __FINAL_COPY__
   function whenReady(fn) { if (host.ready) fn(); else queue.push(fn); }
 
   new ResizeObserver(() => {
+    if (fitFrame(false)) ui?.onLayout();
     notify('ui/notifications/size-changed', { width: Math.ceil(html.scrollWidth), height: Math.ceil(root.getBoundingClientRect().height) });
   }).observe(root);
   window.addEventListener('resize', () => ui?.onLayout());
