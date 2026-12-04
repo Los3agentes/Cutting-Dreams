@@ -63,7 +63,7 @@ export function requireContract(server: McpServer): void {
       } as never,
       (async (args: Record<PropertyKey, unknown>, ...rest: unknown[]) =>
         STALE in args
-          ? toErrorResult(outdated(args[STALE], key()))
+          ? toErrorResult(outdated(args[STALE]))
           : REFUSED in args
             ? toErrorResult(args[REFUSED])
             : handler(args, ...rest)) as never,
@@ -114,13 +114,17 @@ function withContract(json: unknown, key: string): unknown {
   };
 }
 
-function outdated(sent: unknown, key: string): CfError {
+/**
+ * The current key is never in the refusal: a model that copied it would send its old-list
+ * arguments under the new key. Only a refreshed tool list carries it.
+ */
+function outdated(sent: unknown): CfError {
   return new CfError(
     'tools_outdated',
-    `This app's cuttingfloor tool list is out of date: the call carries ${typeof sent === 'string' ? `contract ${sent}` : 'no contract'}, and the current tools are contract ${key} (cuttingfloor ${SERVER_VERSION}). Nothing ran.`,
+    `This app's cuttingfloor tool list is out of date: the call carries ${typeof sent === 'string' ? `contract ${sent}` : 'no contract'}, and the tools are newer (cuttingfloor ${SERVER_VERSION}). Nothing ran.`,
     {
       hint: 'Ask the user to refresh the cuttingfloor connection in this app (or remove it and add it again), then make the call again from the new tool list.',
-      detail: { contract: key, sent: typeof sent === 'string' ? sent : null },
+      detail: { sent: typeof sent === 'string' ? sent : null },
     },
   );
 }

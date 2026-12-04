@@ -65,8 +65,10 @@ describe('contract key', () => {
     expect(res.isError).toBe(true);
     expect(res.structured).toMatchObject({
       code: 'tools_outdated',
-      detail: { contract: key, sent: null },
+      detail: { sent: null },
     });
+    // Never the current key: a model would copy it and send old arguments under it.
+    expect(JSON.stringify(res.structured)).not.toContain(key);
     expect(String(res.structured.message)).toContain('Nothing ran');
     expect(String(res.structured.hint)).toMatch(/refresh the cuttingfloor connection/);
     // The refusal is in the call log, where a stale app shows up.
@@ -78,7 +80,7 @@ describe('contract key', () => {
     );
   });
 
-  it('refuses a call that carries an older list’s key, naming both', async () => {
+  it('refuses a call that carries an older list’s key, naming only the one it sent', async () => {
     const { runtime } = await testRuntime();
     const client = await connect(runtime);
     const res = await call(client, 'timeline.create', {
@@ -88,8 +90,9 @@ describe('contract key', () => {
     expect(res.isError).toBe(true);
     expect(res.structured).toMatchObject({
       code: 'tools_outdated',
-      detail: { contract: await keyOf(client), sent: '0123456789ab' },
+      detail: { sent: '0123456789ab' },
     });
+    expect(JSON.stringify(res.structured)).not.toContain(await keyOf(client));
   });
 
   it('gives each view the key, so a view calls the tools as the model does', async () => {
