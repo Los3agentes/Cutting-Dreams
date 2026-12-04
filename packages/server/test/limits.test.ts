@@ -47,7 +47,7 @@ async function titled(client: Client, sequence = SEQ_720P25): Promise<string> {
     timeline_id,
     track_id: 't1',
     text: 'Thirty seconds',
-    duration_frames: 750,
+    duration_seconds: 30,
     preview: 'none',
   });
   return done.timeline_id;

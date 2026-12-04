@@ -3,7 +3,7 @@ import * as z from 'zod/v4';
 /** Stored time unit: 1/705 600 000 s. Every common frame and sample rate divides it exactly. */
 export const TICKS_PER_SECOND = 705_600_000;
 
-/** Rational frame rate, e.g. 30000/1001. Tools take and return integer frames at this rate. */
+/** Rational frame rate, e.g. 30000/1001. Tool times are seconds, landing on frames at this rate. */
 export const FrameRate = z
   .object({
     num: z.number().int().positive(),

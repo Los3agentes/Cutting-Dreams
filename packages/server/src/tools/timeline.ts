@@ -1,6 +1,7 @@
 import {
   type BatchOp,
   diff,
+  frameSeconds,
   fromView,
   type MediaFacts,
   newTimeline,
@@ -80,7 +81,7 @@ const EDIT_DESCRIPTIONS: Record<EditTool, { title: string; description: string }
   },
   'clip.move': {
     title: 'Move clip',
-    description: 'Move a clip (and its linked clips) to a frame and optionally another track.',
+    description: 'Move a clip (and its linked clips) to a time and optionally another track.',
   },
   'clip.trim': {
     title: 'Trim clip',
@@ -90,7 +91,7 @@ const EDIT_DESCRIPTIONS: Record<EditTool, { title: string; description: string }
   'clip.split': {
     title: 'Split clip',
     description:
-      'Cut a clip (and its linked clips) in two at a frame. The left piece keeps its id; clip_id is the new right piece of the clip named, and clip_ids every new right piece (its linked ones too), linked together. Each piece keeps its own copy of the settings (transform, mask, effects, speed); later changes apply to the piece named.',
+      'Cut a clip (and its linked clips) in two at a time. The left piece keeps its id; clip_id is the new right piece of the clip named, and clip_ids every new right piece (its linked ones too), linked together. Each piece keeps its own copy of the settings (transform, mask, effects, speed); later changes apply to the piece named.',
   },
   'clip.link': { title: 'Link clips', description: 'Make clips move, trim and split together.' },
   'clip.unlink': { title: 'Unlink clip', description: 'Break the link group a clip belongs to.' },
@@ -106,7 +107,7 @@ const EDIT_DESCRIPTIONS: Record<EditTool, { title: string; description: string }
   'clip.freeze': {
     title: 'Freeze frame',
     description:
-      "Hold the frame at at_frame for duration_frames: the clip splits there, a freeze frame goes in, and later clips on its tracks move later. Freezing a clip's last frame holds it after the clip, with silence under the hold.",
+      "Hold the frame showing at at_seconds for duration_seconds: the clip splits there, a freeze frame goes in, and later clips on its tracks move later. Freezing a clip's last frame holds it after the clip, with silence under the hold.",
   },
   'clip.roll': {
     title: 'Roll edit',
@@ -130,12 +131,12 @@ const EDIT_DESCRIPTIONS: Record<EditTool, { title: string; description: string }
   'range.lift': {
     title: 'Lift range',
     description:
-      'Remove everything in a frame range on the given tracks (default all unlocked, so a picture range takes the sound under it too: lock a track with track.set or name track_ids to keep it), leaving a gap. changed lists each clip removed or cut, with its track; a warning says when sound went with the picture.',
+      'Remove everything in a range of the timeline on the given tracks (default all unlocked, so a picture range takes the sound under it too: lock a track with track.set or name track_ids to keep it), leaving a gap. changed lists each clip removed or cut, with its track; a warning says when sound went with the picture.',
   },
   'range.extract': {
     title: 'Extract range',
     description:
-      'Remove everything in a frame range on the given tracks (default all unlocked, so a picture range takes the sound under it too: lock a track with track.set or name track_ids to keep it) and close the gap. For cutting out silences, filler words or mistakes across all tracks at once. changed lists each clip removed or cut, with its track; a warning says when sound went with the picture.',
+      'Remove everything in a range of the timeline on the given tracks (default all unlocked, so a picture range takes the sound under it too: lock a track with track.set or name track_ids to keep it) and close the gap. For cutting out silences, filler words or mistakes across all tracks at once. changed lists each clip removed or cut, with its track; a warning says when sound went with the picture.',
   },
   'title.add': {
     title: 'Add title',
@@ -201,7 +202,7 @@ const EDIT_DESCRIPTIONS: Record<EditTool, { title: string; description: string }
   'clip.set_transform': {
     title: 'Set transform',
     description:
-      "Position, scale, rotate, fade, flip, crop or fit a video clip over the tracks below (picture-in-picture, overlays, punch-ins). fit none shows a graphic at its own pixel size, so scale 1 is its real size; the default contain scales it to touch the frame edges. Any number takes a constant or {keyframes: [{frame, value, ease}]} with frames from the clip start; a keyframe's ease shapes the move from it to the next one (sine_in_out, cubic_out, back_out, hold and more). Overlays that must follow a zoom or pan: put the clip and its overlays in a timeline of the same shape, nest it with clip.add {nested_timeline_id} and transform the nested clip, so everything moves together. Omitted fields keep their value; null resets one. To pin an overlay to a moving subject, use media.analyze track boxes as keyframes: for each box, frame = timeline frame of the box time (where the tracked clip plays that media second) minus this clip's start, x = box x + w/2 and y = box y + h/2 (add your offset). That holds when the tracked clip fills the frame as is; if it is scaled, moved or cropped, map the box through its transform first. Skip boxes with found false. The result's placements say where the clip now shows, in sequence pixels: its picture box, the part visible after crop and mask inside the frame, and the source pixels that show there. corners pins the picture's four corners to four points in the frame instead (a screen, sign or page seen at an angle, or a tilt in 3D), keyframable the same way; it replaces x, y, scale, scale_x, scale_y, rotation and fit, while opacity, flip, crop and masks still apply.",
+      "Position, scale, rotate, fade, flip, crop or fit a video clip over the tracks below (picture-in-picture, overlays, punch-ins). fit none shows a graphic at its own pixel size, so scale 1 is its real size; the default contain scales it to touch the frame edges. Any number takes a constant or {keyframes: [{at_seconds, value, ease}]} with seconds from the clip start; a keyframe's ease shapes the move from it to the next one (sine_in_out, cubic_out, back_out, hold and more). Overlays that must follow a zoom or pan: put the clip and its overlays in a timeline of the same shape, nest it with clip.add {nested_timeline_id} and transform the nested clip, so everything moves together. Omitted fields keep their value; null resets one. To pin an overlay to a moving subject, use media.analyze track boxes as keyframes: for each box, at_seconds = the timeline time of the box (where the tracked clip plays that media second) minus this clip's start, x = box x + w/2 and y = box y + h/2 (add your offset). That holds when the tracked clip fills the frame as is; if it is scaled, moved or cropped, map the box through its transform first. Skip boxes with found false. The result's placements say where the clip now shows, in sequence pixels: its picture box, the part visible after crop and mask inside the frame, and the source pixels that show there. corners pins the picture's four corners to four points in the frame instead (a screen, sign or page seen at an angle, or a tilt in 3D), keyframable the same way; it replaces x, y, scale, scale_x, scale_y, rotation and fit, while opacity, flip, crop and masks still apply.",
   },
   'clip.set_blend': {
     title: 'Set blend mode',
@@ -216,7 +217,7 @@ const EDIT_DESCRIPTIONS: Record<EditTool, { title: string; description: string }
   'clip.set_animation': {
     title: 'Set animation',
     description:
-      'Entrance, exit and loop presets layered over the clip transform (video://catalog/animations): e.g. in {name: "pop", duration_frames: 12}, loop {name: "float"}; a loop runs the whole clip, or only from_frame to to_frame of it (loop {name: "shake", from_frame: 30, to_frame: 45} for a jolt). null removes one.',
+      'Entrance, exit and loop presets layered over the clip transform (video://catalog/animations): e.g. in {name: "pop", duration_seconds: 0.4}, loop {name: "float"}; a loop runs the whole clip, or only from_seconds to to_seconds of it (loop {name: "shake", from_seconds: 1, to_seconds: 1.5} for a jolt). null removes one.',
   },
 };
 
@@ -263,7 +264,7 @@ export function registerTimelineTools(server: McpServer, deps: ServerDeps): void
     'timeline.get',
     {
       title: 'Get timeline',
-      description: `The full timeline: tracks, clips (frames, end exclusive), link groups and the media it uses. The server keeps a timeline ${span(KEEP_MS.timeline)} after last use: for work longer than that, save this document on your side (it is the edit) and restore it with timeline.load.`,
+      description: `The full timeline: tracks, clips (seconds on the sequence's frames, end exclusive), link groups and the media it uses. The server keeps a timeline ${span(KEEP_MS.timeline)} after last use: for work longer than that, save this document on your side (it is the edit) and restore it with timeline.load.`,
       inputSchema: TimelineRef,
       outputSchema: TimelineGetResult,
       annotations: { ...readOnly, title: 'Get timeline' },
@@ -450,7 +451,7 @@ async function applyAndReply(
   const content: CallToolResult['content'] = [];
   let previewRef: {
     uri: string;
-    frames: number[];
+    at_seconds: number[];
     status: 'ready' | 'pending';
     loudness?: { lufs: number | null; true_peak_db: number | null };
   } | null = null;
@@ -468,7 +469,7 @@ async function applyAndReply(
     if (span.end > span.start) {
       previewRef = {
         uri: waveformUri(id, span),
-        frames: [span.start, span.end],
+        at_seconds: [span.start, span.end].map((f) => frameSeconds(f, doc.sequence.fps)),
         status: 'pending',
       };
       if (preview === 'inline') {
@@ -489,7 +490,11 @@ async function applyAndReply(
   } else {
     const frames = previewFrames(doc, outcome.focus, outcome.temporal);
     if (preview !== 'none' && frames.length) {
-      previewRef = { uri: framesUri('timeline', id, frames), frames, status: 'pending' };
+      previewRef = {
+        uri: framesUri('timeline', id, frames),
+        at_seconds: frames.map((f) => frameSeconds(f, doc.sequence.fps)),
+        status: 'pending',
+      };
       if (preview === 'inline') {
         try {
           const image = await timelineImage(rt, owner, id, doc, frames);

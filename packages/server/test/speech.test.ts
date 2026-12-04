@@ -7,6 +7,9 @@ import type { Client } from '@modelcontextprotocol/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { call, connect, ok, settled, type TestEnv, testRuntime } from './helpers.ts';
 
+/** Frames at 25 fps as the seconds the tools take. */
+const sec = (frames: number) => frames / 25;
+
 // Speech and sound facts end to end through the SDK client: speech spans, aligned transcript
 // words, loudness, sync offset, timeline sources, qa.check cut facts, and the no_audio errors.
 // Needs FFmpeg, melt, espeak-ng and the models the image ships; skipped elsewhere unless
@@ -415,7 +418,12 @@ describe.skipIf(!ready)('speech and sound facts', () => {
       ops: [
         {
           tool: 'clip.add',
-          args: { track_id: 't1', media_id: speech, at_frame: 25, source: { in: 0, out: mid1 } },
+          args: {
+            track_id: 't1',
+            media_id: speech,
+            at_seconds: 1,
+            source: { source_in_seconds: 0, source_out_seconds: sec(mid1) },
+          },
         },
         {
           tool: 'clip.add',

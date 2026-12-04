@@ -246,7 +246,7 @@ function timelineRange(doc: TimelineDoc, from?: number, until?: number) {
   );
   if (start >= length) {
     throw new CfError('bad_request', `The timeline is ${r3(seconds(length))} s long`, {
-      hint: 'Give from_seconds inside it (timeline.get duration is in frames)',
+      hint: 'Give from_seconds inside it (timeline.get gives its duration_seconds)',
     });
   }
   if (end <= start) throw new CfError('bad_request', 'until_seconds must be after from_seconds');

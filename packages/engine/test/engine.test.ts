@@ -24,6 +24,9 @@ import {
 } from '@cuttingfloor/engine';
 import { describe, expect, it } from 'vitest';
 
+/** Frames at 25 fps as the seconds the tools take. */
+const sec = (frames: number) => frames / 25;
+
 describe('render slots', () => {
   it('queues heavy runs past the limit, counting each timeout from its own start', async () => {
     const before = renderLoad().limit;
@@ -161,7 +164,12 @@ describe('MLT compiler', () => {
     [
       {
         tool: 'clip.add',
-        args: { track_id: 't1', media_id: id, at_frame: 10, source: { in: 5, out: 30 } },
+        args: {
+          track_id: 't1',
+          media_id: id,
+          at_seconds: 0.4,
+          source: { source_in_seconds: 0.2, source_out_seconds: 1.2 },
+        },
       },
       { tool: 'track.set', args: { track_id: 't2', muted: true } },
     ],
@@ -250,8 +258,8 @@ describe('MLT compiler', () => {
             scale: 0.5,
             x: {
               keyframes: [
-                { frame: 0, value: 0.25 },
-                { frame: 10, value: 0.75 },
+                { at_seconds: 0, value: 0.25 },
+                { at_seconds: 0.4, value: 0.75 },
               ],
             },
             rotation: 90,
@@ -303,8 +311,8 @@ describe('MLT compiler', () => {
             clip_id: 'c4',
             corners: {
               keyframes: [
-                { frame: 0, corners: quad(0) },
-                { frame: 10, corners: quad(0.3) },
+                { at_seconds: 0, corners: quad(0) },
+                { at_seconds: 0.4, corners: quad(0.3) },
               ],
             },
           },
@@ -368,8 +376,8 @@ describe('MLT compiler', () => {
               shape: 'ellipse',
               x: {
                 keyframes: [
-                  { frame: 0, value: 0.2 },
-                  { frame: 24, value: 0.8 },
+                  { at_seconds: 0, value: 0.2 },
+                  { at_seconds: 0.96, value: 0.8 },
                 ],
               },
             },
@@ -396,7 +404,9 @@ describe('MLT compiler', () => {
     // Reversed: the first frame is source frame 29, the last is 5.
     expect(back).toContain('<property name="time_map">0=1.16;24=0.2</property>');
     const held = compile(
-      edit([{ tool: 'clip.freeze', args: { clip_id: 'c4', at_frame: 20, duration_frames: 5 } }]),
+      edit([
+        { tool: 'clip.freeze', args: { clip_id: 'c4', at_seconds: 0.8, duration_seconds: 0.2 } },
+      ]),
     );
     expect(held).toContain('<property name="time_map">0=0.6</property>');
   });
@@ -438,10 +448,10 @@ describe('MLT compiler', () => {
 
   it('plays both clips of a transition on separate sub-tracks', () => {
     const cut = edit([
-      { tool: 'clip.split', args: { clip_id: 'c4', at_frame: 20 } },
+      { tool: 'clip.split', args: { clip_id: 'c4', at_seconds: 0.8 } },
       {
         tool: 'transition.add',
-        args: { clip_id: 'c4', kind: 'dissolve', duration_frames: 6, mode: 'handles' },
+        args: { clip_id: 'c4', kind: 'dissolve', duration_seconds: 0.24, mode: 'handles' },
       },
     ]);
     const xml = compile(cut);
@@ -473,13 +483,13 @@ describe('MLT compiler', () => {
             track_id: 't1',
             segments: [
               {
-                start_frame: 0,
-                end_frame: 100,
+                start_seconds: 0,
+                end_seconds: 4,
                 text: 'one two three four five six',
                 words: ['one', 'two', 'three', 'four', 'five', 'six'].map((text, i) => ({
                   text,
-                  start_frame: i * 15,
-                  end_frame: i * 15 + 10,
+                  start_seconds: sec(i * 15),
+                  end_seconds: sec(i * 15 + 10),
                 })),
                 spans: [{ first_word: 1, last_word: 1, color: '#FFE000', bold: false }],
               },
@@ -567,12 +577,12 @@ describe('MLT compiler', () => {
             track_id: 't1',
             segments: [
               {
-                start_frame: 0,
-                end_frame: 50,
+                start_seconds: 0,
+                end_seconds: 2,
                 text: 'a {b} c',
                 words: [
-                  { text: 'a', start_frame: 5, end_frame: 15 },
-                  { text: '{b}\\n', start_frame: 20, end_frame: 30 },
+                  { text: 'a', start_seconds: 0.2, end_seconds: 0.6 },
+                  { text: '{b}\\n', start_seconds: 0.8, end_seconds: 1.2 },
                 ],
               },
             ],
@@ -607,7 +617,7 @@ describe('MLT compiler', () => {
       edit([
         { tool: 'track.set', args: { track_id: 't2', muted: false } },
         { tool: 'audio.set_gain', args: { clip_id: 'c5', gain_db: -6 } },
-        { tool: 'audio.fade', args: { clip_id: 'c5', in_frames: 4 } },
+        { tool: 'audio.fade', args: { clip_id: 'c5', in_seconds: 0.16 } },
         { tool: 'audio.set_pan', args: { clip_id: 'c5', pan: 1 } },
         { tool: 'audio.set_master', args: { gain_db: 3, limit_db: -1.5 } },
       ]),
@@ -660,8 +670,8 @@ describe('MLT compiler', () => {
             track_id: 't1',
             media_id: id,
             av: 'video',
-            at_frame: 10,
-            source: { in: 5, out: 30 },
+            at_seconds: 0.4,
+            source: { source_in_seconds: 0.2, source_out_seconds: 1.2 },
           },
         },
         {
@@ -672,8 +682,8 @@ describe('MLT compiler', () => {
             params: {
               radius: {
                 keyframes: [
-                  { frame: 0, value: 0 },
-                  { frame: 10, value: 0.1 },
+                  { at_seconds: 0, value: 0 },
+                  { at_seconds: 0.4, value: 0.1 },
                 ],
               },
             },
@@ -684,7 +694,10 @@ describe('MLT compiler', () => {
           args: { clip_id: 'c3', name: 'chroma_key', params: { color: '#00FF00' } },
         },
         { tool: 'clip.set_mask', args: { clip_id: 'c3', mask: { shape: 'ellipse' } } },
-        { tool: 'adjustment.add', args: { track_id: 't2', at_frame: 12, duration_frames: 8 } },
+        {
+          tool: 'adjustment.add',
+          args: { track_id: 't2', at_seconds: 0.48, duration_seconds: 0.32 },
+        },
         { tool: 'filter.add', args: { clip_id: 'c6', name: 'grayscale' } },
         { tool: 'filter.add', args: { timeline: true, name: 'invert' } },
       ],

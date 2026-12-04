@@ -54,11 +54,14 @@ export interface MediaRecord {
         job: string;
         timeline_id?: string;
         preset?: string;
-        range?: { start: number; end: number };
+        /** Timeline seconds exported; a record from before seconds has {start, end} frames. */
+        range?: { start_seconds: number; end_seconds: number } | { start: number; end: number };
         /** Where each stretch of the render comes from (see MediaOrigin.sources). */
         sources?: NonNullable<MediaOrigin['sources']>;
       }
     | { created: string; recipe: string; job_id?: string; from?: string[] }
+    | { still_seconds: number; media_id?: string; timeline_id?: string }
+    /** A still recorded before seconds: the frame number. */
     | { still: number; media_id?: string; timeline_id?: string };
   /**
    * The original: the blob the server holds (a downloaded, sent or created file), or, for a path
@@ -648,9 +651,11 @@ export class MediaLibrary {
               ? source.job
               : 'upload' in source
                 ? source.upload
-                : 'still' in source
-                  ? `${source.timeline_id ?? source.media_id}-frame-${source.still}.png`
-                  : source.created),
+                : 'still_seconds' in source
+                  ? `${source.timeline_id ?? source.media_id}-${source.still_seconds}s.png`
+                  : 'still' in source
+                    ? `${source.timeline_id ?? source.media_id}-frame-${source.still}.png`
+                    : source.created),
       status: 'importing',
       source,
       file: null,
@@ -1072,14 +1077,15 @@ export function mediaOrigin(record: MediaRecord): MediaOrigin {
       job_id: s.job,
       ...(s.timeline_id ? { timeline_id: s.timeline_id } : {}),
       ...(s.preset ? { preset: s.preset } : {}),
-      ...(s.range ? { range: s.range } : {}),
-      ...(s.sources ? { sources: s.sources } : {}),
+      // Records made before times were seconds keep frame numbers, which are left out.
+      ...(s.range && 'start_seconds' in s.range ? { range: s.range } : {}),
+      ...(s.sources?.every((x) => 'start_seconds' in x) ? { sources: s.sources } : {}),
     };
   }
-  if ('still' in s) {
+  if ('still_seconds' in s || 'still' in s) {
     return {
       from: 'still',
-      frame: s.still,
+      ...('still_seconds' in s ? { at_seconds: s.still_seconds } : {}),
       ...(s.media_id ? { media_id: s.media_id } : {}),
       ...(s.timeline_id ? { timeline_id: s.timeline_id } : {}),
     };

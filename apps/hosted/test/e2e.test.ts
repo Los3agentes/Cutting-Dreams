@@ -19,6 +19,9 @@ import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createHttpServer } from '../src/http.ts';
 
+/** Frames at 25 fps as the seconds the tools take. */
+const sec = (frames: number) => frames / 25;
+
 interface TestEnv {
   runtime: Runtime;
   dir: string;
@@ -773,7 +776,11 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       ops: [
         {
           tool: 'clip.add',
-          args: { track_id: 't1', media_id: media.av, source: { in: 0, out: 100 } },
+          args: {
+            track_id: 't1',
+            media_id: media.av,
+            source: { source_in_seconds: 0, source_out_seconds: 4 },
+          },
         },
         // A gap from 100 to 125, then the portrait clip.
         {
@@ -781,17 +788,22 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           args: {
             track_id: 't1',
             media_id: media.portrait,
-            at_frame: 125,
-            source: { in: 0, out: 50 },
+            at_seconds: 5,
+            source: { source_in_seconds: 0, source_out_seconds: 2 },
           },
         },
         {
           tool: 'clip.add',
-          args: { track_id: 't2', media_id: media.card, at_frame: 25, duration_frames: 25 },
+          args: { track_id: 't2', media_id: media.card, at_seconds: 1, duration_seconds: 1 },
         },
         {
           tool: 'clip.add',
-          args: { track_id: 't4', media_id: media.tone, at_frame: 0, source: { in: 0, out: 125 } },
+          args: {
+            track_id: 't4',
+            media_id: media.tone,
+            at_seconds: 0,
+            source: { source_in_seconds: 0, source_out_seconds: 5 },
+          },
         },
       ],
     });
@@ -867,7 +879,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         timeline_id: timeline,
         clip_id: 'c6',
         edge: 'end',
-        to_frame: 90,
+        to_seconds: 3.6,
       },
     );
     expect(trimmed.preview.frames.length).toBeGreaterThan(1);
@@ -907,12 +919,28 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       ops: [
         {
           tool: 'clip.add',
-          args: { track_id: 't1', media_id: media.av, source: { in: 0, out: 50 } },
+          args: {
+            track_id: 't1',
+            media_id: media.av,
+            source: { source_in_seconds: 0, source_out_seconds: 2 },
+          },
         },
-        { tool: 'clip.add', args: { track_id: 't1', media_id: black, source: { in: 0, out: 50 } } },
         {
           tool: 'clip.add',
-          args: { track_id: 't1', media_id: media.av, at_frame: 125, source: { in: 50, out: 100 } },
+          args: {
+            track_id: 't1',
+            media_id: black,
+            source: { source_in_seconds: 0, source_out_seconds: 2 },
+          },
+        },
+        {
+          tool: 'clip.add',
+          args: {
+            track_id: 't1',
+            media_id: media.av,
+            at_seconds: 5,
+            source: { source_in_seconds: 2, source_out_seconds: 4 },
+          },
         },
       ],
     });
@@ -948,8 +976,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       timeline_id,
       track_id: 't1',
       media_id: numbered,
-      at_frame: 10,
-      source: { in: 7, out: 40 },
+      at_seconds: 0.4,
+      source: { source_in_seconds: 0.28, source_out_seconds: 1.6 },
       preview: 'none',
     });
     const res = await call(client, 'render.frames', {
@@ -1078,7 +1106,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
                 track_id: 't1',
                 media_id: ids.green,
                 av: 'video',
-                source: { in: 0, out: 50 },
+                source: { source_in_seconds: 0, source_out_seconds: 2 },
               },
             },
             {
@@ -1087,7 +1115,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
                 track_id: 't2',
                 media_id: ids.red43,
                 av: 'video',
-                source: { in: 0, out: 50 },
+                source: { source_in_seconds: 0, source_out_seconds: 2 },
               },
             },
           ],
@@ -1142,8 +1170,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         scale: 0.25,
         x: {
           keyframes: [
-            { frame: 0, value: 0.125 },
-            { frame: 40, value: 0.875 },
+            { at_seconds: 0, value: 0.125 },
+            { at_seconds: 1.6, value: 0.875 },
           ],
         },
       });
@@ -1175,7 +1203,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       expect(g).toBeLessThan(165);
       const faded = await withEdit('clip.set_animation', {
         clip_id: 'c4',
-        in: { name: 'fade', duration_frames: 10 },
+        in: { name: 'fade', duration_seconds: 0.4 },
       });
       expect(await look(faded, 0, [[640, 360]])).toEqual(['green']);
       expect(await look(faded, 20, [[640, 360]])).toEqual(['red']);
@@ -1243,8 +1271,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         track_id: 't2',
         media_id: ids.halves,
         av: 'video',
-        at_frame: 0,
-        source: { in: 0, out: 50 },
+        at_seconds: 0,
+        source: { source_in_seconds: 0, source_out_seconds: 2 },
         preview: 'none',
       });
       expect(
@@ -1306,8 +1334,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           shape: 'polygon',
           points: {
             keyframes: [
-              { frame: 0, points: square(0.2) },
-              { frame: 40, points: square(0.6) },
+              { at_seconds: 0, points: square(0.2) },
+              { at_seconds: 1.6, points: square(0.6) },
             ],
           },
         },
@@ -1342,8 +1370,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           shape: 'polygon',
           points: {
             keyframes: [
-              { frame: 0, points: square(0.2) },
-              { frame: 40, points: square(0.6).slice(0, 3) },
+              { at_seconds: 0, points: square(0.2) },
+              { at_seconds: 1.6, points: square(0.6).slice(0, 3) },
             ],
           },
         },
@@ -1380,11 +1408,21 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         ops: [
           {
             tool: 'clip.add',
-            args: { track_id: 't1', media_id: boxed, av: 'video', source: { in: 0, out: 5 } },
+            args: {
+              track_id: 't1',
+              media_id: boxed,
+              av: 'video',
+              source: { source_in_seconds: 0, source_out_seconds: 0.2 },
+            },
           },
           {
             tool: 'clip.add',
-            args: { track_id: 't1', media_id: boxed, av: 'video', source: { in: 0, out: 5 } },
+            args: {
+              track_id: 't1',
+              media_id: boxed,
+              av: 'video',
+              source: { source_in_seconds: 0, source_out_seconds: 0.2 },
+            },
           },
         ],
       });
@@ -1495,8 +1533,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         timeline_id: filled.timeline_id,
         track_id: 't1',
         text: 'Hi',
-        at_frame: 10,
-        duration_frames: 10,
+        at_seconds: 0.4,
+        duration_seconds: 0.4,
         preview: 'none',
       });
       const refused = await call(client, 'clip.set_mask', {
@@ -1514,8 +1552,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         track_id: 't2',
         media_id: ids.disc,
         av: 'video',
-        at_frame: 0,
-        source: { in: 0, out: 50 },
+        at_seconds: 0,
+        source: { source_in_seconds: 0, source_out_seconds: 2 },
         preview: 'none',
       });
       // Disc of radius 200 source px = 300 px on screen, centred; transparent around it.
@@ -1553,7 +1591,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         track_id: 't1',
         media_id: ids.red43,
         av: 'video',
-        source: { in: 0, out: 50 },
+        source: { source_in_seconds: 0, source_out_seconds: 2 },
         preview: 'none',
       });
       const outer = await ok<{ timeline_id: string }>(client, 'edit.batch', {
@@ -1563,7 +1601,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           { tool: 'clip.remove', args: { clip_id: 'c4' } },
           {
             tool: 'clip.add',
-            args: { track_id: 't2', nested_timeline_id: inner.timeline_id, at_frame: 0 },
+            args: { track_id: 't2', nested_timeline_id: inner.timeline_id, at_seconds: 0 },
           },
           { tool: 'clip.set_transform', args: { clip_id: { $ref: 'ops[1].clip_id' }, scale: 0.5 } },
         ],
@@ -1639,7 +1677,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         timeline_id: cut.timeline_id,
         preset: 'mp4_h264_fast',
         overrides: { width: 854 },
-        range: { start: 0, end: 50 },
+        range: { start_seconds: 0, end_seconds: 2 },
         filename: 'review-check',
       });
       const done = await waitJob(started.job_id, 120_000);
@@ -1683,7 +1721,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const started = await ok<{ job_id: string }>(client, 'export.video', {
         timeline_id: pip,
         preset: 'mp4_h264',
-        range: { start: 10, end: 12 },
+        range: { start_seconds: 0.4, end_seconds: 0.48 },
       });
       const done = (await waitJob(started.job_id)) as { result?: { file?: string } };
       const file = done.result?.file ?? '';
@@ -1848,7 +1886,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
 
     it('holds a freeze frame and carries on after it', async () => {
       const frozen = await withClip([
-        { tool: 'clip.freeze', args: { clip_id: 'c4', at_frame: 30, duration_frames: 10 } },
+        { tool: 'clip.freeze', args: { clip_id: 'c4', at_seconds: 1.2, duration_seconds: 0.4 } },
       ]);
       expect(await sourceFrames(frozen, [29, 30, 39, 40, 41])).toEqual([29, 30, 30, 30, 31]);
     }, 60_000);
@@ -1883,7 +1921,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
 
     it('extracts a range and closes the gap', async () => {
       const cut = await withClip([
-        { tool: 'range.extract', args: { range: { start: 20, end: 60 } } },
+        { tool: 'range.extract', args: { range: { start_seconds: 0.8, end_seconds: 2.4 } } },
       ]);
       expect(await sourceFrames(cut, [19, 20, 59])).toEqual([19, 60, 99]);
     }, 60_000);
@@ -1923,7 +1961,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
                 track_id: 't1',
                 media_id: ids.green,
                 av: 'video',
-                source: { in: 0, out: 50 },
+                source: { source_in_seconds: 0, source_out_seconds: 2 },
               },
             },
             {
@@ -1932,7 +1970,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
                 track_id: 't1',
                 media_id: ids.blue,
                 av: 'video',
-                source: { in: 25, out: 75 },
+                source: { source_in_seconds: 1, source_out_seconds: 3 },
               },
             },
             {
@@ -1940,7 +1978,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
               args: {
                 clip_id: { $ref: 'ops[0].clip_id' },
                 kind,
-                duration_frames: 20,
+                duration_seconds: 0.8,
                 mode: 'handles',
               },
             },
@@ -2128,18 +2166,26 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         ops: [
           {
             tool: 'clip.add',
-            args: { track_id: 't1', media_id: ids.tone, source: { in: 0, out: 50 } },
+            args: {
+              track_id: 't1',
+              media_id: ids.tone,
+              source: { source_in_seconds: 0, source_out_seconds: 2 },
+            },
           },
           {
             tool: 'clip.add',
-            args: { track_id: 't1', media_id: ids.quiet, source: { in: 25, out: 75 } },
+            args: {
+              track_id: 't1',
+              media_id: ids.quiet,
+              source: { source_in_seconds: 1, source_out_seconds: 3 },
+            },
           },
           {
             tool: 'transition.add',
             args: {
               clip_id: { $ref: 'ops[0].clip_id' },
               kind: 'dissolve',
-              duration_frames: 50,
+              duration_seconds: 2,
               mode: 'handles',
             },
           },
@@ -2204,7 +2250,12 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           ops: [
             {
               tool: 'clip.add',
-              args: { track_id: 't1', media_id: green, av: 'video', source: { in: 0, out: 50 } },
+              args: {
+                track_id: 't1',
+                media_id: green,
+                av: 'video',
+                source: { source_in_seconds: 0, source_out_seconds: 2 },
+              },
             },
             ...ops,
           ],
@@ -2234,8 +2285,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           args: {
             track_id: 't2',
             text: 'HELLO',
-            at_frame: 0,
-            duration_frames: 50,
+            at_seconds: 0,
+            duration_seconds: 2,
             style: {
               size: 0.2,
               color: '#FFFFFF',
@@ -2262,8 +2313,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           args: {
             track_id: 't2',
             text: 'LATER',
-            at_frame: 30,
-            duration_frames: 20,
+            at_seconds: 1.2,
+            duration_seconds: 0.8,
             style: { size: 0.25, color: '#FFFFFF', shadow: null, outline: null },
           },
         },
@@ -2302,8 +2353,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           args: {
             track_id: 't2',
             text: 'WIDE',
-            at_frame: 0,
-            duration_frames: 50,
+            at_seconds: 0,
+            duration_seconds: 2,
             style: { size: 0.25, shadow: null, outline: null },
           },
         },
@@ -2330,7 +2381,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             start: 0,
             end: 2,
             media_id: green,
-            source_in: 0,
+            source_in_seconds: 0,
             source_out: 2,
           },
         ],
@@ -2339,7 +2390,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const part = await ok<{ job_id: string }>(client, 'export.video', {
         timeline_id: wide,
         preset: 'mp4_h264_fast',
-        range: { start: 25, end: 50 },
+        range: { start_seconds: 1, end_seconds: 2 },
       });
       await waitJob(part.job_id);
       const half = await importMedia({ job_id: part.job_id });
@@ -2350,7 +2401,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           start: 0,
           end: 1,
           media_id: green,
-          source_in: 1,
+          source_in_seconds: 0.04,
           source_out: 2,
         },
       ]);
@@ -2394,7 +2445,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         timeline_id,
         preview: 'none',
         ops: [
-          { tool: 'clip.add', args: { track_id: 't1', media_id: media.card, duration_frames: 25 } },
+          { tool: 'clip.add', args: { track_id: 't1', media_id: media.card, duration_seconds: 1 } },
           {
             tool: 'clip.set_transform',
             args: { clip_id: { $ref: 'ops[0].clip_id' }, fit: 'none' },
@@ -2428,12 +2479,12 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             track_id: 't2',
             segments: [
               {
-                start_frame: 0,
-                end_frame: 50,
+                start_seconds: 0,
+                end_seconds: 2,
                 text: 'AAAA BBBB',
                 words: [
-                  { text: 'AAAA', start_frame: 0, end_frame: 25 },
-                  { text: 'BBBB', start_frame: 25, end_frame: 50 },
+                  { text: 'AAAA', start_seconds: 0, end_seconds: 1 },
+                  { text: 'BBBB', start_seconds: 1, end_seconds: 2 },
                 ],
               },
             ],
@@ -2459,8 +2510,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           args: {
             track_id: 't2',
             text: 'STILL',
-            at_frame: 0,
-            duration_frames: 50,
+            at_seconds: 0,
+            duration_seconds: 2,
             style: { color: '#FF0000', size: 0.3, shadow: null },
           },
         },
@@ -2484,7 +2535,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         preview: 'none',
         track_id: 't1',
         media_id: edit.media_id,
-        duration_frames: 25,
+        duration_seconds: 1,
       });
       const image = await frame(shown.timeline_id, 5);
       expect(colour(await pixel(image, 20, 20))).toBe('green');
@@ -2516,13 +2567,13 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             track_id: 't2',
             segments: [
               {
-                start_frame: 0,
-                end_frame: 50,
+                start_seconds: 0,
+                end_seconds: 2,
                 text: 'AAAA BBBB CCCC DDDD',
                 words: ['AAAA', 'BBBB', 'CCCC', 'DDDD'].map((text, i) => ({
                   text,
-                  start_frame: [0, 12, 25, 37][i] as number,
-                  end_frame: [12, 25, 37, 50][i] as number,
+                  start_seconds: sec([0, 12, 25, 37][i] as number),
+                  end_seconds: sec([12, 25, 37, 50][i] as number),
                 })),
                 spans: [{ first_word: 1, last_word: 1, color: '#FF0000' }],
               },
@@ -2597,9 +2648,9 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           args: {
             track_id: 't2',
             text: 'TYPEWRITER',
-            at_frame: 0,
-            duration_frames: 50,
-            style: { size: 0.15, reveal: 'typewriter', reveal_frames: 20, shadow: null },
+            at_seconds: 0,
+            duration_seconds: 2,
+            style: { size: 0.15, reveal: 'typewriter', reveal_seconds: 0.8, shadow: null },
           },
         },
       ]);
@@ -2619,8 +2670,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           args: {
             track_id: 't2',
             text: 'Serif',
-            at_frame: 0,
-            duration_frames: 50,
+            at_seconds: 0,
+            duration_seconds: 2,
             style: { font_media_id: font.media_id },
           },
         },
@@ -2683,7 +2734,11 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           ops: [
             {
               tool: 'clip.add',
-              args: { track_id: 't1', media_id: ids.tone, source: { in: 0, out: 75 } },
+              args: {
+                track_id: 't1',
+                media_id: ids.tone,
+                source: { source_in_seconds: 0, source_out_seconds: 3 },
+              },
             },
             ...ops,
           ],
@@ -2871,7 +2926,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
 
     it('fades in', async () => {
       const faded = await exportPcm(
-        await tone([{ tool: 'audio.fade', args: { clip_id: 'c6', in_frames: 25 } }]),
+        await tone([{ tool: 'audio.fade', args: { clip_id: 'c6', in_seconds: 1 } }]),
       );
       expect(rms(faded.left, 0, 0.2)).toBeLessThan(rms(faded.left, 1.5, 2.5) * 0.35);
     }, 120_000);
@@ -2978,7 +3033,12 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         const t = await build([
           {
             tool: 'clip.add',
-            args: { track_id: 't1', media_id: noisy, av: 'video', source: { in: 0, out: 50 } },
+            args: {
+              track_id: 't1',
+              media_id: noisy,
+              av: 'video',
+              source: { source_in_seconds: 0, source_out_seconds: 2 },
+            },
           },
           ...(params
             ? [
@@ -3040,7 +3100,12 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const grey = await build([
         {
           tool: 'clip.add',
-          args: { track_id: 't1', media_id: ids.red, av: 'video', source: { in: 0, out: 50 } },
+          args: {
+            track_id: 't1',
+            media_id: ids.red,
+            av: 'video',
+            source: { source_in_seconds: 0, source_out_seconds: 2 },
+          },
         },
         { tool: 'filter.add', args: { clip_id: { $ref: 'ops[0].clip_id' }, name: 'grayscale' } },
       ]);
@@ -3049,11 +3114,21 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const keyed = await build([
         {
           tool: 'clip.add',
-          args: { track_id: 't1', media_id: ids.red, av: 'video', source: { in: 0, out: 50 } },
+          args: {
+            track_id: 't1',
+            media_id: ids.red,
+            av: 'video',
+            source: { source_in_seconds: 0, source_out_seconds: 2 },
+          },
         },
         {
           tool: 'clip.add',
-          args: { track_id: 't2', media_id: ids.screen, av: 'video', source: { in: 0, out: 50 } },
+          args: {
+            track_id: 't2',
+            media_id: ids.screen,
+            av: 'video',
+            source: { source_in_seconds: 0, source_out_seconds: 2 },
+          },
         },
         {
           tool: 'filter.add',
@@ -3069,7 +3144,12 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const looked = await build([
         {
           tool: 'clip.add',
-          args: { track_id: 't1', media_id: ids.red, av: 'video', source: { in: 0, out: 50 } },
+          args: {
+            track_id: 't1',
+            media_id: ids.red,
+            av: 'video',
+            source: { source_in_seconds: 0, source_out_seconds: 2 },
+          },
         },
         {
           tool: 'filter.add',
@@ -3083,9 +3163,17 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const adjusted = await build([
         {
           tool: 'clip.add',
-          args: { track_id: 't1', media_id: ids.red, av: 'video', source: { in: 0, out: 50 } },
+          args: {
+            track_id: 't1',
+            media_id: ids.red,
+            av: 'video',
+            source: { source_in_seconds: 0, source_out_seconds: 2 },
+          },
         },
-        { tool: 'adjustment.add', args: { track_id: 't2', at_frame: 10, duration_frames: 10 } },
+        {
+          tool: 'adjustment.add',
+          args: { track_id: 't2', at_seconds: 0.4, duration_seconds: 0.4 },
+        },
         { tool: 'filter.add', args: { clip_id: { $ref: 'ops[1].clip_id' }, name: 'invert' } },
         {
           tool: 'clip.add',
@@ -3093,8 +3181,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             track_id: 't3',
             media_id: ids.red,
             av: 'video',
-            at_frame: 0,
-            source: { in: 0, out: 50 },
+            at_seconds: 0,
+            source: { source_in_seconds: 0, source_out_seconds: 2 },
           },
         },
         {
@@ -3109,7 +3197,12 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const inverted = await build([
         {
           tool: 'clip.add',
-          args: { track_id: 't1', media_id: ids.red, av: 'video', source: { in: 0, out: 50 } },
+          args: {
+            track_id: 't1',
+            media_id: ids.red,
+            av: 'video',
+            source: { source_in_seconds: 0, source_out_seconds: 2 },
+          },
         },
         { tool: 'filter.add', args: { timeline: true, name: 'invert' } },
       ]);
@@ -3154,7 +3247,12 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           { tool: 'clip.add', args: { track_id: 't1', media_id: ids.red, av: 'video' } },
           {
             tool: 'clip.add',
-            args: { track_id: 't2', media_id: mediaId, at_frame: 0, duration_frames: length },
+            args: {
+              track_id: 't2',
+              media_id: mediaId,
+              at_seconds: 0,
+              duration_seconds: sec(length),
+            },
           },
         ],
       });
@@ -3244,7 +3342,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         timeline_id,
         track_id: 't1',
         media_id: matte.media_id,
-        duration_frames: 25,
+        duration_seconds: 1,
         preview: 'none',
       });
       const frames = { timeline_id: placed.timeline_id, frames: [5], layout: 'single' };
@@ -3930,11 +4028,19 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         ops: [
           {
             tool: 'clip.add',
-            args: { track_id: 't1', media_id: clipMedia, source: { in: 0, out: 50 } },
+            args: {
+              track_id: 't1',
+              media_id: clipMedia,
+              source: { source_in_seconds: 0, source_out_seconds: 2 },
+            },
           },
           {
             tool: 'clip.add',
-            args: { track_id: 't1', media_id: clipMedia, source: { in: 25, out: 75 } },
+            args: {
+              track_id: 't1',
+              media_id: clipMedia,
+              source: { source_in_seconds: 1, source_out_seconds: 3 },
+            },
           },
         ],
       });
@@ -3943,8 +4049,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         timeline_id: timelineId,
         track_id: 't2',
         segments: [
-          { start_frame: 0, end_frame: 25, text: 'Hello there' },
-          { start_frame: 30, end_frame: 60, text: 'General export' },
+          { start_seconds: 0, end_seconds: 1, text: 'Hello there' },
+          { start_seconds: 1.2, end_seconds: 2.4, text: 'General export' },
         ],
         preview: 'none',
       });
@@ -4370,7 +4476,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         timeline_id,
         track_id: track?.id,
         media_id: mediaId,
-        at_frame: at,
+        at_seconds: sec(at),
         av,
         preview: 'none',
       });
@@ -4712,7 +4818,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           complete: true,
           frames: [
             {
-              frame: 0,
+              at_seconds: 0,
               picture: { x: 0, y: -120, w: 1280, h: 960 },
               rotation: 0,
               opacity: 1,
@@ -4746,7 +4852,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const started = await ok<{ job_id: string }>(client, 'export.video', {
         timeline_id,
         preset: 'mp4_h264_fast',
-        range: { start: 0, end: 25 },
+        range: { start_seconds: 0, end_seconds: 1 },
       });
       const done = (await waitJob(started.job_id, 300_000)) as {
         result: { sha256: string; fingerprint: string };
@@ -5261,15 +5367,19 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         ops: [
           {
             tool: 'clip.add',
-            args: { track_id: 't1', media_id: media.media_id, source: { in: 0, out: 50 } },
+            args: {
+              track_id: 't1',
+              media_id: media.media_id,
+              source: { source_in_seconds: 0, source_out_seconds: 2 },
+            },
           },
           {
             tool: 'clip.add',
             args: {
               track_id: 't1',
               media_id: media.media_id,
-              at_frame: 75,
-              source: { in: 100, out: 150 },
+              at_seconds: 3,
+              source: { source_in_seconds: 4, source_out_seconds: 6 },
             },
           },
         ],
@@ -5430,7 +5540,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     const master = await ok<{ job_id: string }>(client, 'export.video', {
       timeline_id: timeline,
       preset: 'mov_prores_422hq',
-      range: { start: 25, end: 75 },
+      range: { start_seconds: 1, end_seconds: 3 },
     });
     const masterDone = await waitJob(master.job_id);
     if (!masterDone.result) throw new Error(`master export: ${JSON.stringify(masterDone)}`);
@@ -5491,7 +5601,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     const job = await ok<{ job_id: string }>(client, 'export.video', {
       timeline_id: added.timeline_id,
       preset: 'mov_prores_422hq',
-      range: { start: 290 * 30, end: 300 * 30 - 1 },
+      range: { start_seconds: 290, end_seconds: 300 - 1 / 30 },
     });
     const done = await waitJob(job.job_id, 600_000);
     const file = (done.result as { file: string }).file;
@@ -5509,7 +5619,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const job = await ok<{ job_id: string }>(client, 'export.video', {
         timeline_id: timeline,
         preset: 'mov_prores_422hq',
-        range: { start: 20, end: 40 },
+        range: { start_seconds: 0.8, end_seconds: 1.6 },
         filename: name,
       });
       const file = ((await waitJob(job.job_id)).result as { file: string }).file;
@@ -5561,7 +5671,11 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     });
     const ops = Array.from({ length: 20 }, (_, i) => ({
       tool: 'clip.add',
-      args: { track_id: 't1', media_id: media.av, source: { in: i * 5, out: i * 5 + 20 } },
+      args: {
+        track_id: 't1',
+        media_id: media.av,
+        source: { source_in_seconds: sec(i * 5), source_out_seconds: sec(i * 5 + 20) },
+      },
     }));
     let t = (
       await ok<{ timeline_id: string }>(client, 'edit.batch', { timeline_id, ops, preview: 'none' })
@@ -5570,7 +5684,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     const strips: number[] = [];
     for (let i = 0; i < 12; i++) {
       const view = await ok<{
-        tracks: Array<{ clips: Array<{ id: string; start: number; end: number }> }>;
+        tracks: Array<{ clips: Array<{ id: string; end_seconds: number }> }>;
       }>(client, 'timeline.get', { timeline_id: t });
       const clip = view.tracks[0]?.clips[i % 20];
       if (!clip) throw new Error('no clip');
@@ -5588,7 +5702,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         timeline_id: moved.structured.timeline_id,
         clip_id: clip.id,
         edge: 'end',
-        to_frame: clip.end - 2,
+        to_seconds: clip.end_seconds - sec(2),
         preview: 'inline',
       });
       strips.push(Date.now() - started);
@@ -5622,8 +5736,10 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             track_id: `t${track}`,
             media_id: track % 2 ? media.av : media.card,
             av: 'video',
-            at_frame: i * 15,
-            ...(track % 2 ? { source: { in: i * 3, out: i * 3 + 15 } } : { duration_frames: 15 }),
+            at_seconds: sec(i * 15),
+            ...(track % 2
+              ? { source: { source_in_seconds: sec(i * 3), source_out_seconds: sec(i * 3 + 15) } }
+              : { duration_seconds: 0.6 }),
           },
         });
         ops.push({
@@ -5633,8 +5749,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             scale: 1 - track * 0.1,
             x: {
               keyframes: [
-                { frame: 0, value: 0.3 },
-                { frame: 14, value: 0.7, ease: 'cubic_in_out' },
+                { at_seconds: 0, value: 0.3 },
+                { at_seconds: 0.56, value: 0.7, ease: 'cubic_in_out' },
               ],
             },
             rotation: track * 3,
@@ -5685,7 +5801,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const animated = await call(client, 'clip.set_animation', {
         timeline_id: moved.structured.timeline_id,
         clip_id: clipId,
-        in: { name: 'pop', duration_frames: 6 },
+        in: { name: 'pop', duration_seconds: 0.24 },
         preview: 'inline',
       });
       strips.push(Date.now() - started);
@@ -5734,7 +5850,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     const args = {
       timeline_id: timeline,
       preset: 'mp4_h264',
-      range: { start: 0, end: 25 },
+      range: { start_seconds: 0, end_seconds: 1 },
       filename: 'task-export',
     };
     const task = (await rpc('tools/call', { name: 'export.video', arguments: args, _meta: meta }))
@@ -5791,7 +5907,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const execution = await session.callTool('export.video', {
         timeline_id: timeline,
         preset: 'mov_prores_422hq',
-        range: { start: 0, end: 10 },
+        range: { start_seconds: 0, end_seconds: 0.4 },
         filename: 'ext-tasks-export',
       });
       const { outcome } = await execution.settle();

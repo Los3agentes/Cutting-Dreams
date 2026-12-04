@@ -44,7 +44,12 @@ import { STEMS } from './sounds.ts';
 import { Colour, TextSpans, TextStyle } from './text.ts';
 import { Change, TimelineInput, TimelineView, TrackKind } from './timeline.ts';
 
-const frame = z.number().int().nonnegative();
+/** A time in seconds; an edit lands it on the nearest frame of the sequence. */
+const seconds = z.number().min(0);
+/** A length in seconds, at least one frame once on the sequence's frames. */
+const length = (max: number) => z.number().positive().max(max);
+/** Seconds from a clip's start; negative is before it. */
+const clipSeconds = z.number().min(-100_000).max(100_000);
 
 /** What protects the server from in-between frames: the most made a clip, and their rate. */
 export const INTERPOLATE_LIMITS = { fps: 480, frames: 6000 } as const;
@@ -97,7 +102,7 @@ export const TransformArgs = z.object({
         keyframes: z
           .array(
             z.object({
-              frame: z.number().int().min(-1_000_000).max(100_000_000),
+              at_seconds: clipSeconds,
               corners: CornerPoints,
               ease: z.string().optional(),
             }),
@@ -109,7 +114,7 @@ export const TransformArgs = z.object({
     .nullable()
     .optional()
     .describe(
-      `Corner pin: where the picture's four corners land, as [x, y] in fractions of the frame (${CORNER_LIMITS[0]} to ${CORNER_LIMITS[1]}), in the order top left, top right, bottom right, bottom left; or {keyframes: [{frame, corners, ease}]}. Replaces x, y, scale, scale_x, scale_y, rotation and fit; null removes it`,
+      `Corner pin: where the picture's four corners land, as [x, y] in fractions of the frame (${CORNER_LIMITS[0]} to ${CORNER_LIMITS[1]}), in the order top left, top right, bottom right, bottom left; or {keyframes: [{at_seconds, corners, ease}]} (seconds from the clip start). Replaces x, y, scale, scale_x, scale_y, rotation and fit; null removes it`,
     ),
 });
 
@@ -142,7 +147,7 @@ const MaskShapeFields = {
         keyframes: z
           .array(
             z.object({
-              frame: z.number().int().min(-1_000_000).max(100_000_000),
+              at_seconds: clipSeconds,
               points: MaskPoints,
               ease: z.string().optional(),
             }),
@@ -153,7 +158,7 @@ const MaskShapeFields = {
     ])
     .optional()
     .describe(
-      'polygon: [x, y] corners in the fitted frame, 0–1, or {keyframes: [{frame, points, ease}]}',
+      'polygon: [x, y] corners in the fitted frame, 0–1, or {keyframes: [{at_seconds, points, ease}]} (seconds from the clip start)',
     ),
   media_id: MediaId.optional().describe('matte: media whose alpha (or brightness) selects'),
 };
@@ -182,10 +187,12 @@ export const MaskArgs = z.object({
     ),
 });
 
-const FrameRange = z
-  .object({ start: frame, end: frame })
-  .refine((r) => r.end > r.start, { message: 'end must be after start (end is exclusive)' })
-  .describe('Timeline frames, end exclusive');
+const SecondsRange = z
+  .object({ start_seconds: seconds, end_seconds: seconds })
+  .refine((r) => r.end_seconds > r.start_seconds, {
+    message: 'end_seconds must be after start_seconds (end is exclusive)',
+  })
+  .describe('Timeline seconds, end exclusive');
 const TrackIds = z
   .array(z.string())
   .min(1)
@@ -194,7 +201,7 @@ const TrackIds = z
 
 const InOut = z.object({
   name: InOutAnimation,
-  duration_frames: z.number().int().positive().max(100_000),
+  duration_seconds: length(3_600),
 });
 
 // Edit operations. Each tool takes `{timeline_id, preview}` plus these args; edit.batch takes
@@ -221,28 +228,27 @@ export const EditArgs = {
     nested_timeline_id: TimelineId.optional().describe(
       'Instead of media: nest another timeline as one clip (a compound clip)',
     ),
-    at_frame: frame.optional().describe('Where the clip starts. Default: after the last clip'),
+    at_seconds: seconds
+      .optional()
+      .describe('Timeline seconds where the clip starts. Default: after the last clip'),
     after_clip_id: z
       .string()
       .optional()
-      .describe('Start where this clip ends (instead of at_frame)'),
+      .describe('Start where this clip ends (instead of at_seconds)'),
     source: z
       .union([
-        z.object({ in: frame, out: frame }),
+        z.object({ source_in_seconds: seconds, source_out_seconds: seconds }),
         z
           .object({ words: z.tuple([z.number().int().min(0), z.number().int().min(0)]) })
           .describe(
-            "Transcript words i to j (inclusive), from media.get include transcript: from the frame word i starts in to the frame after word j ends, with no padding (clip.trim adds room for a breath or a word's tail)",
+            "Transcript words i to j (inclusive), from media.get include transcript: from where word i starts to where word j ends, on the sequence's frames, with no padding (clip.trim adds room for a breath or a word's tail)",
           ),
       ])
       .optional()
       .describe(
-        'Where in the media to start and stop, in frames at the sequence rate (frame 48 at 24 fps is 2 s into the media), out exclusive. Default: the whole media',
+        'Where in the media to start and stop, media seconds (as media.get, media.seek and transcripts give them), out exclusive. Default: the whole media',
       ),
-    duration_frames: z
-      .number()
-      .int()
-      .positive()
+    duration_seconds: length(36_000)
       .optional()
       .describe('Length for stills (default 5 s); ignored when source is given'),
     av: z
@@ -263,7 +269,7 @@ export const EditArgs = {
   }),
   'clip.move': z.object({
     clip_id: z.string(),
-    to_frame: frame,
+    to_seconds: seconds.describe('New timeline start'),
     to_track_id: z.string().optional(),
     mode: Mode,
     ripple: z.boolean().default(false).describe('Close the gap left behind'),
@@ -272,7 +278,7 @@ export const EditArgs = {
   'clip.trim': z.object({
     clip_id: z.string(),
     edge: z.enum(['start', 'end']),
-    to_frame: frame.describe('New timeline position of that edge'),
+    to_seconds: seconds.describe('New timeline position of that edge'),
     ripple: z
       .boolean()
       .default(false)
@@ -283,7 +289,7 @@ export const EditArgs = {
       .describe('Trim only one half of a link group (J/L cuts)'),
     other_tracks: OtherTracks,
   }),
-  'clip.split': z.object({ clip_id: z.string(), at_frame: frame }),
+  'clip.split': z.object({ clip_id: z.string(), at_seconds: seconds }),
   'clip.link': z.object({ clip_ids: z.array(z.string()).min(2) }),
   'clip.unlink': z.object({ clip_id: z.string() }),
   'clip.set_enabled': z.object({ clip_id: z.string(), enabled: z.boolean() }),
@@ -296,7 +302,7 @@ export const EditArgs = {
       .max(32)
       .optional()
       .describe(
-        'Speed ramp: rates at fractions of the clip as it plays after the change (first at 0, last at 1; 0.5 is halfway through the new length), linear between. timeline.get gives each point its clip frame and source frame',
+        'Speed ramp: rates at fractions of the clip as it plays after the change (first at 0, last at 1; 0.5 is halfway through the new length), linear between. timeline.get gives each point its clip and source seconds',
       ),
     reverse: z.boolean().optional(),
     preserve_pitch: z.boolean().optional().describe('Keep voices at their pitch (default true)'),
@@ -314,28 +320,27 @@ export const EditArgs = {
   }),
   'clip.freeze': z.object({
     clip_id: z.string(),
-    at_frame: frame.describe('Timeline frame to hold'),
-    duration_frames: z.number().int().positive().max(1_000_000),
+    at_seconds: seconds.describe('Timeline seconds of the picture to hold'),
+    duration_seconds: length(36_000),
     other_tracks: OtherTracks,
   }),
   'clip.roll': z.object({
     clip_id: z.string().describe('The clip before the cut'),
-    to_frame: frame.describe('New position of the cut'),
+    to_seconds: seconds.describe('New position of the cut'),
   }),
   'clip.slip': z.object({
     clip_id: z.string(),
-    by_frames: z
+    by_seconds: z
       .number()
-      .int()
-      .min(-10_000_000)
-      .max(10_000_000)
-      .describe('Positive shows later source'),
+      .min(-360_000)
+      .max(360_000)
+      .describe('Media seconds; positive shows later source'),
   }),
-  'clip.slide': z.object({ clip_id: z.string(), to_frame: frame }),
+  'clip.slide': z.object({ clip_id: z.string(), to_seconds: seconds }),
   'clip.replace': z.object({
     clip_id: z.string(),
     media_id: MediaId,
-    source_in: frame.optional().describe('Source frame the clip starts at. Default 0'),
+    source_in_seconds: seconds.optional().describe('Media seconds the clip starts at. Default 0'),
     linked: z
       .boolean()
       .default(true)
@@ -343,13 +348,13 @@ export const EditArgs = {
         'Also swap its linked clips (its sound, or its picture) onto the new media, keeping their offset, where the new media has that kind; false swaps this clip only',
       ),
   }),
-  'range.lift': z.object({ range: FrameRange, track_ids: TrackIds }),
-  'range.extract': z.object({ range: FrameRange, track_ids: TrackIds }),
+  'range.lift': z.object({ range: SecondsRange, track_ids: TrackIds }),
+  'range.extract': z.object({ range: SecondsRange, track_ids: TrackIds }),
   'title.add': z.object({
     track_id: z.string().describe('A video track; text composites over the tracks below'),
     text: z.string().min(1).max(2000).describe('Line breaks with \\n'),
-    at_frame: frame.optional().describe('Default: after the last clip on the track'),
-    duration_frames: z.number().int().positive().max(1_000_000).optional().describe('Default 3 s'),
+    at_seconds: seconds.optional().describe('Default: after the last clip on the track'),
+    duration_seconds: length(36_000).optional().describe('Default 3 s'),
     style: TextStyle.optional(),
     spans: TextSpans.optional(),
   }),
@@ -358,16 +363,20 @@ export const EditArgs = {
     segments: z
       .array(
         z.object({
-          start_frame: frame,
-          end_frame: frame,
+          start_seconds: seconds,
+          end_seconds: seconds,
           text: z.string().min(1).max(2000),
           words: z
             .array(
-              z.object({ text: z.string().min(1).max(200), start_frame: frame, end_frame: frame }),
+              z.object({
+                text: z.string().min(1).max(200),
+                start_seconds: seconds,
+                end_seconds: seconds,
+              }),
             )
             .max(500)
             .optional()
-            .describe('Word timings for highlights, timeline frames'),
+            .describe('Word timings for highlights, timeline seconds'),
           spans: TextSpans.optional(),
         }),
       )
@@ -414,13 +423,7 @@ export const EditArgs = {
       ),
     srt: z.string().max(2_000_000).optional().describe('SubRip text instead of segments'),
     vtt: z.string().max(2_000_000).optional().describe('WebVTT text instead of segments'),
-    offset_frames: z
-      .number()
-      .int()
-      .min(-1_000_000)
-      .max(1_000_000)
-      .default(0)
-      .describe('Shifts srt/vtt times'),
+    offset_seconds: z.number().min(-36_000).max(36_000).default(0).describe('Shifts srt/vtt times'),
     style: TextStyle.optional(),
   }),
   'text.set': z.object({
@@ -440,7 +443,7 @@ export const EditArgs = {
   'audio.set_gain': z.object({
     clip_id: z.string().describe('An audio clip, or a video clip whose linked audio to change'),
     gain_db: AnimatableValue.describe(
-      'dB, -60 to 24; 0 leaves it as it is. Keyframes make a ride: the first key holds backward to the clip start, so a ride that begins part-way down must also key its starting level at frame 0 or the frames before it are changed too. A key past the clip end is stored as given, with no clamp and no warning. Two keys on one frame are refused',
+      'dB, -60 to 24; 0 leaves it as it is. Keyframes make a ride: the first key holds backward to the clip start, so a ride that begins part-way down must also key its starting level at 0 s or the time before it is changed too. A key past the clip end is stored as given, with no clamp and no warning. Two keys on one frame are refused',
     ),
   }),
   'audio.set_pan': z.object({
@@ -449,8 +452,8 @@ export const EditArgs = {
   }),
   'audio.fade': z.object({
     clip_id: z.string(),
-    in_frames: z.number().int().positive().max(1_000_000).nullable().optional(),
-    out_frames: z.number().int().positive().max(1_000_000).nullable().optional(),
+    in_seconds: length(36_000).nullable().optional(),
+    out_seconds: length(36_000).nullable().optional(),
   }),
   'audio.set_master': z.object({
     gain_db: z.number().min(-60).max(40).nullable().optional(),
@@ -486,13 +489,13 @@ export const EditArgs = {
   'filter.remove': z.object({ filter_id: z.string() }),
   'adjustment.add': z.object({
     track_id: z.string().describe('A video track; the effects reach every track below it'),
-    at_frame: frame.optional().describe('Default: after the last clip on the track'),
-    duration_frames: z.number().int().positive().max(10_000_000),
+    at_seconds: seconds.optional().describe('Default: after the last clip on the track'),
+    duration_seconds: length(360_000),
   }),
   'transition.add': z.object({
     clip_id: z.string().describe('The clip before the cut; the clip after it must touch it'),
     kind: TransitionKind.describe('video://catalog/transitions; crossfade on audio tracks'),
-    duration_frames: z.number().int().min(2).max(10_000),
+    duration_seconds: length(600).describe('At least two frames'),
     mode: z
       .enum(['overlap', 'handles'])
       .default('overlap')
@@ -509,7 +512,7 @@ export const EditArgs = {
   'transition.set': z.object({
     transition_id: z.string(),
     kind: TransitionKind.optional(),
-    duration_frames: z.number().int().min(2).max(10_000).optional(),
+    duration_seconds: length(600).optional().describe('At least two frames'),
   }),
   'transition.remove': z.object({ transition_id: z.string() }),
   'clip.set_transform': TransformArgs.extend({ clip_id: z.string() }),
@@ -525,30 +528,22 @@ export const EditArgs = {
     loop: z
       .object({
         name: LoopAnimation,
-        period_frames: z.number().int().positive().max(100_000).optional(),
+        period_seconds: length(3_600).optional(),
         strength: z.number().min(0).max(5).default(1),
-        from_frame: z
-          .number()
-          .int()
-          .min(-10_000_000)
-          .max(10_000_000)
+        from_seconds: clipSeconds
           .optional()
           .describe(
-            'Frame from the clip start where it begins, its first repeat starting there; like keyframes it stays on that moment of the source through trims and splits. Default the clip start',
+            'Seconds from the clip start where it begins, its first repeat starting there; like keyframes it stays on that moment of the source through trims and splits. Default the clip start',
           ),
-        to_frame: z
-          .number()
-          .int()
-          .min(-10_000_000)
-          .max(10_000_000)
+        to_seconds: clipSeconds
           .optional()
           .describe(
-            'Frame from the clip start it stops before, back at rest. Default the clip end',
+            'Seconds from the clip start it stops before, back at rest. Default the clip end',
           ),
       })
       .nullable()
       .optional()
-      .describe('Repeats over the clip, or over from_frame to to_frame of it'),
+      .describe('Repeats over the clip, or over from_seconds to to_seconds of it'),
   }),
 } as const;
 export type EditTool = keyof typeof EditArgs;
@@ -563,7 +558,9 @@ export function editInput<T extends EditTool>(tool: T) {
 
 export const PreviewRef = z.object({
   uri: z.string(),
-  frames: z.array(frame).describe('Frames shown; for a waveform, the start and end of its span'),
+  at_seconds: z
+    .array(z.number())
+    .describe('Timeline seconds shown; for a waveform, the start and end of its span'),
   status: z.enum(['ready', 'pending']),
   loudness: z
     .object({ lufs: z.number().nullable(), true_peak_db: z.number().nullable() })
@@ -577,7 +574,7 @@ export const EditResult = z.object({
   changed: z
     .array(Change)
     .describe(
-      'What the edit added, removed or modified; a clip or transition says its track and where it now sits (frames, end exclusive)',
+      'What the edit added, removed or modified; a clip or transition says its track and where it now sits (seconds on the sequence frames, end exclusive)',
     ),
   clip_id: z
     .string()
@@ -720,9 +717,9 @@ export const MediaSource = z.union([
   z.object({
     still: z
       .object({
-        media_id: MediaId.optional().describe('A video, frame numbered at its own rate'),
-        timeline_id: TimelineId.optional().describe('An edit, timeline frame, as it renders'),
-        frame,
+        media_id: MediaId.optional().describe('A video, at media seconds'),
+        timeline_id: TimelineId.optional().describe('An edit, at timeline seconds, as it renders'),
+        at_seconds: seconds.describe('The frame showing at this time'),
       })
       .describe(
         'One frame of a video or of an edit as a still image (PNG at full size: the media size, or the sequence size; see-through parts of the media stay so): to place, cut out or reuse',
@@ -1292,22 +1289,22 @@ export const MediaOrigin = z
       'render: the timeline that was exported; still: the edit the frame is from',
     ),
     media_id: MediaId.optional().describe('still: the video the frame is from'),
-    frame: z.number().optional().describe('still: the frame'),
+    at_seconds: z.number().optional().describe('still: the time of the frame'),
     preset: z.string().optional().describe('render: the export preset'),
     range: z
-      .object({ start: z.number(), end: z.number() })
+      .object({ start_seconds: z.number(), end_seconds: z.number() })
       .optional()
-      .describe('render: the frames exported, when not the whole timeline'),
+      .describe('render: the timeline seconds exported, when not the whole timeline'),
     sources: z
       .array(
         z.object({
           track_id: z.string().describe('Track of the timeline; outer/inner inside a nested one'),
           kind: z.enum(['video', 'audio']),
-          start: z.number().describe('Seconds into this file'),
-          end: z.number(),
+          start_seconds: z.number().describe('Seconds into this file'),
+          end_seconds: z.number(),
           media_id: MediaId.describe('The media this stretch plays'),
-          source_in: z.number().describe('Seconds into that media'),
-          source_out: z.number(),
+          source_in_seconds: z.number().describe('Seconds into that media'),
+          source_out_seconds: z.number(),
           speed: z
             .record(z.string(), z.unknown())
             .optional()
@@ -1909,7 +1906,6 @@ export const MediaSeekResult = z.object({
           end: z.number().describe('Last matching sample of the run, in seconds'),
           peak_seconds: z.number().describe('The sample most likely to match'),
           peak_probability: z.number(),
-          frame: frame.describe('peak_seconds as a frame number, for render.frames'),
           uri: z.string().describe('MCP resource: the picture at peak_seconds'),
         }),
       ),
@@ -1987,18 +1983,7 @@ export const MediaListenResult = z.object({
   model: z.string().describe('The sound model that listened'),
   asked: z.record(z.string(), z.string()).describe('Per sound: the words the model was given'),
   matches: z
-    .record(
-      z.string(),
-      z.array(
-        SoundSpan.extend({
-          frame: frame
-            .optional()
-            .describe(
-              'peak_seconds as a frame number for render.frames: a media frame (video only), or a timeline frame',
-            ),
-        }),
-      ),
-    )
+    .record(z.string(), z.array(SoundSpan))
     .optional()
     .describe(
       'Per sound: runs of 40 ms frames that match (at least min_seconds long), in time order; empty when none do. Left out when include leaves it out',
@@ -2380,11 +2365,11 @@ export const RenderFramesInput = z
   .object({
     timeline_id: TimelineId.optional(),
     media_id: MediaId.optional(),
-    frames: z
-      .array(frame)
+    at_seconds: z
+      .array(seconds)
       .min(1)
       .max(16)
-      .describe('Timeline frames, or media frames at the media rate'),
+      .describe('Timeline seconds, or media seconds: the frame showing at each'),
     layout: z.enum(['single', 'grid']).default('grid').describe('grid: one contact sheet'),
     long_edge: z.number().int().min(64).max(1920).default(640),
     size: z
@@ -2405,7 +2390,7 @@ export const RenderFramesInput = z
   .refine((v) => Boolean(v.timeline_id) !== Boolean(v.media_id), {
     message: 'Give exactly one of timeline_id or media_id',
   })
-  .refine((v) => v.size !== 'full' || v.frames.length <= 4, {
+  .refine((v) => v.size !== 'full' || v.at_seconds.length <= 4, {
     message: 'size full renders up to 4 frames at a time',
   });
 
@@ -2413,7 +2398,7 @@ export const RenderFramesResult = z.object({
   images: z.array(
     z.object({
       uri: z.string().describe('MCP resource for the image'),
-      frames: z.array(frame),
+      at_seconds: z.array(z.number()).describe('The time of each frame shown, snapped to a frame'),
       url: z.string().describe('Signed download of this image'),
       expires_at: z.string(),
       mime_type: z.string(),
@@ -2479,7 +2464,10 @@ export const ExportVideoInput = z.object({
   timeline_id: TimelineId,
   preset: ExportPreset,
   overrides: ExportOverrides.optional(),
-  range: z.object({ start: frame, end: frame }).optional().describe('Frames, end exclusive'),
+  range: z
+    .object({ start_seconds: seconds, end_seconds: seconds })
+    .optional()
+    .describe('Timeline seconds, end exclusive'),
   filename: z
     .string()
     .regex(/^[\w][\w .-]{0,120}$/)
@@ -2585,7 +2573,10 @@ export const ExportReleaseResult = z.object({
 
 export const QaCheckInput = z.object({
   timeline_id: TimelineId,
-  range: z.object({ start: frame, end: frame }).optional(),
+  range: z
+    .object({ start_seconds: seconds, end_seconds: seconds })
+    .optional()
+    .describe('Timeline seconds, end exclusive. Default: the whole timeline'),
   black: z
     .object({
       pixel_threshold: z.number().min(0).max(1).describe('A pixel this dark or darker is black'),
@@ -2621,7 +2612,7 @@ export const QaCheckInput = z.object({
     ),
 });
 
-const QaSpan = z.object({ start: frame, end: frame });
+const QaSpan = z.object({ start_seconds: z.number(), end_seconds: z.number() });
 /** The most cuts one qa.check lists. */
 export const QA_CUTS_LIMIT = 500;
 const CutWord = z.object({
@@ -2633,21 +2624,20 @@ const CutWord = z.object({
 });
 export const QaCheckResult = z.object({
   range: QaSpan,
-  gaps: z.array(QaSpan).describe('Frames with no picture on any visible video track'),
+  gaps: z.array(QaSpan).describe('Stretches with no picture on any visible video track'),
   offline_media: z.array(z.string()).describe('Media ids that are offline; nothing was rendered'),
   frames: z
     .object({ expected: z.number(), rendered: z.number() })
     .nullable()
     .describe('null when offline media stopped the render'),
-  black: z.array(QaSpan).optional().describe('With black settings: black stretches, frames'),
-  silences: z.array(QaSpan).optional().describe('With silence settings: silent stretches, frames'),
+  black: z.array(QaSpan).optional().describe('With black settings: black stretches'),
+  silences: z.array(QaSpan).optional().describe('With silence settings: silent stretches'),
   integrated_lufs: z.number().nullable().describe('null below the EBU R128 -70 LUFS gate'),
   true_peak_dbtp: z.number().nullable(),
   cuts: z
     .array(
       z.object({
-        frame,
-        seconds: z.number(),
+        seconds: z.number().describe('Timeline seconds of the cut'),
         speech_before: z.number().describe('Speech probability of the mix just before the cut'),
         speech_after: z.number().describe('Speech probability of the mix just after the cut'),
         silence_before_seconds: z
@@ -2670,7 +2660,7 @@ export const QaCheckResult = z.object({
               ),
             }),
           )
-          .describe('Media clip edges on each track at this frame'),
+          .describe('Media clip edges on each track at this cut'),
       }),
     )
     .optional()
@@ -2690,6 +2680,17 @@ type Shape = {
 };
 const SHAPE_LIMIT = 900;
 const shapes = new Map<string, string>();
+const argsJson = new Map<string, unknown>();
+
+/** An op's arguments as JSON Schema, as edit.batch checks them for keys it does not take. */
+export function argsSchema(tool: keyof typeof EditArgs): unknown {
+  let json = argsJson.get(tool);
+  if (!json) {
+    json = z.toJSONSchema(EditArgs[tool], { io: 'input', unrepresentable: 'any' });
+    argsJson.set(tool, json);
+  }
+  return json;
+}
 
 /**
  * An op's arguments in brief, from its own schema: `{range: {from: integer, to: integer}, ...}`,

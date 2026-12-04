@@ -11,6 +11,7 @@ import {
   type StoredCorners,
   type StoredMask,
   type StoredPoints,
+  TICKS_PER_SECOND,
   TRANSFORM_DEFAULTS,
   TRANSFORM_NUMBERS,
   type TransformNumber,
@@ -127,17 +128,25 @@ export function sample(value: StoredAnimatable | undefined, fallback: number, t:
 export const isAnimated = (v: StoredAnimatable | undefined): boolean =>
   v !== undefined && typeof v !== 'number' && v.keyframes.length > 1;
 
-/** Tool form → stored form. Keyframe frames are relative to the clip start; stored as source ticks. */
+/** A keyframe's seconds from the clip start as a whole frame from it. */
+export function keyFrame(seconds: number, tpf: number): number {
+  return Math.round((seconds * TICKS_PER_SECOND) / tpf);
+}
+
+/**
+ * Tool form → stored form. Keyframe times are seconds from the clip start, landing on the nearest
+ * frame; stored as source ticks.
+ */
 export function toStoredAnim(
   value: Animatable,
   clip: Pick<StoredClip, 'in'>,
   tpf: number,
 ): StoredAnimatable {
   if (typeof value === 'number') return value;
-  const sorted = [...value.keyframes].sort((a, b) => a.frame - b.frame);
+  const sorted = [...value.keyframes].sort((a, b) => a.at_seconds - b.at_seconds);
   return {
     keyframes: sorted.map((k) => ({
-      t: clip.in + k.frame * tpf,
+      t: clip.in + keyFrame(k.at_seconds, tpf) * tpf,
       value: k.value,
       ...(k.ease && k.ease !== 'linear' ? { ease: k.ease } : {}),
     })),
@@ -153,7 +162,8 @@ export function toViewAnim(
   if (typeof value === 'number') return value;
   return {
     keyframes: value.keyframes.map((k) => ({
-      frame: Math.round((k.t - clip.in) / tpf),
+      at_seconds:
+        Math.round(((Math.round((k.t - clip.in) / tpf) * tpf) / TICKS_PER_SECOND) * 1e6) / 1e6,
       value: k.value,
       ...(k.ease ? { ease: k.ease } : {}),
     })),
@@ -349,12 +359,16 @@ export function maskAnimates(clip: StoredClip): boolean {
 }
 
 /** Rejects keyframe sets an engine can't use. */
-export function checkKeyframes(name: string, value: Animatable | null | undefined): void {
+export function checkKeyframes(
+  name: string,
+  value: Animatable | null | undefined,
+  tpf: number,
+): void {
   if (value && typeof value !== 'number') {
-    const frames = value.keyframes.map((k) => k.frame);
+    const frames = value.keyframes.map((k) => keyFrame(k.at_seconds, tpf));
     if (new Set(frames).size !== frames.length) {
-      throw new CfError('bad_request', `${name}: two keyframes share a frame`, {
-        hint: 'Give each keyframe its own frame',
+      throw new CfError('bad_request', `${name}: two keyframes land on one frame`, {
+        hint: `Keep keyframes at least a frame (${tpf / TICKS_PER_SECOND} s) apart`,
       });
     }
   }

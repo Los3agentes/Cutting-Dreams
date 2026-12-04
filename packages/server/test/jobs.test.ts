@@ -80,7 +80,7 @@ async function oneSecond(client: Awaited<ReturnType<typeof connect>>): Promise<s
     timeline_id,
     track_id: 't1',
     text: 'One second',
-    duration_frames: 25,
+    duration_seconds: 1,
     preview: 'none',
   });
   return titled.timeline_id;

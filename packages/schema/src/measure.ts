@@ -117,7 +117,7 @@ export const ClipPlacementSchema = z.object({
   clip_id: z.string(),
   frames: z.array(
     z.object({
-      frame: z.number().describe('From the clip start'),
+      at_seconds: z.number().describe('From the clip start'),
       picture: PixelBox.describe(
         'The whole picture, before crop and mask and rotation; for a corner pin, the box around its corners',
       ),

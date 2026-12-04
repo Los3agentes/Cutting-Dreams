@@ -1,4 +1,5 @@
 import {
+  argsSchema,
   argsShape,
   CfError,
   EditArgs,
@@ -7,6 +8,7 @@ import {
   span,
   type TimelineDoc,
   type TimelineOp,
+  unknownKeys,
 } from '@cuttingfloor/schema';
 import {
   applyEdit,
@@ -142,6 +144,14 @@ export function runEdits(
   const warnings: string[] = [];
   ops.forEach((op, index) => {
     const resolved = resolveRefs(op.args, results, index);
+    const extra = unknownKeys(argsSchema(op.tool), resolved);
+    if (extra.length) {
+      throw new CfError(
+        'bad_request',
+        `ops[${index}] (${op.tool}): ${op.tool} takes no ${extra.map((e) => e.path).join(', ')}`,
+        { hint: `${op.tool} args: ${argsShape(op.tool)}` },
+      );
+    }
     const parsed = EditArgs[op.tool].safeParse(resolved);
     if (!parsed.success) {
       throw new CfError(

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { CfError } from '@cuttingfloor/schema';
+import { CfError, unknownKeys } from '@cuttingfloor/schema';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { toErrorResult } from './result.ts';
 import { SERVER_VERSION } from './version.ts';
@@ -8,6 +8,8 @@ import { SERVER_VERSION } from './version.ts';
 export const CONTRACT_ARG = 'contract';
 
 const STALE = Symbol('stale tool list');
+/** A call refused before it runs: the error is the tool's result. */
+const REFUSED = Symbol('refused call');
 
 const contracts = new WeakMap<McpServer, () => string>();
 
@@ -62,7 +64,9 @@ export function requireContract(server: McpServer): void {
       (async (args: Record<PropertyKey, unknown>, ...rest: unknown[]) =>
         STALE in args
           ? toErrorResult(outdated(args[STALE], key()))
-          : handler(args, ...rest)) as never,
+          : REFUSED in args
+            ? toErrorResult(args[REFUSED])
+            : handler(args, ...rest)) as never,
     );
   }) as typeof server.registerTool;
   const target = server as unknown as {
@@ -73,6 +77,30 @@ export function requireContract(server: McpServer): void {
     if (!listed.has(name)) return validate(tool, args, name);
     const { [CONTRACT_ARG]: sent, ...rest } = (args ?? {}) as Record<string, unknown>;
     if (sent !== key()) return { [STALE]: sent };
+    // A key the tool doesn't take is refused, not dropped, so a renamed field never runs on its
+    // default. score.load takes a score as score.get gives it, whose derived fields it drops.
+    if (OPEN_INPUT.has(name)) return validate(tool, rest, name);
+    // The key covers every schema, so a process converts each tool's once.
+    const id = `${key()}\0${name}`;
+    let json = inputs.get(id);
+    if (!json) {
+      json = (listed.get(name) as Listed).input['~standard'].jsonSchema.input(TARGET);
+      inputs.set(id, json);
+    }
+    const extra = unknownKeys(json, rest);
+    if (extra.length) {
+      const first = extra[0] as { path: string; known: string[] };
+      return {
+        [REFUSED]: new CfError(
+          'bad_request',
+          `${name} takes no ${extra.map((e) => e.path).join(', ')}`,
+          {
+            hint: `Arguments there: ${first.known.join(', ')}`,
+            detail: { unknown: extra.map((e) => e.path) },
+          },
+        ),
+      };
+    }
     return validate(tool, rest, name);
   };
 }
@@ -96,6 +124,12 @@ function outdated(sent: unknown, key: string): CfError {
     },
   );
 }
+
+/** Tools whose input is a document another tool returns, read for the fields it needs. */
+const OPEN_INPUT = new Set(['score.load']);
+
+/** Input schemas as JSON, by contract key and tool name, for the unknown-argument check. */
+const inputs = new Map<string, unknown>();
 
 /** Schemas change only with the code, so a process hashes a given tool list once. */
 const keys = new Map<string, string>();

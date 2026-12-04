@@ -209,7 +209,7 @@ describe.each((['filesystem', 'MongoDB'] as const).filter((store) => store === '
         timeline_id: made.timeline_id,
         track_id: 't1',
         text: 'One second',
-        duration_frames: 25,
+        duration_seconds: 1,
         preview: 'none',
       });
       expect(titled.timeline_id).not.toBe(made.timeline_id);
@@ -330,7 +330,7 @@ describe.each((['filesystem', 'MongoDB'] as const).filter((store) => store === '
         timeline_id: made.timeline_id,
         track_id: 't1',
         text: 'One second',
-        duration_frames: 25,
+        duration_seconds: 1,
         preview: 'none',
       });
       const args = { timeline_id, preset: 'mp4_h264_fast', idempotency_key: 'flow-1' };

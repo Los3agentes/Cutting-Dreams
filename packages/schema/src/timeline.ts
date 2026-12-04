@@ -60,16 +60,14 @@ export const SpeedView = z.object({
       z.object({
         at: z.number().min(0).max(1),
         rate: z.number().min(0).max(100),
-        frame: z
+        at_seconds: z
           .number()
-          .int()
           .optional()
-          .describe('timeline.get: the clip frame (from its start) this point falls on'),
-        source_frame: z
+          .describe('timeline.get: seconds from the clip start this point falls on'),
+        source_seconds: z
           .number()
-          .int()
           .optional()
-          .describe('timeline.get: the source frame showing there, from the start of the media'),
+          .describe('timeline.get: the media seconds showing there'),
       }),
     )
     .min(2)
@@ -189,7 +187,7 @@ export const TimelineDoc = z.object({
 });
 export type TimelineDoc = z.infer<typeof TimelineDoc>;
 
-const frame = z.number().int().nonnegative();
+const seconds = z.number().min(0);
 
 /**
  * Compositing settings in a clip view, in the same shape the clip.set_* tools take. Kept loose
@@ -199,7 +197,10 @@ const frame = z.number().int().nonnegative();
 const settings = (tool: string) =>
   z.record(z.string(), z.unknown()).describe(`As ${tool} takes it`);
 
-/** The timeline as tools show it: integer frames at the sequence rate, end exclusive. */
+/**
+ * The timeline as tools show it: seconds, end exclusive. Timeline positions sit on the sequence's
+ * frames, to 6 places, so one sent back lands on the same frame.
+ */
 export const ClipView = z.object({
   id: z.string(),
   type: z.enum(['media', 'timeline', 'title', 'caption', 'adjustment']).default('media'),
@@ -212,28 +213,27 @@ export const ClipView = z.object({
     .describe("For nested timelines (compound clips): a key of the view's `nested` map"),
   text: z.string().optional().describe('For titles and captions'),
   words: z
-    .array(z.object({ text: z.string(), start: z.number().int(), end: z.number().int() }))
+    .array(z.object({ text: z.string(), start_seconds: z.number(), end_seconds: z.number() }))
     .optional()
-    .describe('Caption word timings, frames from the clip start'),
+    .describe('Caption word timings, seconds from the clip start'),
   style: settings('text.set style').optional(),
   spans: z
     .array(z.record(z.string(), z.unknown()))
     .optional()
     .describe('Styled runs, as text.set spans takes them'),
-  start: frame.describe('First frame on the timeline'),
-  end: frame.describe('Frame after the last one (exclusive)'),
-  source: z
-    .object({ in: frame, out: frame })
-    .describe(
-      'Source range in sequence frames from the start of the media, out exclusive; longer or shorter than the clip when its speed is changed',
-    ),
+  start_seconds: seconds.describe('Where it starts on the timeline'),
+  end_seconds: seconds.describe('Where it ends (exclusive)'),
+  source_in_seconds: seconds.describe('Media seconds it starts at'),
+  source_out_seconds: seconds.describe(
+    'Media seconds it stops before; more or less than the clip length when its speed is changed',
+  ),
   link: z.string().nullable().describe('Link group: linked clips move, trim and split together'),
   enabled: z.boolean(),
   speed: settings('clip.set_speed').optional(),
   gain: z.unknown().optional().describe('dB, as audio.set_gain takes it'),
   pan: z.number().optional().describe('-1 left to 1 right'),
   fade: z
-    .object({ in_frames: z.number().optional(), out_frames: z.number().optional() })
+    .object({ in_seconds: z.number().optional(), out_seconds: z.number().optional() })
     .optional(),
   effects: z
     .array(z.record(z.string(), z.unknown()))
@@ -261,25 +261,19 @@ export const TrackView = z.object({
         from_clip_id: z.string(),
         to_clip_id: z.string(),
         kind: TransitionKind,
-        start: frame,
-        end: frame,
+        start_seconds: seconds,
+        end_seconds: seconds,
       }),
     )
     .optional()
-    .describe('Transitions at cuts, frames end exclusive'),
+    .describe('Transitions at cuts, end exclusive'),
   effects: z.array(z.record(z.string(), z.unknown())).optional().describe('Effects on every clip'),
 });
 export type TrackView = z.infer<typeof TrackView>;
 
 export const MediaRefView = z.object({
   name: z.string(),
-  duration: z
-    .number()
-    .min(0)
-    .nullable()
-    .describe(
-      'Length in sequence frames, exact (45.48 ends part way into frame 45, which a clip of the whole media counts as a frame); null for stills',
-    ),
+  duration_seconds: z.number().min(0).nullable().describe('Length of the media; null for stills'),
   video: z.boolean(),
   audio: z.boolean(),
 });
@@ -287,7 +281,7 @@ export const MediaRefView = z.object({
 const viewFields = {
   name: z.string(),
   sequence: Sequence,
-  duration: frame.describe('Timeline length in frames'),
+  duration_seconds: seconds.describe('Timeline length'),
   tracks: z.array(TrackView).describe('Video tracks bottom to top, then audio tracks'),
   media: z.record(z.string(), MediaRefView),
   effects: z
@@ -316,11 +310,15 @@ export const TimelineView = z.object({
 export type TimelineView = z.infer<typeof TimelineView>;
 
 /** What `timeline.load` accepts: a view from `timeline.get`, without the ids it will recompute. */
-export const TimelineInput = TimelineView.omit({ timeline_id: true, parent: true, duration: true })
+export const TimelineInput = TimelineView.omit({
+  timeline_id: true,
+  parent: true,
+  duration_seconds: true,
+})
   .extend({
     timeline_id: z.string().optional(),
     parent: z.string().nullable().optional(),
-    duration: frame.optional(),
+    duration_seconds: seconds.optional(),
   })
   .describe('A timeline as returned by timeline.get');
 export type TimelineInput = z.infer<typeof TimelineInput>;
@@ -330,12 +328,12 @@ export const Change = z.object({
   type: z.enum(['clip', 'track', 'transition', 'effects', 'master', 'sequence', 'name']),
   change: z.enum(['added', 'removed', 'modified']),
   /**
-   * Where an added or modified clip or transition now sits (its frames, end exclusive), so a
-   * follow-up edit needs no timeline.get. A removed clip gives the track it was on.
+   * Where an added or modified clip or transition now sits (timeline seconds, end exclusive), so
+   * a follow-up edit needs no timeline.get. A removed clip gives the track it was on.
    */
   track_id: z.string().optional(),
-  start: z.number().int().optional(),
-  end: z.number().int().optional(),
+  start_seconds: z.number().optional(),
+  end_seconds: z.number().optional(),
   /** Transitions: what kind it is. */
   kind: z.string().optional(),
 });

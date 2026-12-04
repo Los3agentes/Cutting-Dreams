@@ -13,6 +13,9 @@ import type { Client } from '@modelcontextprotocol/client';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { call, connect, ok, settled, type TestEnv, testRuntime } from './helpers.ts';
 
+/** Frames at 25 fps as the seconds the tools take. */
+const sec = (frames: number) => frames / 25;
+
 const exec = promisify(execFile);
 const engines = await Promise.all([exec('melt', ['--version']), exec('ffmpeg', ['-version'])]).then(
   () => true,
@@ -44,7 +47,11 @@ async function timeline(media: string, i: number): Promise<string> {
     ops: [
       {
         tool: 'clip.add',
-        args: { track_id: 't1', media_id: media, source: { in: i, out: i + 50 } },
+        args: {
+          track_id: 't1',
+          media_id: media,
+          source: { source_in_seconds: sec(i), source_out_seconds: sec(i + 50) },
+        },
       },
       {
         tool: 'clip.add',
@@ -52,8 +59,8 @@ async function timeline(media: string, i: number): Promise<string> {
           track_id: 't2',
           media_id: media,
           av: 'video',
-          at_frame: 0,
-          source: { in: 0, out: 50 },
+          at_seconds: 0,
+          source: { source_in_seconds: 0, source_out_seconds: 2 },
         },
       },
       {

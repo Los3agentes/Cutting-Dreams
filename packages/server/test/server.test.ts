@@ -45,9 +45,10 @@ const anyResult = z.object({}).passthrough();
  * sound (render.spectrogram, render.notes) and the score tools, music made in layers (30 tools,
  * score.render among them; 675 327 measured before it), 690 000, and to 700 000 for sharing
  * sounds (sounds.share, each sound answered as the library lists it, and sounds.unshare) and a
- * .zip sent as its files (691 301 measured).
+ * .zip sent as its files (691 301 measured), and to 720 000 for the contract key every tool
+ * takes and times in seconds with the unit in each key (702 899 measured).
  */
-const BUDGET_BYTES = 700_000;
+const BUDGET_BYTES = 720_000;
 let env: TestEnv;
 
 beforeAll(async () => {
@@ -625,7 +626,7 @@ describe('timelines', () => {
       timeline_id: empty,
       track_id: 't1',
       text: 'One second',
-      duration_frames: 25,
+      duration_seconds: 1,
       preview: 'none',
     });
     const reply = await ok<{ job_id: string; hint: string }>(client, 'export.video', {
@@ -695,7 +696,8 @@ describe('timelines', () => {
     });
     expect(guessed.structured).toMatchObject({
       code: 'bad_request',
-      hint: 'range.extract args: {range: {start: integer, end: integer}, track_ids?: string[]}',
+      message: 'ops[0] (range.extract): range.extract takes no start, end',
+      hint: 'range.extract args: {range: {start_seconds: number, end_seconds: number}, track_ids?: string[]}',
     });
   });
 });
@@ -717,19 +719,19 @@ describe('cross-track ripple', () => {
         { tool: 'track.add', args: { kind: 'video', name: 'Titles' } },
         {
           tool: 'title.add',
-          args: { track_id: 't1', text: 'Cold open', at_frame: 0, duration_frames: 50 },
+          args: { track_id: 't1', text: 'Cold open', at_seconds: 0, duration_seconds: 2 },
         },
         {
           tool: 'title.add',
-          args: { track_id: 't1', text: 'Main', at_frame: 50, duration_frames: 50 },
+          args: { track_id: 't1', text: 'Main', at_seconds: 2, duration_seconds: 2 },
         },
         {
           tool: 'title.add',
           args: {
             track_id: { $ref: 'ops[0].track_id' },
             text: 'Lower third',
-            at_frame: 60,
-            duration_frames: 20,
+            at_seconds: 2.4,
+            duration_seconds: 0.8,
           },
         },
       ],
@@ -741,25 +743,23 @@ describe('cross-track ripple', () => {
       timeline_id: built.timeline_id,
       clip_id: open,
       edge: 'end',
-      to_frame: 34,
+      to_seconds: 1.36,
       ripple: true,
       preview: 'none',
     };
     const stay = await ok<{ warnings: string[] }>(client, 'clip.trim', trim);
     expect(EditResult.parse(stay)).toBeTruthy();
-    expect(stay.warnings.join('\n')).toContain(
-      `now play 16 frames late against it: ${third} (${v2})`,
-    );
+    expect(stay.warnings.join('\n')).toContain(`now play 0.64 s late against it: ${third} (${v2})`);
     const sync = await ok<{ timeline_id: string; warnings: string[] }>(client, 'clip.trim', {
       ...trim,
       other_tracks: 'sync',
     });
     expect(sync.warnings).toEqual([]);
     const view = await ok<{
-      tracks: Array<{ id: string; clips: Array<{ id: string; start: number; end: number }> }>;
+      tracks: Array<{ id: string; clips: Array<{ id: string; start_seconds: number }> }>;
     }>(client, 'timeline.get', { timeline_id: sync.timeline_id });
     expect(view.tracks.find((t) => t.id === v2)?.clips).toMatchObject([
-      { id: third, start: 44, end: 64 },
+      { id: third, start_seconds: 1.76, end_seconds: 2.56 },
     ]);
   });
 });
@@ -983,7 +983,7 @@ describe('media and jobs without engines', () => {
       timeline_id,
       track_id: 't1',
       text: 'Thirty seconds',
-      duration_frames: 750,
+      duration_seconds: 30,
       preview: 'none',
     });
     // The client checks structured results against the advertised schema, so ok() alone
@@ -1117,7 +1117,7 @@ describe('what results and errors say back', () => {
     const ease = await call(client, 'clip.set_transform', {
       timeline_id: t1,
       clip_id,
-      x: { keyframes: [{ frame: 0, value: 0.4, ease: 'ease_in_out' }] },
+      x: { keyframes: [{ at_seconds: 0, value: 0.4, ease: 'ease_in_out' }] },
       preview: 'none',
     });
     expect(ease.isError).toBe(true);
@@ -1182,12 +1182,12 @@ describe('what results and errors say back', () => {
     const view = await ok<{
       tracks: Array<{
         id: string;
-        clips: Array<{ text?: string; start: number; words?: unknown[] }>;
+        clips: Array<{ text?: string; start_seconds: number; words?: unknown[] }>;
       }>;
     }>(client, 'timeline.get', { timeline_id: captioned.timeline_id });
     const caps = view.tracks.find((t) => t.id === track.track_id)?.clips ?? [];
     expect(caps.map((c) => c.text)).toEqual(['one two', 'three four']);
-    expect(caps.map((c) => c.start)).toEqual([25, 50]);
+    expect(caps.map((c) => c.start_seconds)).toEqual([1, 2]);
     expect(caps[0]?.words).toHaveLength(2);
   });
 
@@ -1201,7 +1201,7 @@ describe('what results and errors say back', () => {
       timeline_id: t0,
       track_id: 't1',
       media_id: media,
-      source: { in: 0, out: 40 },
+      source: { source_in_seconds: 0, source_out_seconds: 1.6 },
       preview: 'none',
     });
     const cut = await ok<{
@@ -1209,7 +1209,7 @@ describe('what results and errors say back', () => {
       warnings: string[];
     }>(client, 'range.extract', {
       timeline_id: added.timeline_id,
-      range: { start: 0, end: 40 },
+      range: { start_seconds: 0, end_seconds: 1.6 },
       preview: 'none',
     });
     expect(cut.changed.filter((c) => c.change === 'removed')).toEqual(
@@ -1219,12 +1219,12 @@ describe('what results and errors say back', () => {
       ]),
     );
     expect(cut.warnings.join('\n')).toMatch(
-      /The sound in frames 0–40 went with the picture, from A1 \(t2: /,
+      /The sound in 0–1.6 s went with the picture, from A1 \(t2: /,
     );
     // Naming the picture track alone leaves the sound and says nothing about it.
     const picture = await ok<{ warnings: string[] }>(client, 'range.lift', {
       timeline_id: added.timeline_id,
-      range: { start: 0, end: 40 },
+      range: { start_seconds: 0, end_seconds: 1.6 },
       track_ids: ['t1'],
       preview: 'none',
     });

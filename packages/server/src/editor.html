@@ -486,7 +486,44 @@ __FINAL_COPY__
   const fmtVal = (v) => (typeof v === 'number' ? String(+v.toFixed(3)) : typeof v === 'object' && v ? JSON.stringify(v) : String(v));
   const params = (p) => Object.entries(p || {}).filter(([, v]) => v != null).map(([k, v]) => `${k} ${fmtVal(v)}`).join(' · ');
 
-  function index(view) {
+  // timeline.get speaks seconds; the editor works in frames of the sequence, so the view is
+  // turned into frames once, as it arrives.
+  function framed(view) {
+    if (!view || view._framed) return view;
+    const body = (b) => {
+      const fps = b.sequence.fps;
+      const F = (s) => Math.round((s * fps.num) / fps.den);
+      const keys = (v) => (v && typeof v === 'object' && Array.isArray(v.keyframes)
+        ? { ...v, keyframes: v.keyframes.map(({ at_seconds, ...k }) => ({ ...k, frame: F(at_seconds) })) }
+        : v);
+      return {
+        ...b,
+        duration: F(b.duration_seconds ?? 0),
+        media: Object.fromEntries(Object.entries(b.media || {}).map(([id, m]) => [id, { ...m, duration: m.duration_seconds == null ? null : (m.duration_seconds * fps.num) / fps.den }])),
+        tracks: (b.tracks || []).map((t) => ({
+          ...t,
+          ...(t.transitions ? { transitions: t.transitions.map((x) => ({ ...x, start: F(x.start_seconds), end: F(x.end_seconds) })) } : {}),
+          clips: t.clips.map((c) => ({
+            ...c,
+            start: F(c.start_seconds),
+            end: F(c.end_seconds),
+            source: { in: F(c.source_in_seconds), out: F(c.source_out_seconds) },
+            ...(c.fade ? { fade: { in_frames: c.fade.in_seconds ? F(c.fade.in_seconds) : 0, out_frames: c.fade.out_seconds ? F(c.fade.out_seconds) : 0 } } : {}),
+            ...(c.words ? { words: c.words.map((w) => ({ text: w.text, start: F(w.start_seconds), end: F(w.end_seconds) })) } : {}),
+            ...(c.gain != null ? { gain: keys(c.gain) } : {}),
+            ...(c.transform ? { transform: Object.fromEntries(Object.entries(c.transform).map(([k, v]) => [k, keys(v)])) } : {}),
+            ...(c.speed?.curve ? { speed: { ...c.speed, curve: c.speed.curve.map((p) => ({ ...p, frame: p.at_seconds != null ? F(p.at_seconds) : undefined, source_frame: p.source_seconds != null ? F(p.source_seconds) : undefined })) } } : {}),
+          })),
+        })),
+      };
+    };
+    const out = { ...view, ...body(view), _framed: true };
+    if (view.nested) out.nested = Object.fromEntries(Object.entries(view.nested).map(([k, n]) => [k, body(n)]));
+    return out;
+  }
+
+  function index(given) {
+    const view = framed(given);
     S.view = view;
     S.fps = view.sequence.fps.num / view.sequence.fps.den;
     S.D = Math.max(1, view.duration);
@@ -1048,18 +1085,19 @@ __FINAL_COPY__
   let ctxTimer = 0, lastCtx = '';
   function contextNow() {
     const fr = Math.floor(S.t), sel = S.selected && byId.get(S.selected);
+    const sec = (f) => Math.round((f / S.fps) * 1e6) / 1e6;
     return {
       timeline_id: S.timelineId,
-      playhead: { frame: fr, time: tc(fr, false) },
-      ...(sel ? { selected_clip: { id: sel.id, track_id: sel._track.id, track: sel._track.name, name: nameOf(sel), start: sel.start, end: sel.end } } : {}),
-      ...(S.loop ? { loop: { start: S.loop[0], end: S.loop[1] } } : {}),
+      playhead: { seconds: sec(fr), time: tc(fr, false) },
+      ...(sel ? { selected_clip: { id: sel.id, track_id: sel._track.id, track: sel._track.name, name: nameOf(sel), start_seconds: sec(sel.start), end_seconds: sec(sel.end) } } : {}),
+      ...(S.loop ? { loop: { start_seconds: sec(S.loop[0]), end_seconds: sec(S.loop[1]) } } : {}),
     };
   }
   function contextText(c) {
     return `${[
-      `In the cuttingfloor editor the person is looking at timeline ${c.timeline_id}, playhead at ${c.playhead.time} (frame ${c.playhead.frame})`,
+      `In the cuttingfloor editor the person is looking at timeline ${c.timeline_id}, playhead at ${c.playhead.seconds} s (${c.playhead.time})`,
       c.selected_clip && `, clip ${c.selected_clip.id} (${c.selected_clip.name}) on track ${c.selected_clip.track_id} (${c.selected_clip.track}) selected`,
-      c.loop && `, looping frames ${c.loop.start} to ${c.loop.end}`,
+      c.loop && `, looping ${c.loop.start_seconds} s to ${c.loop.end_seconds} s`,
     ].filter(Boolean).join('')}.`;
   }
   function scheduleContext() {
@@ -1500,7 +1538,7 @@ __FINAL_COPY__
   function fallbackTimeline(seconds, frames) {
     if (S.view || !Number.isFinite(seconds)) return;
     const fps = frames && seconds ? frames / seconds : 30;
-    index({ name: 'Export', sequence: { width: 0, height: 0, fps: { num: Math.round(fps * 1000), den: 1000 } }, duration: Math.max(1, Math.round(frames || seconds * fps)), tracks: [], media: {} });
+    index({ name: 'Export', sequence: { width: 0, height: 0, fps: { num: Math.round(fps * 1000), den: 1000 } }, duration: Math.max(1, Math.round(frames || seconds * fps)), tracks: [], media: {}, _framed: true });
     paintHeader();
     $('#tlMeta').textContent = '';
     $('#corner').textContent = '';
@@ -1540,11 +1578,12 @@ __FINAL_COPY__
   async function loadLastEdit() {
     const view = S.view;
     if (!view?.parent) return;
+    const F = (s) => Math.round(s * S.fps);
     try {
       const [hist, diff, parent] = await Promise.all([
         callTool('timeline.history', { timeline_id: view.timeline_id, limit: 1 }),
         callTool('timeline.diff', { from: view.parent, to: view.timeline_id }),
-        callTool('timeline.get', { timeline_id: view.parent }).catch(() => null),
+        callTool('timeline.get', { timeline_id: view.parent }).then(framed).catch(() => null),
       ]);
       S.last = hist?.entries?.[0] || null;
       const before = new Map((parent?.tracks || []).flatMap((t) => t.clips.map((c) => [c.id, { ...c, track: t.id }])));
@@ -1552,7 +1591,7 @@ __FINAL_COPY__
       for (const ch of diff?.changed || []) {
         if (ch.type !== 'clip') continue;
         const was = before.get(ch.id);
-        const moved = was && (was.start !== ch.start || was.end !== ch.end || was.track !== ch.track_id);
+        const moved = was && (was.start !== F(ch.start_seconds) || was.end !== F(ch.end_seconds) || was.track !== ch.track_id);
         changed.set(ch.id, { change: ch.change, was: was && (ch.change === 'removed' || moved) ? { start: was.start, end: was.end, track: was.track } : null });
       }
       paintLastEdit(diff?.changed || []);

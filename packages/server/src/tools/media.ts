@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
-import { type BlobKey, randomId } from '@cuttingfloor/core';
+import { type BlobKey, frameAt, frameSeconds, randomId } from '@cuttingfloor/core';
 import {
   analyseBeats,
   detectFaces,
@@ -512,8 +512,8 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
       meta.preset ??
       ((job?.result as { structuredContent?: { preset?: string } } | undefined)?.structuredContent
         ?.preset as string | undefined);
-    const start = Number(meta.range_start);
-    const end = Number(meta.range_end);
+    const start = Number(meta.range_start_seconds);
+    const end = Number(meta.range_end_seconds);
     let sources: unknown;
     try {
       sources = meta.sources ? JSON.parse(meta.sources) : undefined;
@@ -524,7 +524,9 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
       ...(Array.isArray(sources) ? { sources: sources as SourceSpan[] } : {}),
       ...(meta.timeline_id ? { timeline_id: meta.timeline_id } : {}),
       ...(preset ? { preset } : {}),
-      ...(meta.range_start && meta.range_end ? { range: { start, end } } : {}),
+      ...(meta.range_start_seconds && meta.range_end_seconds
+        ? { range: { start_seconds: start, end_seconds: end } }
+        : {}),
     };
   };
 
@@ -565,24 +567,25 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
   /** One frame of a video or an edit as a PNG at full size, for a still media. */
   const stillImage = async (
     owner: string,
-    s: { media_id?: string | undefined; timeline_id?: string | undefined; frame: number },
+    s: { media_id?: string | undefined; timeline_id?: string | undefined; at_seconds: number },
     signal: AbortSignal | undefined,
   ): Promise<Buffer> => {
     if (Boolean(s.media_id) === Boolean(s.timeline_id)) {
       throw new CfError('bad_request', 'A still takes media_id or timeline_id, not both', {
-        hint: 'media.import {source: {still: {timeline_id, frame}}} for a frame of an edit',
+        hint: 'media.import {source: {still: {timeline_id, at_seconds}}} for a frame of an edit',
       });
     }
     if (s.timeline_id) {
       const doc = await rt.timelines.get(owner, s.timeline_id);
       const length = lengthFrames(doc);
-      if (s.frame >= length) {
+      const frame = frameAt(s.at_seconds, doc.sequence.fps);
+      if (frame >= length) {
         throw new CfError(
           'bad_request',
-          `Frame ${s.frame} is past the end of timeline ${s.timeline_id} (${length} frames, 0 to ${length - 1})`,
+          `${s.at_seconds} s is past the end of timeline ${s.timeline_id} (${frameSeconds(length, doc.sequence.fps)} s)`,
         );
       }
-      return timelineImage(rt, owner, s.timeline_id, doc, [s.frame], {
+      return timelineImage(rt, owner, s.timeline_id, doc, [frame], {
         full: true,
         format: 'png',
         ...(signal ? { signal } : {}),
@@ -596,7 +599,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
     const [image] = await renderMediaFrames(
       await rt.media.sourceFile(record, 'export'),
       fps,
-      [s.frame],
+      [frameAt(s.at_seconds, fps)],
       {
         longEdge: Math.max(v.width ?? 0, v.height ?? 0) || 1920,
         format: 'png',
@@ -651,7 +654,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
       const still =
         'still' in given
           ? {
-              still: given.still.frame,
+              still_seconds: given.still.at_seconds,
               ...(given.still.media_id ? { media_id: given.still.media_id } : {}),
               ...(given.still.timeline_id ? { timeline_id: given.still.timeline_id } : {}),
             }
@@ -671,7 +674,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
                 upload_id: await rt.uploads.put(
                   owner,
                   args.name ??
-                    `${given.still.timeline_id ?? given.still.media_id}-frame-${given.still.frame}.png`,
+                    `${given.still.timeline_id ?? given.still.media_id}-${given.still.at_seconds}s.png`,
                   await stillImage(owner, given.still, signal),
                 ),
               }

@@ -25,3 +25,21 @@ export function secondsToTicks(seconds: number): number {
 export function ticksToSeconds(ticks: number): number {
   return ticks / TICKS_PER_SECOND;
 }
+
+/** The frame at `fps` a time in seconds lands on: the nearest one. */
+export function frameAt(seconds: number, fps: FrameRate): number {
+  return Math.round((seconds * fps.num) / fps.den);
+}
+
+/**
+ * A frame position as seconds, to 6 places: what tools show. Sent back, it lands on the same
+ * frame (6 places is well under half a frame at any rate a sequence takes).
+ */
+export function frameSeconds(frames: number, fps: FrameRate): number {
+  return Math.round(((frames * fps.den) / fps.num) * 1e6) / 1e6;
+}
+
+/** Ticks as seconds to 6 places, for times that are not frame positions (media lengths). */
+export function ticksToShownSeconds(ticks: number): number {
+  return Math.round((ticks / TICKS_PER_SECOND) * 1e6) / 1e6;
+}

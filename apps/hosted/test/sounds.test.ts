@@ -267,7 +267,12 @@ describe.skipIf(!ready)('sounds', () => {
       ops: [
         {
           tool: 'clip.add',
-          args: { track_id: 't2', media_id: id, at_frame: 250, source: { in: 75, out: 325 } },
+          args: {
+            track_id: 't2',
+            media_id: id,
+            at_seconds: 10,
+            source: { source_in_seconds: 3, source_out_seconds: 13 },
+          },
         },
       ],
     });

@@ -119,7 +119,7 @@ const INSTRUCTIONS_BODY = `Tools are primitives doing exactly what their argumen
 3. Look: preview "inline", render.frames; for motion and sound, export a range with mp4_h264_fast.
 4. Before anything goes to the user to review, check it against their request with the QA skill (skills.get ${QA_SKILL}), which measures with qa.check. Then export.video: a download url and a browser page_url for the user (MP4, ProRes, GIF, WAV, MP3; sequence size unless overridden). export.timeline: FCPXML, OTIO, EDL, SRT, VTT.
 Skills: methods for common jobs; skills.search in English, then skills.get.
-Time is frames at the sequence rate; ranges end-exclusive.`;
+Time is seconds, snapped to frames; ranges end-exclusive.`;
 
 /**
  * A signed-in hosted account (one with an account) whose free credits aren't claimed yet: one

@@ -413,7 +413,7 @@ describe.skipIf(!ffmpeg)('sound facts', () => {
         timeline_id,
         track_id: 't2',
         media_id: ids.clicks,
-        at_frame: 50,
+        at_seconds: 2,
         preview: 'none',
       });
       const res = await analyze({

@@ -646,11 +646,11 @@ export const SOURCE_MAP_LIMIT = 2000;
 export interface SourceSpan {
   track_id: string;
   kind: 'video' | 'audio';
-  start: number;
-  end: number;
+  start_seconds: number;
+  end_seconds: number;
   media_id: string;
-  source_in: number;
-  source_out: number;
+  source_in_seconds: number;
+  source_out_seconds: number;
   speed?: Record<string, unknown>;
 }
 
@@ -663,12 +663,11 @@ export interface SourceSpan {
  */
 export function sourceMap(
   view: TimelineView,
-  range?: { start: number; end: number },
+  range?: { start_seconds: number; end_seconds: number },
 ): SourceSpan[] {
-  const rate = view.sequence.fps.num / view.sequence.fps.den;
-  const sec = (f: number) => Math.round((f / rate) * 1000) / 1000;
-  const from = range?.start ?? 0;
-  const to = range?.end ?? Number.POSITIVE_INFINITY;
+  const sec = (s: number) => Math.round(s * 1000) / 1000;
+  const from = range?.start_seconds ?? 0;
+  const to = range?.end_seconds ?? Number.POSITIVE_INFINITY;
   const out: SourceSpan[] = [];
   const walk = (
     body: { tracks: TimelineView['tracks'] },
@@ -682,40 +681,47 @@ export function sourceMap(
       if (track.kind === 'video' ? track.hidden : track.muted) continue;
       for (const clip of track.clips) {
         if (!clip.enabled) continue;
-        // The clip's frames on the output's own clock.
-        const start = Math.max(clip.start + offset, lo);
-        const end = Math.min(clip.end + offset, hi);
+        // The clip's seconds on the output's own clock.
+        const start = Math.max(clip.start_seconds + offset, lo);
+        const end = Math.min(clip.end_seconds + offset, hi);
         if (end <= start) continue;
         const id = `${prefix}${track.id}`;
         if (clip.type === 'timeline' && clip.nested_timeline && depth < 8) {
           const inner = view.nested?.[clip.nested_timeline] as
             | { tracks: TimelineView['tracks'] }
             | undefined;
-          // Nested frame f plays at outer frame f - source.in + clip.start.
+          // Nested time s plays at outer time s - source_in + start.
           if (inner)
-            walk(inner, clip.start + offset - clip.source.in, start, end, `${id}/`, depth + 1);
+            walk(
+              inner,
+              clip.start_seconds + offset - clip.source_in_seconds,
+              start,
+              end,
+              `${id}/`,
+              depth + 1,
+            );
           continue;
         }
         if (clip.type !== 'media' || !clip.media_id) continue;
         const speed = clip.speed as Record<string, unknown> | undefined;
-        const length = clip.end - clip.start;
-        const span = clip.source.out - clip.source.in;
+        const length = clip.end_seconds - clip.start_seconds;
+        const span = clip.source_out_seconds - clip.source_in_seconds;
         const linear = !speed?.curve && length > 0;
         const reverse = Boolean(speed?.reverse);
-        const at = (f: number) => {
-          const t = (f - (clip.start + offset)) / length;
-          return reverse ? clip.source.out - t * span : clip.source.in + t * span;
+        const at = (s: number) => {
+          const t = (s - (clip.start_seconds + offset)) / length;
+          return reverse ? clip.source_out_seconds - t * span : clip.source_in_seconds + t * span;
         };
-        const a = linear ? at(start) : clip.source.in;
-        const b = linear ? at(end) : clip.source.out;
+        const a = linear ? at(start) : clip.source_in_seconds;
+        const b = linear ? at(end) : clip.source_out_seconds;
         out.push({
           track_id: id,
           kind: clip.kind,
-          start: sec(start - from),
-          end: sec(end - from),
+          start_seconds: sec(start - from),
+          end_seconds: sec(end - from),
           media_id: clip.media_id,
-          source_in: sec(Math.min(a, b)),
-          source_out: sec(Math.max(a, b)),
+          source_in_seconds: sec(Math.min(a, b)),
+          source_out_seconds: sec(Math.max(a, b)),
           ...(speed ? { speed } : {}),
         });
         if (out.length >= SOURCE_MAP_LIMIT) return;
@@ -725,5 +731,5 @@ export function sourceMap(
   walk(view, 0, from, to, '', 0);
   return out
     .slice(0, SOURCE_MAP_LIMIT)
-    .sort((x, y) => x.start - y.start || x.track_id.localeCompare(y.track_id));
+    .sort((x, y) => x.start_seconds - y.start_seconds || x.track_id.localeCompare(y.track_id));
 }

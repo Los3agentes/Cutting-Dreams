@@ -237,7 +237,11 @@ describe.skipIf(!engines)('blind-test regressions', () => {
       ops: [
         {
           tool: 'clip.add',
-          args: { track_id: 't1', media_id: ids.game, source: { in: 0, out: 192 } },
+          args: {
+            track_id: 't1',
+            media_id: ids.game,
+            source: { source_in_seconds: 0, source_out_seconds: 8 },
+          },
         },
         {
           tool: 'clip.set_transform',
@@ -253,8 +257,8 @@ describe.skipIf(!engines)('blind-test regressions', () => {
             track_id: 't2',
             media_id: ids.face,
             av: 'video',
-            at_frame: 0,
-            source: { in: 0, out: 192 },
+            at_seconds: 0,
+            source: { source_in_seconds: 0, source_out_seconds: 8 },
           },
         },
         {
@@ -269,7 +273,7 @@ describe.skipIf(!engines)('blind-test regressions', () => {
         },
         {
           tool: 'clip.add',
-          args: { track_id: 't3', media_id: ids.divider, at_frame: 0, duration_frames: 192 },
+          args: { track_id: 't3', media_id: ids.divider, at_seconds: 0, duration_seconds: 8 },
         },
         {
           tool: 'clip.set_transform',
@@ -300,24 +304,28 @@ describe.skipIf(!engines)('blind-test regressions', () => {
           args: {
             track_id: 't1',
             nested_timeline_id: split.timeline_id,
-            source: { in: 0, out: 144 },
+            source: { source_in_seconds: 0, source_out_seconds: 6 },
           },
         },
         {
           tool: 'clip.add',
-          args: { track_id: 't1', media_id: ids.blue, source: { in: 0, out: 96 } },
+          args: {
+            track_id: 't1',
+            media_id: ids.blue,
+            source: { source_in_seconds: 0, source_out_seconds: 4 },
+          },
         },
         {
           tool: 'clip.add',
           args: {
             track_id: 't1',
             nested_timeline_id: split.timeline_id,
-            source: { in: 144, out: 192 },
+            source: { source_in_seconds: 6, source_out_seconds: 8 },
           },
         },
         {
           tool: 'transition.add',
-          args: { clip_id: { $ref: 'ops[0].clip_id' }, kind: 'push_left', duration_frames: 6 },
+          args: { clip_id: { $ref: 'ops[0].clip_id' }, kind: 'push_left', duration_seconds: 0.25 },
         },
       ],
     });
@@ -349,7 +357,7 @@ describe.skipIf(!engines)('blind-test regressions', () => {
         track_id: 't1',
         media_id: media,
         av: 'video',
-        source: { in: 0, out: 48 },
+        source: { source_in_seconds: 0, source_out_seconds: 2 },
         preview: 'none',
       });
       return ok<{
@@ -455,7 +463,11 @@ describe.skipIf(!engines)('blind-test regressions', () => {
       ops: [
         {
           tool: 'clip.add',
-          args: { track_id: 't1', media_id: ids.blue, source: { in: 0, out: 96 } },
+          args: {
+            track_id: 't1',
+            media_id: ids.blue,
+            source: { source_in_seconds: 0, source_out_seconds: 4 },
+          },
         },
         {
           tool: 'clip.add',
@@ -463,8 +475,8 @@ describe.skipIf(!engines)('blind-test regressions', () => {
             track_id: 't2',
             media_id: ids.face,
             av: 'video',
-            at_frame: 0,
-            source: { in: 0, out: 96 },
+            at_seconds: 0,
+            source: { source_in_seconds: 0, source_out_seconds: 4 },
           },
         },
         {
@@ -539,8 +551,8 @@ describe.skipIf(!engines)('blind-test regressions', () => {
       clip_id: id,
       corners: {
         keyframes: [
-          { frame: 0, corners: left },
-          { frame: 48, corners: right },
+          { at_seconds: 0, corners: left },
+          { at_seconds: 2, corners: right },
         ],
       },
       preview: 'none',
@@ -624,7 +636,7 @@ describe.skipIf(!engines)('blind-test regressions', () => {
           track_id: 't1',
           media_id: ids.blue,
           av: 'video',
-          source: { in: 0, out: 24 },
+          source: { source_in_seconds: 0, source_out_seconds: 1 },
           preview: 'inline',
         },
       );
@@ -640,7 +652,7 @@ describe.skipIf(!engines)('blind-test regressions', () => {
           track_id: 't1',
           media_id: ids.game,
           av: 'video',
-          source: { in: 0, out: 24 },
+          source: { source_in_seconds: 0, source_out_seconds: 1 },
           preview: 'inline',
         },
       );
@@ -666,7 +678,7 @@ describe.skipIf(!engines)('blind-test regressions', () => {
       timeline_id,
       track_id: 't2',
       media_id,
-      source: { in: 0, out: 48 },
+      source: { source_in_seconds: 0, source_out_seconds: 2 },
       preview: 'inline',
     });
     expect(res.isError).toBe(false);
@@ -735,7 +747,7 @@ describe.skipIf(!engines)('blind-test regressions', () => {
       timeline_id,
       track_id: 't1',
       media_id: ids.game,
-      source: { in: 24, out: 72 },
+      source: { source_in_seconds: 1, source_out_seconds: 3 },
       preview: 'none',
     });
     const [video, audio] = added.clip_ids as [string, string];
@@ -755,7 +767,7 @@ describe.skipIf(!engines)('blind-test regressions', () => {
       timeline_id: lcut.timeline_id,
       clip_id: video,
       media_id: ids.face,
-      source_in: 48,
+      source_in_seconds: 2,
       preview: 'none',
     });
     expect(swapped.clip_ids.sort()).toEqual([video, audio].sort());
@@ -827,11 +839,20 @@ describe.skipIf(!engines)('blind-test regressions', () => {
         ops: [
           {
             tool: 'clip.add',
-            args: { track_id: 't1', media_id: ids.game, source: { in: 0, out: 48 } },
+            args: {
+              track_id: 't1',
+              media_id: ids.game,
+              source: { source_in_seconds: 0, source_out_seconds: 2 },
+            },
           },
           {
             tool: 'clip.add',
-            args: { track_id: 't1', media_id: ids.blue, av: 'video', source: { in: 0, out: 48 } },
+            args: {
+              track_id: 't1',
+              media_id: ids.blue,
+              av: 'video',
+              source: { source_in_seconds: 0, source_out_seconds: 2 },
+            },
           },
         ],
       },
@@ -841,7 +862,7 @@ describe.skipIf(!engines)('blind-test regressions', () => {
       timeline_id: built.timeline_id,
       clip_id: video,
       kind: 'dissolve',
-      duration_frames: 12,
+      duration_seconds: 0.5,
       preview: 'none',
     });
     const said = res.warnings.join(' ');
@@ -1003,8 +1024,8 @@ describe.skipIf(!engines)('blind-test regressions', () => {
         timeline_id,
         track_id: 't1',
         text: 'Serif',
-        at_frame: 0,
-        duration_frames: 24,
+        at_seconds: 0,
+        duration_seconds: 1,
         style: { font_media_id: font.media_id },
         preview: 'none',
       });
@@ -1058,7 +1079,7 @@ describe.skipIf(!engines)('blind-test regressions', () => {
         timeline_id,
         track_id: 't1',
         media_id: again.media_id,
-        source: { in: 0, out: 48 },
+        source: { source_in_seconds: 0, source_out_seconds: 2 },
         preview: 'none',
       });
       const shown = await call(client, 'render.frames', {
@@ -1137,7 +1158,7 @@ describe('media not ready yet', () => {
       'job.get {job_ids: ["j_aaaaaaaaaaaaaaaaaaaaaaaaaa","j_bbbbbbbbbbbbbbbbbbbbbbbbbb"], wait_seconds: 30}',
     );
 
-    const frames = await call(c, 'render.frames', { media_id: imported.media_id, frames: [0] });
+    const frames = await call(c, 'render.frames', { media_id: imported.media_id, at_seconds: [0] });
     expect(frames.structured).toMatchObject({
       code: 'media_not_ready',
       detail: { tool: 'media.import', job_id: 'j_bbbbbbbbbbbbbbbbbbbbbbbbbb' },

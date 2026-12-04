@@ -313,7 +313,7 @@ describe.skipIf(!engines)('picture and sound', () => {
         ...(interpolate ? { interpolate } : {}),
       },
     });
-    const source = { source: { in: 66, out: 114 }, av: 'video' };
+    const source = { source: { source_in_seconds: 2.64, source_out_seconds: 4.56 }, av: 'video' };
 
     it('says a slowed clip repeats its frames, and repeats them', async () => {
       const t = await timeline(moving, 30, [slow()], source);
@@ -396,7 +396,7 @@ describe.skipIf(!engines)('picture and sound', () => {
     it('shows the right source moment to the last frame of a slowed clip from mid-file', async () => {
       // Source 20 to 21 s (frames 200 to 210 of the clock), so the copy starts well inside the
       // file; the plain clip (frames repeated) is the reference for where each moment sits.
-      const mid = { source: { in: 600, out: 630 }, av: 'video' };
+      const mid = { source: { source_in_seconds: 24, source_out_seconds: 25.2 }, av: 'video' };
       const speeds: Array<Record<string, unknown>> = [
         { rate: 0.5 },
         { rate: 0.25 },
@@ -469,7 +469,7 @@ describe.skipIf(!engines)('picture and sound', () => {
             args: { clip_id: { $ref: 'ops[0].clip_id' }, interpolate: 'motion' },
           },
         ],
-        { source: { in: 840, out: 900 }, av: 'video' },
+        { source: { source_in_seconds: 33.6, source_out_seconds: 36 }, av: 'video' },
       );
       const alone = box(await grey(t.timeline_id, 59));
       const both = await frames({
@@ -590,8 +590,8 @@ describe.skipIf(!engines)('picture and sound', () => {
           angle: 0,
           radius: {
             keyframes: [
-              { frame: 0, value: 0 },
-              { frame: 20, value: 0.05 },
+              { at_seconds: 0, value: 0 },
+              { at_seconds: 0.8, value: 0.05 },
             ],
           },
         }),
