@@ -12,6 +12,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { actLikeHost } from './host-client.ts';
+
+// Calls carry the contract key from the tool list, as a host's model sends it.
+actLikeHost();
 
 const image = process.argv[2] ?? 'ghcr.io/mvp2o-ai/cuttingfloor:latest';
 const project = `cfmotion${process.pid}`;

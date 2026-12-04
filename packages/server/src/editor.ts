@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { McpServer } from '@modelcontextprotocol/server';
+import { contractOf } from './contract.ts';
 import { FINAL_COPY_JS, MCP_APP_MIME, mediaOrigins, viewUi } from './player.ts';
 import type { ServerDeps } from './server.ts';
 import { SERVER_VERSION } from './version.ts';
@@ -42,7 +43,7 @@ export function registerEditor(server: McpServer, deps: ServerDeps): void {
         {
           uri: uri.href,
           mimeType: MCP_APP_MIME,
-          text: EDITOR_HTML,
+          text: EDITOR_HTML.replaceAll('__CONTRACT__', contractOf(server)),
           _meta: { ui: viewUi(server, ctx, ui, origin) },
         },
       ],

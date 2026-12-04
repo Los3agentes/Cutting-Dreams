@@ -4,6 +4,7 @@ import { type AccountGetResult, KEEPING, span } from '@cuttingfloor/schema';
 import { McpServer } from '@modelcontextprotocol/server';
 import { logToolCalls } from './calls.ts';
 import { registerCatalogs } from './catalog.ts';
+import { isStandard, requireContract, rewriteJson } from './contract.ts';
 import { drainingError } from './drain.ts';
 import { registerEditor } from './editor.ts';
 import { registerLibrary } from './library.ts';
@@ -163,6 +164,7 @@ export function createServer(deps: ServerDeps): McpServer {
   // Only where support.contact is offered.
   if (deps.runtime.config.mode === 'hosted') offerSupportOnRepeatedErrors(server, deps);
   gateUntilClaimed(server, deps);
+  requireContract(server);
   compactSchemas(server);
   allowTaskReplies(server);
   drainTools(server, deps.runtime);
@@ -285,32 +287,6 @@ function allowTaskReplies(server: McpServer): void {
   const validate = target.validateToolOutput.bind(server);
   target.validateToolOutput = async (tool, result, name) =>
     result.resultType === 'task' ? undefined : validate(tool, result, name);
-}
-
-interface StandardJson {
-  '~standard': {
-    jsonSchema: {
-      input: (o: unknown) => Record<string, unknown>;
-      output: (o: unknown) => Record<string, unknown>;
-    };
-  };
-}
-
-function isStandard(schema: unknown): schema is StandardJson {
-  return Boolean((schema as Partial<StandardJson> | undefined)?.['~standard']?.jsonSchema);
-}
-
-function rewriteJson<S extends StandardJson>(schema: S, fix: (json: unknown) => unknown): S {
-  const std = schema['~standard'];
-  const jsonSchema = {
-    ...std.jsonSchema,
-    input: (options: unknown) => fix(std.jsonSchema.input(options)),
-    output: (options: unknown) => fix(std.jsonSchema.output(options)),
-  };
-  return new Proxy(schema, {
-    get: (target, key, receiver) =>
-      key === '~standard' ? { ...std, jsonSchema } : Reflect.get(target, key, receiver),
-  });
 }
 
 const SAFE = Number.MAX_SAFE_INTEGER;

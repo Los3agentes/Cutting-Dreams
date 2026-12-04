@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { McpServer } from '@modelcontextprotocol/server';
+import { contractOf } from './contract.ts';
 import { MCP_APP_MIME, viewUi } from './player.ts';
 import type { ServerDeps } from './server.ts';
 import { SOUND_FILES } from './sound-library.ts';
@@ -39,7 +40,7 @@ export function registerSoundsView(server: McpServer, deps: ServerDeps): void {
         {
           uri: uri.href,
           mimeType: MCP_APP_MIME,
-          text: SOUNDS_HTML,
+          text: SOUNDS_HTML.replaceAll('__CONTRACT__', contractOf(server)),
           _meta: { ui: viewUi(server, ctx, ui, origin) },
         },
       ],

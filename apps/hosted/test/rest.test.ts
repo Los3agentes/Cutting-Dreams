@@ -97,6 +97,8 @@ describe('REST', () => {
         '/v1/record.take',
       ].sort(),
     );
+    // REST is versioned by this document: the contract key every MCP call carries stays out.
+    expect(JSON.stringify(spec)).not.toContain('"contract"');
 
     const add = spec.paths['/v1/clip.add']?.post as {
       operationId: string;

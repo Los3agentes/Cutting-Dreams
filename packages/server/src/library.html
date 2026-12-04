@@ -176,7 +176,7 @@
   const notify = (method, params) => send({ jsonrpc: '2.0', method, params });
   const openLink = (url) => request('ui/open-link', { url }).catch(() => window.open(url, '_blank', 'noopener'));
   async function callTool(name, args) {
-    const r = await request('tools/call', { name, arguments: args });
+    const r = await request('tools/call', { name, arguments: { ...args, contract: '__CONTRACT__' } });
     if (r?.isError) {
       const t = r.content?.find((c) => c?.type === 'text')?.text;
       throw new Error(r.structuredContent?.message || t || `${name} failed`);

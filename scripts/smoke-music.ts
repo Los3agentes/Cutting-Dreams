@@ -9,6 +9,10 @@
 // record.take). Everything it makes is deleted at the end.
 import { readFile } from 'node:fs/promises';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { actLikeHost } from './host-client.ts';
+
+// Calls carry the contract key from the tool list, as a host's model sends it.
+actLikeHost();
 
 const base = (process.argv[2] ?? 'https://api.cuttingfloor.ai').replace(/\/$/, '');
 const local = /^http:\/\/(127\.0\.0\.1|localhost)/.test(base);

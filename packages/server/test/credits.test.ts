@@ -162,7 +162,7 @@ describe('credits.claim', () => {
     const hosted = await connect(env.runtime);
     const { tools } = await hosted.listTools();
     const tool = tools.find((t) => t.name === 'credits.claim');
-    expect(tool?.inputSchema.required).toEqual(['use_case']);
+    expect(tool?.inputSchema.required).toEqual(['use_case', 'contract']);
     expect(hosted.getInstructions()).not.toContain('credits.claim');
 
     const local = await connect((await testRuntime()).runtime);

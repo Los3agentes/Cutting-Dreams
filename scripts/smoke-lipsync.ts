@@ -10,6 +10,10 @@
 // LIPSYNC_VIDEO (a URL, or locally a path under the media roots; default /samples/sample.mp4); the
 // new words are a create.voiceover. Only the first LIPSYNC_SECONDS (default 3) are sent.
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { actLikeHost } from './host-client.ts';
+
+// Calls carry the contract key from the tool list, as a host's model sends it.
+actLikeHost();
 
 const key = process.env.SYNC_API_KEY;
 if (!key) {

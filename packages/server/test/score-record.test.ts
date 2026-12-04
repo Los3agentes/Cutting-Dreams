@@ -74,6 +74,7 @@ describe('score.record', () => {
     expect(Object.keys(tool?.inputSchema.properties ?? {}).sort()).toEqual(
       [
         'click',
+        'contract',
         'count_in_beats',
         'from_beats',
         'input',

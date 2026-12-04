@@ -10,6 +10,10 @@
 
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { DEMO_CLIPS } from '../packages/server/src/samples.ts';
+import { actLikeHost } from './host-client.ts';
+
+// Calls carry the contract key from the tool list, as a host's model sends it.
+actLikeHost();
 
 const args = process.argv.slice(2);
 const at = args.indexOf('--base');
