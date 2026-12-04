@@ -38,7 +38,7 @@ type Rec = Record<string, unknown>;
 /** A host page: the view in a sandboxed frame, and the MCP Apps host side of the protocol. */
 const HOST_PAGE = `<!doctype html><html><body style="margin:0"><iframe id="v" sandbox="allow-scripts" style="width:1280px;height:1100px;border:0"></iframe>
 <script>
-window.__ctx = []; window.__msgs = []; window.__calls = [];
+window.__ctx = []; window.__msgs = []; window.__calls = []; window.__sizes = [];
 const f = document.getElementById('v');
 window.addEventListener('message', async (e) => {
   if (e.source !== f.contentWindow) return;
@@ -53,6 +53,7 @@ window.addEventListener('message', async (e) => {
   if (m.method === 'tools/call') { window.__calls.push(m.params.name); return reply(await window.mcpCall(m.params.name, m.params.arguments)); }
   if (m.method === 'ui/update-model-context') { window.__ctx.push(m.params); return reply({}); }
   if (m.method === 'ui/message') { window.__msgs.push(m.params); return reply({}); }
+  if (m.method === 'ui/notifications/size-changed' && window.CAP) { window.__sizes.push(m.params.height); f.style.height = Math.min(m.params.height, window.CAP) + 'px'; return; }
   if (m.id !== undefined) reply({});
 });
 </script></body></html>`;
@@ -211,7 +212,7 @@ describe.skipIf(!engines || !browserFound)('editor view', () => {
 
   async function open(
     caps: Rec,
-    frame?: { width: number; height: number },
+    frame?: { width: number; height: number } | { width: number; maxHeight: number },
     of = { timelineId, exportResult },
   ): Promise<{ page: Page; view: Frame }> {
     const page = await browser.newPage();
@@ -224,11 +225,14 @@ describe.skipIf(!engines || !browserFound)('editor view', () => {
     await page.setContent(HOST_PAGE);
     await page.evaluate(
       (c, args, result, html, size) => {
-        // A host panel of a fixed size tells the view its containerDimensions.
+        // A host panel of a fixed size tells the view its containerDimensions. A host that
+        // caps the frame instead (maxHeight) follows the height the view reports, up to the cap.
         const hostCtx = size ? { containerDimensions: size } : {};
-        Object.assign(window, { CAPS: c, ARGS: args, RESULT: result, HOSTCTX: hostCtx });
+        const cap = size && 'maxHeight' in size ? size.maxHeight : 0;
+        Object.assign(window, { CAPS: c, ARGS: args, RESULT: result, HOSTCTX: hostCtx, CAP: cap });
         const v = document.getElementById('v') as HTMLIFrameElement;
-        if (size) Object.assign(v.style, { width: `${size.width}px`, height: `${size.height}px` });
+        if (size) v.style.width = `${size.width}px`;
+        if (size && 'height' in size) v.style.height = `${size.height}px`;
         v.srcdoc = html;
       },
       caps,
@@ -393,6 +397,45 @@ describe.skipIf(!engines || !browserFound)('editor view', () => {
     );
     expect(await view.$eval('.card', (el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
     await page.close();
+  });
+
+  it('under a cap keeps its own height, and lays out to the cap only when it is taller', async () => {
+    const sizes = (page: Page) =>
+      page.evaluate(() => (window as unknown as { __sizes: number[] }).__sizes);
+    const filled = (view: Frame) => view.$eval('html', (el) => el.classList.contains('fill'));
+
+    // A cap far above the view (Claude's frame, 5000): the frame is as tall as the editor, not
+    // as tall as the cap.
+    const high = await open({ serverTools: {} }, { width: 736, maxHeight: 5000 }, portrait);
+    await high.view.waitForSelector('#lanes .clip');
+    await high.page.waitForFunction(
+      () => (window as unknown as { __sizes: number[] }).__sizes.length > 0,
+    );
+    expect(await filled(high.view)).toBe(false);
+    expect(Math.max(...(await sizes(high.page)))).toBeLessThan(5000);
+    await high.page.close();
+
+    // A cap under the view: it lays out to the cap, and the picture still shows whole.
+    const low = await open({ serverTools: {} }, { width: 736, maxHeight: 500 }, portrait);
+    await low.view.waitForSelector('#lanes .clip');
+    await low.view.waitForFunction(() => document.documentElement.classList.contains('fill'));
+    await low.page.waitForFunction(
+      () => (window as unknown as { __sizes: number[] }).__sizes.at(-1) === 500,
+    );
+    expect(
+      await low.view.$eval('.card', (el) => Math.round(el.getBoundingClientRect().height)),
+    ).toBe(500);
+    const [stage, video] = await Promise.all(
+      ['#stage', '#stage video'].map((sel) =>
+        low.view.$eval(sel, (el) => {
+          const r = el.getBoundingClientRect();
+          return { top: Math.round(r.top), bottom: Math.round(r.bottom) };
+        }),
+      ),
+    );
+    expect(video?.top).toBeGreaterThanOrEqual(stage?.top ?? 0);
+    expect(video?.bottom).toBeLessThanOrEqual(stage?.bottom ?? 0);
+    await low.page.close();
   });
 
   it('resizes the picture from the bar inline', async () => {
