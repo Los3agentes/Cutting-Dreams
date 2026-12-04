@@ -77,7 +77,7 @@ async function create(tool: string, args: Record<string, unknown>): Promise<Outc
 async function columns(mediaId: string, n: number): Promise<string[]> {
   const res = (await client.callTool({
     name: 'render.frames',
-    arguments: { media_id: mediaId, frames: [0], layout: 'single', format: 'png' },
+    arguments: { media_id: mediaId, at_seconds: [0], layout: 'single', format: 'png' },
   })) as { content: Array<{ type: string; data?: string }> };
   const png = Buffer.from(res.content.find((c) => c.type === 'image')?.data ?? '', 'base64');
   const raw = execFileSync(
