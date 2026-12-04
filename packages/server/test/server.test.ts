@@ -1189,6 +1189,35 @@ describe('what results and errors say back', () => {
     expect(caps.map((c) => c.text)).toEqual(['one two', 'three four']);
     expect(caps.map((c) => c.start_seconds)).toEqual([1, 2]);
     expect(caps[0]?.words).toHaveLength(2);
+
+    // Transcript words go in as media.analyze gives them, its other fields and all.
+    const asGiven = await ok<{ clip_ids: string[] }>(client, 'caption.add', {
+      timeline_id: track.timeline_id,
+      track_id: track.track_id,
+      in_clip: {
+        clip_id: added.clip_ids[0],
+        segments: [
+          {
+            start: 1,
+            end: 2,
+            text: 'one two',
+            words: [
+              {
+                text: 'one',
+                start: 1,
+                end: 1.5,
+                confidence: 0.9,
+                timing_confidence: 0.8,
+                speaker: 0,
+              },
+              { text: 'two', start: 1.5, end: 2, confidence: 0.7, timing_confidence: null },
+            ],
+          },
+        ],
+      },
+      preview: 'none',
+    });
+    expect(asGiven.clip_ids).toHaveLength(1);
   });
 
   it('says when a range takes the sound too, and which clips each track lost', async () => {

@@ -398,10 +398,16 @@ export const EditArgs = {
                       text: z.string().min(1).max(200),
                       start: z.number().min(0),
                       end: z.number().min(0),
+                      confidence: z.number().optional(),
+                      timing_confidence: z.number().nullable().optional(),
+                      speaker: z.number().nullable().optional(),
                     }),
                   )
                   .max(500)
-                  .optional(),
+                  .optional()
+                  .describe(
+                    'Transcript words as media.analyze gives them; confidence and speaker are not used',
+                  ),
                 spans: TextSpans.optional(),
               }),
               z
