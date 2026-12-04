@@ -2,9 +2,9 @@ import { mkdir, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LocalCredentialStore } from '@cuttingfloor/credentials';
-import { createServer, Runtime, type RuntimeConfig } from '@cuttingfloor/server';
+import { contractOf, createServer, Runtime, type RuntimeConfig } from '@cuttingfloor/server';
 import { Client } from '@modelcontextprotocol/client';
-import { InMemoryTransport } from '@modelcontextprotocol/server';
+import { InMemoryTransport, type McpServer } from '@modelcontextprotocol/server';
 
 export interface TestEnv {
   runtime: Runtime;
@@ -55,10 +55,17 @@ export async function connect(
     owner: () => owner,
     ...(access ? { access } : {}),
   });
+  return connectTo(server, name);
+}
+
+/** An SDK client over InMemoryTransport to this server, holding its contract key as a host would. */
+export async function connectTo(server: McpServer, name = 'test'): Promise<Client> {
   const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
   await server.connect(serverSide);
   const client = new Client({ name, version: '0.0.0' });
   await client.connect(clientSide);
+  // The key the server lists, so the test client sends it without listing (scripts/host-client.ts).
+  Object.assign(client, { [Symbol.for('cuttingfloor.contract')]: contractOf(server) });
   return client;
 }
 
