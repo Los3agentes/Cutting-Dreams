@@ -279,7 +279,7 @@ describe.skipIf(!ready)('sounds', () => {
     const tl = edit.timeline_id;
     const heard = await job<{
       timeline_id: string;
-      matches: Record<string, Array<Span & { frame?: number }>>;
+      matches: Record<string, Array<Span & { peak_seconds: number }>>;
       scores: { start_seconds: number };
     }>('media.listen', { timeline_id: tl, sounds: { laugh: 'people laughing' } });
     expect(heard.timeline_id).toBe(tl);
@@ -287,7 +287,8 @@ describe.skipIf(!ready)('sounds', () => {
     // In the clip the laugh starts about 4 s in; on the timeline that is about 11 s.
     expect(laugh?.start).toBeGreaterThanOrEqual(10.5);
     expect(laugh?.start).toBeLessThan(13);
-    expect(laugh?.frame).toBe(Math.floor((laugh?.peak_seconds ?? 0) * 25 + 1e-6));
+    // peak_seconds is what render.frames takes; no frame number comes with it.
+    expect(laugh).not.toHaveProperty('frame');
 
     // Named sounds on the edit, over a range: timeline seconds too, and nothing kept.
     const named = await job<{

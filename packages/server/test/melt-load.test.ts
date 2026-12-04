@@ -75,7 +75,7 @@ async function timeline(media: string, i: number): Promise<string> {
 async function frame(timelineId: string, f: number) {
   return call(client, 'render.frames', {
     timeline_id: timelineId,
-    frames: [f],
+    at_seconds: [sec(f)],
     layout: 'single',
     format: 'png',
     long_edge: 320,

@@ -430,7 +430,10 @@ describe.skipIf(!ready)('speech and sound facts', () => {
           args: {
             track_id: 't1',
             media_id: speech,
-            source: { in: f((truth[2]?.start ?? 0) - 0.4), out: f((truth[2]?.end ?? 0) + 0.3) },
+            source: {
+              source_in_seconds: sec(f((truth[2]?.start ?? 0) - 0.4)),
+              source_out_seconds: sec(f((truth[2]?.end ?? 0) + 0.3)),
+            },
           },
         },
       ],
@@ -479,7 +482,7 @@ describe.skipIf(!ready)('speech and sound facts', () => {
     const qa = await job('qa.check', { timeline_id: tl, speech: { min_probability: 0.5 } });
     expect(qa.isError).toBe(false);
     const cuts = qa.structured.cuts as Array<{
-      frame: number;
+      seconds: number;
       speech_before: number;
       silence_after_seconds: number;
       edges: Array<{ out_word: { text: string; seconds_cut: number } | null; in_word: unknown }>;
@@ -487,7 +490,7 @@ describe.skipIf(!ready)('speech and sound facts', () => {
     expect(qa.structured.cuts_total).toBe(cuts.length);
     // The one cut between the clips (the timeline's own start and end are not cuts; A's start
     // after the empty first second is).
-    const join = cuts.find((c) => c.frame === 25 + mid1);
+    const join = cuts.find((c) => Math.round(c.seconds * 25) === 25 + mid1);
     expect(join).toBeDefined();
     expect(join?.speech_before).toBeGreaterThan(0.5);
     expect(join?.silence_after_seconds, JSON.stringify(join)).toBeGreaterThan(0.2);

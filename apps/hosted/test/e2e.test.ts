@@ -698,7 +698,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     const frame = async (mediaId: string) => {
       const res = await call(client, 'render.frames', {
         media_id: mediaId,
-        frames: [0],
+        at_seconds: [0],
         layout: 'single',
         format: 'png',
         long_edge: 640,
@@ -819,7 +819,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
 
     const frames = await call(client, 'render.frames', {
       timeline_id: timeline,
-      frames: [10, 30, 110, 140],
+      at_seconds: [0.4, 1.2, 4.4, 5.6],
       layout: 'single',
       format: 'png',
     });
@@ -840,7 +840,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
 
     const grid = await call(client, 'render.frames', {
       timeline_id: timeline,
-      frames: [0, 50, 100, 150],
+      at_seconds: [0, 2, 4, 6],
     });
     expect(grid.content.filter((c) => c.type === 'image')).toHaveLength(1);
   }, 120_000);
@@ -851,7 +851,13 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const res = await ok<{ images: Array<{ url: string; mime_type: string; bytes: number }> }>(
         client,
         'render.frames',
-        { timeline_id: timeline, frames: [10, 30], layout: 'single', format: 'jpeg', quality },
+        {
+          timeline_id: timeline,
+          at_seconds: [0.4, 1.2],
+          layout: 'single',
+          format: 'jpeg',
+          quality,
+        },
       );
       expect(res.images).toHaveLength(2);
       expect(res.images[0]?.mime_type).toBe('image/jpeg');
@@ -872,17 +878,16 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
   }, 120_000);
 
   it('serves previews as links that render on read', async () => {
-    const trimmed = await ok<{ timeline_id: string; preview: { uri: string; frames: number[] } }>(
-      client,
-      'clip.trim',
-      {
-        timeline_id: timeline,
-        clip_id: 'c6',
-        edge: 'end',
-        to_seconds: 3.6,
-      },
-    );
-    expect(trimmed.preview.frames.length).toBeGreaterThan(1);
+    const trimmed = await ok<{
+      timeline_id: string;
+      preview: { uri: string; at_seconds: number[] };
+    }>(client, 'clip.trim', {
+      timeline_id: timeline,
+      clip_id: 'c6',
+      edge: 'end',
+      to_seconds: 3.6,
+    });
+    expect(trimmed.preview.at_seconds.length).toBeGreaterThan(1);
     const res = await client.readResource({ uri: trimmed.preview.uri });
     const blob = res.contents[0] && 'blob' in res.contents[0] ? res.contents[0].blob : '';
     expect(Buffer.from(blob, 'base64').subarray(8, 12).toString()).toBe('WEBP');
@@ -892,7 +897,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
   }, 60_000);
 
   it('measures the render: gaps, frames, loudness, and black and silence with given settings', async () => {
-    type Span = { start: number; end: number };
+    type Span = { start_seconds: number; end_seconds: number };
     // A short timeline is checked within the call: a completed job, the report in result.
     const { result: report } = await ok<{
       result: {
@@ -902,7 +907,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         integrated_lufs: number | null;
       };
     }>(client, 'qa.check', { timeline_id: timeline });
-    expect(report.gaps).toEqual([{ start: 100, end: 125 }]);
+    expect(report.gaps).toEqual([{ start_seconds: 4, end_seconds: 5 }]);
     expect(report.frames).toEqual({ expected: 175, rendered: 175 });
     // Nothing is looked for that was not asked for.
     expect(report.black).toBeUndefined();
@@ -957,11 +962,11 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       black: { pixel_threshold: 0.1, picture_share: 0.98, min_seconds: 0.5 },
       silence: { threshold_db: -50, min_seconds: 1 },
     });
-    expect(qa.gaps).toEqual([{ start: 100, end: 125 }]);
-    expect(qa.black[0]?.start).toBeGreaterThanOrEqual(49);
-    expect(qa.black[0]?.end).toBeLessThanOrEqual(101);
-    expect(qa.silences[0]?.start).toBeLessThanOrEqual(51);
-    expect(qa.silences[0]?.end).toBeGreaterThanOrEqual(124);
+    expect(qa.gaps).toEqual([{ start_seconds: 4, end_seconds: 5 }]);
+    expect(qa.black[0]?.start_seconds).toBeGreaterThanOrEqual(sec(49));
+    expect(qa.black[0]?.end_seconds).toBeLessThanOrEqual(sec(101));
+    expect(qa.silences[0]?.start_seconds).toBeLessThanOrEqual(sec(51));
+    expect(qa.silences[0]?.end_seconds).toBeGreaterThanOrEqual(sec(124));
     expect(qa.integrated_lufs).toBeLessThan(0);
     expect(qa.true_peak_dbtp).toBeLessThan(0);
   }, 120_000);
@@ -982,7 +987,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     });
     const res = await call(client, 'render.frames', {
       timeline_id: added.timeline_id,
-      frames: [10, 15, 27],
+      at_seconds: [0.4, 0.6, 1.08],
       layout: 'single',
       format: 'png',
       long_edge: 320,
@@ -1003,7 +1008,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     async function frameImage(timelineId: string, frame: number): Promise<Buffer> {
       const res = await call(client, 'render.frames', {
         timeline_id: timelineId,
-        frames: [frame],
+        at_seconds: [sec(frame)],
         layout: 'single',
         format: 'png',
         long_edge: 1280,
@@ -1360,7 +1365,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       );
       expect(view.tracks[1]?.clips[0]?.mask).toMatchObject({
         shape: 'polygon',
-        points: { keyframes: [{ frame: 0 }, { frame: 40 }] },
+        points: { keyframes: [{ at_seconds: 0 }, { at_seconds: 1.6 }] },
       });
       // Keyframes need the same number of corners; a matte needs a picture.
       const bad = await call(client, 'clip.set_mask', {
@@ -1448,7 +1453,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const render = (frame: number) =>
         call(client, 'render.frames', {
           timeline_id: filled.timeline_id,
-          frames: [frame],
+          at_seconds: [sec(frame)],
           layout: 'single',
           format: 'png',
           long_edge: 320,
@@ -1514,7 +1519,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       // Made once: the export and full-size frames use the same fill as the previews.
       const full = await call(client, 'render.frames', {
         timeline_id: filled.timeline_id,
-        frames: [2],
+        at_seconds: [0.08],
         size: 'full',
       });
       expect(full.isError).toBe(false);
@@ -1615,14 +1620,14 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           [100, 360],
         ]),
       ).toEqual(['red', 'green', 'green']);
-      const view = await ok<{ nested: Record<string, { duration: number }> }>(
+      const view = await ok<{ nested: Record<string, { duration_seconds: number }> }>(
         client,
         'timeline.get',
         {
           timeline_id: outer.timeline_id,
         },
       );
-      expect(Object.values(view.nested)[0]?.duration).toBe(50);
+      expect(Object.values(view.nested)[0]?.duration_seconds).toBe(2);
     }, 120_000);
 
     it('reports export progress while it renders, not only at the end', async () => {
@@ -1749,7 +1754,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     async function sourceFrames(timelineId: string, frames: number[]): Promise<number[]> {
       const res = await call(client, 'render.frames', {
         timeline_id: timelineId,
-        frames,
+        at_seconds: frames.map(sec),
         layout: 'single',
         format: 'png',
         long_edge: 320,
@@ -1933,7 +1938,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     async function colours(timelineId: string, frame: number, points: Array<[number, number]>) {
       const res = await call(client, 'render.frames', {
         timeline_id: timelineId,
-        frames: [frame],
+        at_seconds: [sec(frame)],
         layout: 'single',
         format: 'png',
         long_edge: 1280,
@@ -2227,7 +2232,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     async function frame(timelineId: string, f: number): Promise<Buffer> {
       const res = await call(client, 'render.frames', {
         timeline_id: timelineId,
-        frames: [f],
+        at_seconds: [sec(f)],
         layout: 'single',
         format: 'png',
         long_edge: 1280,
@@ -2378,11 +2383,11 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           {
             track_id: 't1',
             kind: 'video',
-            start: 0,
-            end: 2,
+            start_seconds: 0,
+            end_seconds: 2,
             media_id: green,
             source_in_seconds: 0,
-            source_out: 2,
+            source_out_seconds: 2,
           },
         ],
       });
@@ -2398,11 +2403,11 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         {
           track_id: 't1',
           kind: 'video',
-          start: 0,
-          end: 1,
+          start_seconds: 0,
+          end_seconds: 1,
           media_id: green,
-          source_in_seconds: 0.04,
-          source_out: 2,
+          source_in_seconds: 1,
+          source_out_seconds: 2,
         },
       ]);
       const { timeline_id } = await ok<{ timeline_id: string }>(client, 'timeline.create', {
@@ -2424,7 +2429,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       // Covered: green reaches the top and bottom edges of the tall frame.
       const res = await call(client, 'render.frames', {
         timeline_id: tall.timeline_id,
-        frames: [10],
+        at_seconds: [0.4],
         layout: 'single',
         format: 'png',
         size: 'full',
@@ -2458,7 +2463,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       ] as const) {
         const res = await call(client, 'render.frames', {
           timeline_id: placed.timeline_id,
-          frames: [5],
+          at_seconds: [0.2],
           layout: 'single',
           format: 'png',
           size,
@@ -2518,11 +2523,11 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       ]);
       const still = (s: Record<string, unknown>) =>
         importMedia({ still: s } as unknown as Record<string, string>);
-      const edit = await still({ timeline_id: t, frame: 10 });
+      const edit = await still({ timeline_id: t, at_seconds: 0.4 });
       const got = await ok<Record<string, unknown>>(client, 'media.get', {
         media_id: edit.media_id,
       });
-      expect(got.origin).toEqual({ from: 'still', timeline_id: t, frame: 10 });
+      expect(got.origin).toEqual({ from: 'still', timeline_id: t, at_seconds: 0.4 });
       expect(got).toMatchObject({ kind: 'image', extension: '.png', width: 1280, height: 720 });
       // Placed in an edit of its own, it shows what the edit showed at that frame.
       const placed = await ok<{ timeline_id: string }>(client, 'timeline.create', {
@@ -2544,16 +2549,16 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const corner = await regionStats(image, '200:100:0:0');
       expect(middle.v).toBeGreaterThan(corner.v + 30);
       // A frame of a video, at the video's own size.
-      const fromVideo = await still({ media_id: green, frame: 30 });
+      const fromVideo = await still({ media_id: green, at_seconds: 1.2 });
       const info = await ok<Record<string, unknown>>(client, 'media.get', {
         media_id: fromVideo.media_id,
       });
-      expect(info.origin).toEqual({ from: 'still', media_id: green, frame: 30 });
+      expect(info.origin).toEqual({ from: 'still', media_id: green, at_seconds: 1.2 });
       expect(info).toMatchObject({ kind: 'image', width: 1280, height: 720 });
       // Asking twice gives the same media.
-      expect((await still({ timeline_id: t, frame: 10 })).media_id).toBe(edit.media_id);
+      expect((await still({ timeline_id: t, at_seconds: 0.4 })).media_id).toBe(edit.media_id);
       const past = await call(client, 'media.import', {
-        source: { still: { timeline_id: t, frame: 500 } },
+        source: { still: { timeline_id: t, at_seconds: 20 } },
       });
       expect(past.isError).toBe(true);
       expect(JSON.stringify(past.structured)).toContain('past the end');
@@ -2953,7 +2958,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     async function rgb(timelineId: string, f: number, x: number, y: number) {
       const res = await call(client, 'render.frames', {
         timeline_id: timelineId,
-        frames: [f],
+        at_seconds: [sec(f)],
         layout: 'single',
         format: 'png',
         long_edge: 1280,
@@ -3051,7 +3056,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         ]);
         const res = await call(client, 'render.frames', {
           timeline_id: t,
-          frames: [f],
+          at_seconds: [sec(f)],
           layout: 'single',
           format: 'png',
           size: 'full',
@@ -3258,7 +3263,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       });
       const res = await call(client, 'render.frames', {
         timeline_id: built.timeline_id,
-        frames: [frame],
+        at_seconds: [sec(frame)],
         layout: 'single',
         format: 'png',
         long_edge: 1280,
@@ -3345,7 +3350,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         duration_seconds: 1,
         preview: 'none',
       });
-      const frames = { timeline_id: placed.timeline_id, frames: [5], layout: 'single' };
+      const frames = { timeline_id: placed.timeline_id, at_seconds: [0.2], layout: 'single' };
       // Rendered once, so the frame is cached.
       expect((await call(client, 'render.frames', frames)).isError).toBe(false);
       const listed = async () =>
@@ -4116,7 +4121,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         Promise.all(at(w, h).map(async ([x, y]) => colour(await pixel(png, x, y))));
       const preview = await call(client, 'render.frames', {
         timeline_id: timelineId,
-        frames: [10],
+        at_seconds: [0.4],
         layout: 'single',
         format: 'png',
       });
@@ -4127,7 +4132,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       expect(await seen(small, 640, 360)).toEqual(bars);
       const full = await call(client, 'render.frames', {
         timeline_id: timelineId,
-        frames: [10],
+        at_seconds: [0.4],
         layout: 'single',
         size: 'full',
         format: 'png',
@@ -4151,7 +4156,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     it('renders frames at full size from the original media', async () => {
       const res = await call(client, 'render.frames', {
         timeline_id: timelineId,
-        frames: [10],
+        at_seconds: [0.4],
         layout: 'single',
         size: 'full',
         format: 'png',
@@ -5332,7 +5337,6 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         end: 3.75,
         peak_seconds: 2.25,
         peak_probability: 0.93,
-        frame: 56,
         uri: `video://media/${media.media_id}/frames/56.webp`,
       };
       expect(result.matches.black).toEqual([run]);
@@ -5400,7 +5404,6 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             {
               start: 2.5,
               end: 2.5,
-              frame: 62,
               uri: `video://timeline/${cut.timeline_id}/frames/62.webp`,
             },
           ],
@@ -5853,8 +5856,15 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       range: { start_seconds: 0, end_seconds: 1 },
       filename: 'task-export',
     };
-    const task = (await rpc('tools/call', { name: 'export.video', arguments: args, _meta: meta }))
-      .result as { resultType: string; taskId: string; status: string; pollIntervalMs: number };
+    // A raw client copies the contract key from the tool list, as a host's model does.
+    const contract = await contractKey();
+    const task = (
+      await rpc('tools/call', {
+        name: 'export.video',
+        arguments: { ...args, contract },
+        _meta: meta,
+      })
+    ).result as { resultType: string; taskId: string; status: string; pollIntervalMs: number };
     expect(task).toMatchObject({ resultType: 'task', status: 'working', pollIntervalMs: 1000 });
     let state: Record<string, unknown> = {};
     for (let i = 0; i < 600; i++) {
@@ -5877,7 +5887,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     const plain = (
       await rpc('tools/call', {
         name: 'export.video',
-        arguments: { ...args, filename: 'job-export' },
+        arguments: { ...args, contract, filename: 'job-export' },
         _meta: { ...meta, 'io.modelcontextprotocol/clientCapabilities': {} },
       })
     ).result as { structuredContent: { job_id: string } };
@@ -5909,6 +5919,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         preset: 'mov_prores_422hq',
         range: { start_seconds: 0, end_seconds: 0.4 },
         filename: 'ext-tasks-export',
+        contract: await contractKey(),
       });
       const { outcome } = await execution.settle();
       const result = resultFromTaskOutcome(outcome) as { structuredContent?: { frames: number } };
@@ -5952,6 +5963,13 @@ async function rpcRaw(message: Record<string, unknown>): Promise<Record<string, 
 function mcpName(params: Record<string, unknown> | undefined): Record<string, string> {
   const value = params?.name ?? params?.uri ?? params?.taskId;
   return typeof value === 'string' ? { 'mcp-name': value } : {};
+}
+
+/** The contract key every tool call carries, from the tool list. */
+async function contractKey(): Promise<string> {
+  const { tools } = await client.listTools();
+  const input = tools[0]?.inputSchema as { properties?: { contract?: { const?: string } } };
+  return input.properties?.contract?.const ?? '';
 }
 
 async function rpc(method: string, params: Record<string, unknown>) {

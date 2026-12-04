@@ -68,7 +68,8 @@ function colour([r, g, b]: [number, number, number]): string {
 async function frameImage(timelineId: string, frame: number, longEdge: number): Promise<Buffer> {
   const res = await call(client, 'render.frames', {
     timeline_id: timelineId,
-    frames: [frame],
+    // Every timeline here is 24 fps.
+    at_seconds: [frame / 24],
     layout: 'single',
     format: 'png',
     long_edge: longEdge,
@@ -597,7 +598,7 @@ describe.skipIf(!engines)('blind-test regressions', () => {
     const last = Math.round(seconds * 20) - 1;
     const res = await call(client, 'render.frames', {
       media_id: drift.media_id,
-      frames: [0, last],
+      at_seconds: [0, last / 20],
       layout: 'single',
       format: 'png',
       long_edge: 320,
@@ -605,7 +606,7 @@ describe.skipIf(!engines)('blind-test regressions', () => {
     expect(res.isError, JSON.stringify(res.structured)).toBe(false);
     const past = await call(client, 'render.frames', {
       media_id: drift.media_id,
-      frames: [last + 1],
+      at_seconds: [(last + 1) / 20],
     });
     expect(past.isError).toBe(true);
   }, 120_000);
@@ -760,9 +761,10 @@ describe.skipIf(!engines)('blind-test regressions', () => {
     const clipOf = (doc: typeof before, id: string) =>
       doc.tracks.flatMap((t) => t.clips).find((c) => c.id === id) as {
         media_id: string;
-        source: { in: number; out: number };
+        source_in_seconds: number;
       };
-    const offset = clipOf(before, audio).source.in - clipOf(before, video).source.in;
+    const offset =
+      clipOf(before, audio).source_in_seconds - clipOf(before, video).source_in_seconds;
     const swapped = await ok<{ timeline_id: string; clip_ids: string[] }>(client, 'clip.replace', {
       timeline_id: lcut.timeline_id,
       clip_id: video,
@@ -774,8 +776,11 @@ describe.skipIf(!engines)('blind-test regressions', () => {
     const after = await ok<typeof before>(client, 'timeline.get', {
       timeline_id: swapped.timeline_id,
     });
-    expect(clipOf(after, video)).toMatchObject({ media_id: ids.face, source: { in: 48 } });
-    expect(clipOf(after, audio)).toMatchObject({ media_id: ids.face, source: { in: 48 + offset } });
+    expect(clipOf(after, video)).toMatchObject({ media_id: ids.face, source_in_seconds: 2 });
+    expect(clipOf(after, audio)).toMatchObject({
+      media_id: ids.face,
+      source_in_seconds: 2 + offset,
+    });
 
     const only = await ok<{ timeline_id: string }>(client, 'clip.replace', {
       timeline_id: lcut.timeline_id,
@@ -992,10 +997,16 @@ describe.skipIf(!engines)('blind-test regressions', () => {
     expect(info.duration_seconds).toBeGreaterThan(5);
     expect(info.duration_seconds).toBeLessThan(16);
     expect(info.picture_seconds ?? 0).toBeLessThanOrEqual(info.duration_seconds);
-    const late = await call(client, 'render.frames', { media_id: media.media_id, frames: [440] });
+    const late = await call(client, 'render.frames', {
+      media_id: media.media_id,
+      at_seconds: [440 / 24],
+    });
     expect(late.isError).toBe(true);
     expect(JSON.stringify(late.content)).toMatch(/past the end/);
-    const early = await call(client, 'render.frames', { media_id: media.media_id, frames: [48] });
+    const early = await call(client, 'render.frames', {
+      media_id: media.media_id,
+      at_seconds: [2],
+    });
     expect(early.isError).toBeFalsy();
   }, 120_000);
 
@@ -1031,7 +1042,7 @@ describe.skipIf(!engines)('blind-test regressions', () => {
       });
       const shown = await call(client, 'render.frames', {
         timeline_id: titled.timeline_id,
-        frames: [12],
+        at_seconds: [0.5],
       });
       expect(shown.isError, JSON.stringify(shown.structured)).toBe(false);
     }
@@ -1084,7 +1095,7 @@ describe.skipIf(!engines)('blind-test regressions', () => {
       });
       const shown = await call(client, 'render.frames', {
         timeline_id: placed.timeline_id,
-        frames: [12],
+        at_seconds: [0.5],
       });
       expect(shown.isError, JSON.stringify(shown.structured)).toBe(false);
     } finally {
