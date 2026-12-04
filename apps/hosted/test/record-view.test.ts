@@ -313,13 +313,15 @@ describe.skipIf(!browserFound)('the play-along view', () => {
     });
     expect(applied).toEqual({ s: R, source: 'reported' });
     // Where each tap is played, as the person hears the loop: on the second count-in click,
-    // on beats and off them, on the second pass.
+    // on beats and off them, on the second pass. The tap that opens the second pass is 7 ms
+    // in: a tap may land up to TAP_TOLERANCE_MS (5.83 ms) early, and one 3 ms in that slipped
+    // 3.993 ms on CI landed in the first pass.
     const targets = [
       { pitch: 38, pass: 0, at: -0.5 },
       { pitch: 36, pass: 0, at: 0.25 },
       { pitch: 42, pass: 0, at: 1.137 },
       { pitch: 36, pass: 0, at: 3.5 },
-      { pitch: 39, pass: 1, at: 0.003 },
+      { pitch: 39, pass: 1, at: 0.007 },
       { pitch: 42, pass: 1, at: 2.75 },
     ];
     // What the view itself saw of each press, for the day one goes missing (once, on a busy
