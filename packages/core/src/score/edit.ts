@@ -367,7 +367,7 @@ function checkRange(
   if (!(until > from)) {
     throw new CfError(
       'bad_request',
-      `${what}: until_seconds (${fmt(until)}) must be after from_seconds (${fmt(from)})`,
+      `${what}: source_out_seconds (${fmt(until)}) must be after source_in_seconds (${fmt(from)})`,
     );
   }
   if (until > m.duration + 1e-9) {
@@ -525,8 +525,8 @@ function setTempo(doc: ScoreDoc, a: ScoreEditArgsOf<'score.set_tempo'>): ScoreOu
 }
 
 function setMeter(doc: ScoreDoc, a: ScoreEditArgsOf<'score.set_meter'>): ScoreOutcome {
-  const change = { bar: a.from_bar, beats: a.meter.beats, unit: a.meter.unit };
-  const same = doc.meter.findIndex((m) => m.bar === a.from_bar);
+  const change = { bar: a.at_bar, beats: a.meter.beats, unit: a.meter.unit };
+  const same = doc.meter.findIndex((m) => m.bar === a.at_bar);
   if (same >= 0) doc.meter[same] = change;
   else doc.meter.push(change);
   doc.meter.sort((x, y) => x.bar - y.bar);
@@ -637,13 +637,18 @@ function checkDeviceParams(
   const p = parsed.data as Record<string, unknown>;
   if (typeof p.media_id === 'string') {
     const m = mediaFor(doc, resolve, p.media_id);
-    const from = (p.from_seconds as number | undefined) ?? 0;
-    const until = (p.until_seconds as number | undefined) ?? m.duration;
+    const from = (p.source_in_seconds as number | undefined) ?? 0;
+    const until = (p.source_out_seconds as number | undefined) ?? m.duration;
     checkRange(`${name} ${p.media_id}`, m, from, until);
     const slices = (p.slices as Array<Record<string, unknown>> | undefined) ?? [];
     const seen = new Map<number, number>();
     slices.forEach((s, i) => {
-      checkRange(`${name} slices[${i}]`, m, s.from_seconds as number, s.until_seconds as number);
+      checkRange(
+        `${name} slices[${i}]`,
+        m,
+        s.source_in_seconds as number,
+        s.source_out_seconds as number,
+      );
       const pitch = pitchNumber(s.note as string | number);
       const before = seen.get(pitch);
       if (before !== undefined) {
@@ -907,9 +912,9 @@ function addRegion(
   const part = findPart(doc, a.part_id);
   const start = beatsArg(doc, a, 'at', true);
   if (a.media_id === undefined) {
-    const audioOnly = (['source', 'fit_beats', 'gain_db'] as const).filter(
-      (k) => a[k] !== undefined,
-    );
+    const audioOnly = (
+      ['source_in_seconds', 'source_out_seconds', 'fit_beats', 'gain_db'] as const
+    ).filter((k) => a[k] !== undefined);
     if (audioOnly.length) {
       throw new CfError(
         'bad_request',
@@ -941,8 +946,8 @@ function addRegion(
     throw new CfError('bad_request', 'An audio region (with media_id) takes no notes');
   }
   const m = mediaFor(doc, resolve, a.media_id);
-  const from = a.source?.from_seconds ?? 0;
-  let until = a.source?.until_seconds ?? m.duration;
+  const from = a.source_in_seconds ?? 0;
+  let until = a.source_out_seconds ?? m.duration;
   checkRange(`Media ${a.media_id}`, m, from, until);
   const given = lengthArg(doc, a, start);
   if (given !== undefined) {
@@ -1129,12 +1134,12 @@ export function targetRange(doc: ScoreDoc, t: AutomationTarget): { min: number; 
 
 function setAutomation(doc: ScoreDoc, a: ScoreEditArgsOf<'score.set_automation'>): ScoreOutcome {
   const range = targetRange(doc, a.target);
-  const from = beatsArg(doc, a, 'from') ?? 0;
-  const until = beatsArg(doc, a, 'until') ?? Number.POSITIVE_INFINITY;
+  const from = beatsArg(doc, a, 'start') ?? 0;
+  const until = beatsArg(doc, a, 'end') ?? Number.POSITIVE_INFINITY;
   if (!(until > from)) {
     throw new CfError(
       'bad_request',
-      `until (beat ${fmt(until)}) must be after from (beat ${fmt(from)})`,
+      `end (beat ${fmt(until)}) must be after start (beat ${fmt(from)})`,
     );
   }
   const points = a.points.map((p, i) => {

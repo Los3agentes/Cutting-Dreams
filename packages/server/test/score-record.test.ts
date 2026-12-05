@@ -76,13 +76,13 @@ describe('score.record', () => {
         'click',
         'contract',
         'count_in_beats',
-        'from_beats',
+        'end_beats',
         'input',
         'length_beats',
         'pads',
         'part_id',
         'score_id',
-        'until_beats',
+        'start_beats',
         'velocity',
       ].sort(),
     );
@@ -118,9 +118,9 @@ describe('score.record', () => {
     expect(result).toMatchObject({
       status: 'working',
       input: 'pads',
-      native_view: { component: 'record', version: 1 },
+      native_view: { component: 'record', version: 2 },
       // Default the score's end: the region's 16 beats, at 96 bpm 10 s.
-      loop: { from: { beats: 0 }, until: { beats: 16, seconds: 10 }, length_beats: 16 },
+      loop: { start_beats: 0, end_beats: 16, end_seconds: 10, length_beats: 16 },
       warnings: [],
     });
     expect(result.pads?.[0]).toEqual({ pitch: 36, name: 'C2', plays: 'kick (C2)' });
@@ -138,7 +138,7 @@ describe('score.record', () => {
         velocity: 90,
         length_beats: 0.5,
         pads: ['C3', 61.5],
-        until_beats: 4,
+        end_beats: 4,
       }),
     );
     expect(named.pads?.map((p) => [p.pitch, p.name])).toEqual([
@@ -146,7 +146,7 @@ describe('score.record', () => {
       [61.5, 'D4'],
     ]);
     const mic = ScoreRecordResult.parse(
-      await ok(client, 'score.record', { score_id, part_id, input: 'microphone', until_beats: 4 }),
+      await ok(client, 'score.record', { score_id, part_id, input: 'microphone', end_beats: 4 }),
     );
     expect(mic.upload?.url).toMatch(/\/uploads\//);
     expect(mic.pads).toBeUndefined();
@@ -157,7 +157,7 @@ describe('score.record', () => {
     const client = await connect(never);
     const { score_id, part_id } = await kitScore(client);
     const opened = ScoreRecordResult.parse(
-      await ok(client, 'score.record', { score_id, part_id, input: 'microphone', until_beats: 4 }),
+      await ok(client, 'score.record', { score_id, part_id, input: 'microphone', end_beats: 4 }),
     );
     // A restart leaves it alone: no server runs it, it waits on a person.
     await env.runtime.jobs.recover({ startup: true });

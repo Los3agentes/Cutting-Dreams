@@ -1,39 +1,39 @@
 import * as z from 'zod/v4';
 import { ScoreId } from './ids.ts';
-import { ScorePosition } from './score-tools.ts';
+import { BarPosition, scorePosition } from './score-tools.ts';
 import { MediaInfo } from './tools.ts';
 
 // score.render: a score, or a range of it, as audio media. The only numbers it holds protect the
 // platform (the engine's own limits, in packages/engine): no level is assumed for where sound
-// ends, so the render stops at until_beats unless tail_db says how far to follow it.
+// ends, so the render stops at end_beats unless tail_db says how far to follow it.
 
 export const ScoreRenderInput = z
   .object({
     score_id: ScoreId,
-    from_beats: z
+    start_beats: z
       .number()
       .finite()
       .nonnegative()
       .optional()
       .describe('Start of the range. Default 0'),
-    from_seconds: z
+    start_seconds: z
       .number()
       .finite()
       .nonnegative()
       .optional()
-      .describe('Start of the range in seconds, in place of from_beats'),
-    until_beats: z
+      .describe('Start of the range in seconds, in place of start_beats'),
+    end_beats: z
       .number()
       .finite()
       .positive()
       .optional()
       .describe('End of the range. Default the end of the last region'),
-    until_seconds: z
+    end_seconds: z
       .number()
       .finite()
       .positive()
       .optional()
-      .describe('End of the range in seconds, in place of until_beats'),
+      .describe('End of the range in seconds, in place of end_beats'),
     parts: z
       .array(z.string())
       .min(1)
@@ -48,23 +48,23 @@ export const ScoreRenderInput = z
       .lt(0)
       .optional()
       .describe(
-        'Run past until_beats until the sound falls under this level (dBFS). Left out, the render stops at until_beats',
+        'Run past end_beats until the sound falls under this level (dBFS). Left out, the render stops at end_beats',
       ),
     name: z.string().min(1).max(200).optional().describe('A label for the media'),
     idempotency_key: z.string().min(1).max(200).optional(),
   })
-  .refine((v) => v.from_beats === undefined || v.from_seconds === undefined, {
-    message: 'Give from_beats or from_seconds, not both',
+  .refine((v) => v.start_beats === undefined || v.start_seconds === undefined, {
+    message: 'Give start_beats or start_seconds, not both',
   })
-  .refine((v) => v.until_beats === undefined || v.until_seconds === undefined, {
-    message: 'Give until_beats or until_seconds, not both',
+  .refine((v) => v.end_beats === undefined || v.end_seconds === undefined, {
+    message: 'Give end_beats or end_seconds, not both',
   });
 
 /** What a render of a score measured, kept with the media it made. */
 export const ScoreRenderFacts = z.object({
   score_id: ScoreId,
-  from: ScorePosition.describe('Where the audio starts in the score'),
-  until: ScorePosition.describe('Where the range ends in the score'),
+  ...scorePosition('start', 'Where the audio starts in the score'),
+  ...scorePosition('end', 'Where the range ends in the score'),
   length_seconds: z.number().describe('Length of the audio, the tail included'),
   loudness: z.object({
     integrated_lufs: z.number().nullable().describe('EBU R128; null below its -70 LUFS gate'),
@@ -89,9 +89,7 @@ export const ScoreRenderFacts = z.object({
     .describe(
       'With tail_db: true when the sound was still over it after the longest tail a render runs',
     ),
-  bars: z
-    .array(ScorePosition.extend({ bar: z.number().int().describe('From 1') }))
-    .describe('Where each bar in the range starts'),
+  bars: z.array(BarPosition).describe('Where each bar in the range starts'),
   bars_truncated: z.boolean().optional().describe('true when the range has more bars than listed'),
 });
 export type ScoreRenderFacts = z.infer<typeof ScoreRenderFacts>;

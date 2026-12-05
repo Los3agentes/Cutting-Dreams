@@ -617,9 +617,9 @@ describe.skipIf(!ready)('music engine', () => {
               params: {
                 file: steps,
                 slices: [
-                  { note: 36, from_seconds: 0, until_seconds: 0.5 },
-                  { note: 38, from_seconds: 0.5, until_seconds: 1 },
-                  { note: 42, from_seconds: 1, until_seconds: 1.5 },
+                  { note: 36, source_in_seconds: 0, source_out_seconds: 0.5 },
+                  { note: 38, source_in_seconds: 0.5, source_out_seconds: 1 },
+                  { note: 42, source_in_seconds: 1, source_out_seconds: 1.5 },
                 ],
               },
             },
@@ -640,11 +640,11 @@ describe.skipIf(!ready)('music engine', () => {
     expect(peak(span(s, 1.5, 2))).toBe(0);
 
     // one_shot plays the whole range whatever the note length; otherwise the note's length.
-    const held = await render('sampler-held', sampler({ until_seconds: 1 }, [[0, 0.2, 69]]));
+    const held = await render('sampler-held', sampler({ source_out_seconds: 1 }, [[0, 0.2, 69]]));
     expect(peak(span(held.wav?.left as Float64Array, 0.25, 0.9))).toBe(0);
     const shot = await render(
       'sampler-shot',
-      sampler({ until_seconds: 1, one_shot: true }, [[0, 0.2, 69]]),
+      sampler({ source_out_seconds: 1, one_shot: true }, [[0, 0.2, 69]]),
     );
     expect(peak(span(shot.wav?.left as Float64Array, 0.25, 0.95))).toBeCloseTo(0.125, 3);
     expect(peak(span(shot.wav?.left as Float64Array, 1.01, 2))).toBe(0);

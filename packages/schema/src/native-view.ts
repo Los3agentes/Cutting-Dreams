@@ -10,8 +10,11 @@ import * as z from 'zod/v4';
 export const NATIVE_VIEWS = {
   /** media.upload: pick or record a file and send it to the upload in the result. */
   upload: 1,
-  /** score.record: pads or the microphone over a loop of a score. */
-  record: 1,
+  /**
+   * score.record: pads or the microphone over a loop of a score. 2: the result's positions are
+   * flat keys (the loop's start_beats and end_beats, a tap's score_at_beats, and so on).
+   */
+  record: 2,
 } as const;
 export type NativeViewComponent = keyof typeof NATIVE_VIEWS;
 
