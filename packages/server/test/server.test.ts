@@ -820,8 +820,8 @@ describe('media and jobs without engines', () => {
     // A word every second: word i runs from i to i + 0.5.
     const words = Array.from({ length: 50 }, (_, i) => ({
       text: `w${i}`,
-      start: i,
-      end: i + 0.5,
+      start_seconds: i,
+      end_seconds: i + 0.5,
       confidence: 0.9,
     }));
     await env.runtime.media.saveAnalysis('pager', record.media_id, 'transcript', {
@@ -832,19 +832,19 @@ describe('media and jobs without engines', () => {
     });
     await env.runtime.media.saveAnalysis('pager', record.media_id, 'beats', {
       bpm: 60,
-      beats: words.map((w) => w.start),
-      downbeats: words.filter((_, i) => i % 4 === 0).map((w) => w.start),
+      beat_seconds: words.map((w) => w.start_seconds),
+      downbeat_seconds: words.filter((_, i) => i % 4 === 0).map((w) => w.start_seconds),
     });
     type Got = {
       transcript: { text: string; words: Array<{ text: string }> };
-      beats: { beats: number[]; downbeats: number[] };
+      beats: { beat_seconds: number[]; downbeat_seconds: number[] };
       pages: Record<string, Record<string, unknown>>;
     };
     const stretch = await ok<Got>(client, 'media.get', {
       media_id: record.media_id,
       include: ['transcript', 'beats'],
-      from_seconds: 10.2,
-      to_seconds: 20,
+      start_seconds: 10.2,
+      end_seconds: 20,
       limit: 4,
     });
     // w10 still runs at 10.2; w20 starts at 20, outside.
@@ -858,12 +858,12 @@ describe('media and jobs without engines', () => {
       total: 50,
       next_offset: 4,
     });
-    expect(stretch.beats).toMatchObject({ beats: [11, 12, 13, 14], downbeats: [12] });
+    expect(stretch.beats).toMatchObject({ beat_seconds: [11, 12, 13, 14], downbeat_seconds: [12] });
     const last = await ok<Got>(client, 'media.get', {
       media_id: record.media_id,
       include: ['transcript'],
-      from_seconds: 10.2,
-      to_seconds: 20,
+      start_seconds: 10.2,
+      end_seconds: 20,
       offset: 8,
       limit: 4,
     });
@@ -1146,8 +1146,8 @@ describe('what results and errors say back', () => {
     const media = await fakeVideo('lyrics', 'm_aaaaaaaaaaaaaaaaaaaaaaaaly', 1280, 720);
     const words = ['one', 'two', 'three', 'four'].map((text, i) => ({
       text,
-      start: 1 + i * 0.5,
-      end: 1.4 + i * 0.5,
+      start_seconds: 1 + i * 0.5,
+      end_seconds: 1.4 + i * 0.5,
       confidence: 0.9,
     }));
     await env.runtime.media.saveAnalysis('lyrics', media, 'transcript', {
@@ -1198,19 +1198,25 @@ describe('what results and errors say back', () => {
         clip_id: added.clip_ids[0],
         segments: [
           {
-            start: 1,
-            end: 2,
+            start_seconds: 1,
+            end_seconds: 2,
             text: 'one two',
             words: [
               {
                 text: 'one',
-                start: 1,
-                end: 1.5,
+                start_seconds: 1,
+                end_seconds: 1.5,
                 confidence: 0.9,
                 timing_confidence: 0.8,
                 speaker: 0,
               },
-              { text: 'two', start: 1.5, end: 2, confidence: 0.7, timing_confidence: null },
+              {
+                text: 'two',
+                start_seconds: 1.5,
+                end_seconds: 2,
+                confidence: 0.7,
+                timing_confidence: null,
+              },
             ],
           },
         ],

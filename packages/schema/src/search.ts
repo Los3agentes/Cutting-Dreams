@@ -63,16 +63,12 @@ export const MediaSearchInput = z
       .min(0)
       .optional()
       .describe('Only media at most this long. Free'),
-    from_seconds: z
+    start_seconds: z
       .number()
       .min(0)
       .optional()
       .describe('Judge each media from this second on. Free'),
-    until_seconds: z
-      .number()
-      .min(0)
-      .optional()
-      .describe('Judge each media up to this second. Free'),
+    end_seconds: z.number().min(0).optional().describe('Judge each media up to this second. Free'),
     candidates: z
       .number()
       .int()
@@ -142,8 +138,8 @@ export const MediaSearchResult = z.object({
           media_id: MediaId,
           name: z.string(),
           kind: z.string(),
-          start: z.number().describe('Seconds where the match starts'),
-          end: z.number().describe('Seconds where it ends: the next keyframe or the passage end'),
+          start_seconds: z.number().describe('Where the match starts'),
+          end_seconds: z.number().describe('Where it ends: the next keyframe or the passage end'),
           peak_seconds: z.number(),
           peak_probability: z.number(),
           uri: z.string().optional().describe('looks: MCP resource, the picture at peak_seconds'),

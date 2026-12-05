@@ -49,8 +49,8 @@ export function noAudio(range: Range, why?: string): CfError {
       : 'Give a source with sound: media.get has_audio, or a timeline with audio clips',
     detail: {
       source: label,
-      ...(range.from !== undefined ? { from_seconds: range.from } : {}),
-      ...(range.until !== undefined ? { until_seconds: range.until } : {}),
+      ...(range.from !== undefined ? { start_seconds: range.from } : {}),
+      ...(range.until !== undefined ? { end_seconds: range.until } : {}),
     },
   });
 }
@@ -152,9 +152,9 @@ async function worker(args: string[], options: Common): Promise<unknown> {
 
 export interface SpeechProbabilities {
   model: string;
-  /** Seconds each probability covers; the first starts at `from`. */
+  /** Seconds each probability covers; the first starts at start_seconds. */
   frame_seconds: number;
-  from: number;
+  start_seconds: number;
   probabilities: number[];
 }
 
@@ -175,7 +175,7 @@ export async function speechProbabilities(
       frame_seconds: number;
       probabilities: number[];
     };
-    return { model: SPEECH_MODELS.vad.name, from: options.from ?? 0, ...out };
+    return { model: SPEECH_MODELS.vad.name, start_seconds: options.from ?? 0, ...out };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -186,20 +186,20 @@ export async function speechProbabilities(
  * from the first frame at or above `min` to the end of the last.
  */
 export function speechSpans(
-  p: Pick<SpeechProbabilities, 'frame_seconds' | 'from' | 'probabilities'>,
+  p: Pick<SpeechProbabilities, 'frame_seconds' | 'start_seconds' | 'probabilities'>,
   min: number,
-): Array<{ start: number; end: number }> {
-  const spans: Array<{ start: number; end: number }> = [];
-  const at = (i: number) => Math.round((p.from + i * p.frame_seconds) * 1000) / 1000;
+): Array<{ start_seconds: number; end_seconds: number }> {
+  const spans: Array<{ start_seconds: number; end_seconds: number }> = [];
+  const at = (i: number) => Math.round((p.start_seconds + i * p.frame_seconds) * 1000) / 1000;
   let open = -1;
   p.probabilities.forEach((v, i) => {
     if (v >= min && open < 0) open = i;
     if (v < min && open >= 0) {
-      spans.push({ start: at(open), end: at(i) });
+      spans.push({ start_seconds: at(open), end_seconds: at(i) });
       open = -1;
     }
   });
-  if (open >= 0) spans.push({ start: at(open), end: at(p.probabilities.length) });
+  if (open >= 0) spans.push({ start_seconds: at(open), end_seconds: at(p.probabilities.length) });
   return spans;
 }
 
@@ -228,7 +228,9 @@ export async function alignTranscriptWords(
     const list = join(dir, 'words.json');
     await writeFile(
       list,
-      JSON.stringify(words.map(({ text, start, end }) => ({ text, start, end }))),
+      JSON.stringify(
+        words.map((w) => ({ text: w.text, start: w.start_seconds, end: w.end_seconds })),
+      ),
     );
     const out = (await worker(['align', model, sound, list], options)) as {
       duration: number;
@@ -252,27 +254,36 @@ export function fitWords(
     return t
       ? {
           ...w,
-          start: clamp(t.start),
-          end: clamp(Math.max(t.start, t.end)),
+          start_seconds: clamp(t.start),
+          end_seconds: clamp(Math.max(t.start, t.end)),
           timing_confidence: t.score,
         }
-      : { ...w, start: clamp(w.start), end: clamp(w.end), timing_confidence: null };
+      : {
+          ...w,
+          start_seconds: clamp(w.start_seconds),
+          end_seconds: clamp(w.end_seconds),
+          timing_confidence: null,
+        };
   });
   // Unaligned words sit between the words around them, in order.
   for (let i = 0; i < out.length; i++) {
     const w = out[i] as AlignedWord;
     if (w.timing_confidence !== null) continue;
-    const lo = i > 0 ? (out[i - 1] as AlignedWord).end : 0;
+    const lo = i > 0 ? (out[i - 1] as AlignedWord).end_seconds : 0;
     let hi = duration;
     for (let k = i + 1; k < out.length; k++) {
       const next = out[k] as AlignedWord;
       if (next.timing_confidence !== null) {
-        hi = next.start;
+        hi = next.start_seconds;
         break;
       }
     }
-    const start = Math.min(Math.max(w.start, lo), hi);
-    out[i] = { ...w, start, end: Math.min(Math.max(w.end, start), hi) };
+    const start = Math.min(Math.max(w.start_seconds, lo), hi);
+    out[i] = {
+      ...w,
+      start_seconds: start,
+      end_seconds: Math.min(Math.max(w.end_seconds, start), hi),
+    };
   }
   return out;
 }

@@ -40,7 +40,9 @@ if (!ready && process.env.CUTTINGFLOOR_REQUIRE_ENGINES) {
 const ff = (args: string[]) => exec('ffmpeg', ['-v', 'error', '-y', ...args]);
 
 /** Stretches of sound louder than -45 dB in a file: where the test speech really is. */
-async function soundSpans(file: string): Promise<Array<{ start: number; end: number }>> {
+async function soundSpans(
+  file: string,
+): Promise<Array<{ start_seconds: number; end_seconds: number }>> {
   const { stderr } = await exec('ffmpeg', [
     '-hide_banner',
     '-i',
@@ -59,11 +61,11 @@ async function soundSpans(file: string): Promise<Array<{ start: number; end: num
     if (s) open = Math.max(0, Number(s[1]));
     if (e) quiet.push([open, Number(e[1])]);
   }
-  const spans: Array<{ start: number; end: number }> = [];
+  const spans: Array<{ start_seconds: number; end_seconds: number }> = [];
   for (let i = 0; i + 1 < quiet.length; i++) {
     spans.push({
-      start: (quiet[i] as [number, number])[1],
-      end: (quiet[i + 1] as [number, number])[0],
+      start_seconds: (quiet[i] as [number, number])[1],
+      end_seconds: (quiet[i + 1] as [number, number])[0],
     });
   }
   return spans;
@@ -75,7 +77,7 @@ describe.skipIf(!ready)('speech and sound facts', () => {
   let speech: string;
   let silent: string;
   let shifted: string;
-  let truth: Array<{ start: number; end: number }>;
+  let truth: Array<{ start_seconds: number; end_seconds: number }>;
 
   async function importFile(path: string): Promise<string> {
     const started = await ok<{ job_id?: string; media_id: string; hint?: string }>(
@@ -203,7 +205,7 @@ describe.skipIf(!ready)('speech and sound facts', () => {
     });
     expect(res.isError).toBe(false);
     const s = res.structured.speech as {
-      spans: Array<{ start: number; end: number }>;
+      spans: Array<{ start_seconds: number; end_seconds: number }>;
       probabilities: number[];
       frame_seconds: number;
       model: string;
@@ -212,8 +214,8 @@ describe.skipIf(!ready)('speech and sound facts', () => {
     expect(s.frame_seconds).toBeCloseTo(0.032, 3);
     expect(s.spans).toHaveLength(3);
     s.spans.forEach((span, i) => {
-      expect(Math.abs(span.start - (truth[i]?.start ?? 0))).toBeLessThan(0.15);
-      expect(Math.abs(span.end - (truth[i]?.end ?? 0))).toBeLessThan(0.25);
+      expect(Math.abs(span.start_seconds - (truth[i]?.start_seconds ?? 0))).toBeLessThan(0.15);
+      expect(Math.abs(span.end_seconds - (truth[i]?.end_seconds ?? 0))).toBeLessThan(0.25);
     });
     // Kept with the media: a range and another cut-off answer from it.
     const info = await ok<{ analyses: { speech: { frames: number } } }>(client, 'media.get', {
@@ -224,7 +226,7 @@ describe.skipIf(!ready)('speech and sound facts', () => {
       media_id: speech,
       kind: 'speech',
       min_probability: 0.5,
-      from_seconds: (truth[1]?.start ?? 0) - 0.3,
+      start_seconds: (truth[1]?.start_seconds ?? 0) - 0.3,
     });
     const later = (again.structured.speech as { spans: unknown[] }).spans;
     expect(later).toHaveLength(2);
@@ -253,8 +255,8 @@ describe.skipIf(!ready)('speech and sound facts', () => {
       kind: 'transcript',
       model: 'tiny',
       language: 'en',
-      from_seconds: 0,
-      until_seconds: 1,
+      start_seconds: 0,
+      end_seconds: 1,
       file: 'txt',
     });
     expect(part.isError).toBe(false);
@@ -281,7 +283,12 @@ describe.skipIf(!ready)('speech and sound facts', () => {
     expect(res.isError).toBe(false);
     const t = res.structured.transcript as {
       aligned_by: string;
-      words: Array<{ text: string; start: number; end: number; timing_confidence: number | null }>;
+      words: Array<{
+        text: string;
+        start_seconds: number;
+        end_seconds: number;
+        timing_confidence: number | null;
+      }>;
     };
     expect(t.aligned_by).toBe('wav2vec2-base-960h');
     // Whisper's tiny model can mishear espeak's voice ("Hello there" as "For load, add") and
@@ -300,18 +307,18 @@ describe.skipIf(!ready)('speech and sound facts', () => {
     let checked = 0;
     truth.forEach((span, i) => {
       const inside = t.words.filter((w) => {
-        const mid = (w.start + w.end) / 2;
-        return mid > span.start - 0.2 && mid < span.end + 0.2;
+        const mid = (w.start_seconds + w.end_seconds) / 2;
+        return mid > span.start_seconds - 0.2 && mid < span.end_seconds + 0.2;
       });
       const why = JSON.stringify({ phrase: i, span, words: t.words });
       expect(inside.length, why).toBeGreaterThan(0);
       const [first, last] = [inside[0], inside.at(-1)];
       if (first && head(first.text) === script[i]?.[0]) {
-        expect(Math.abs(first.start - span.start), why).toBeLessThan(0.1);
+        expect(Math.abs(first.start_seconds - span.start_seconds), why).toBeLessThan(0.1);
         checked += 1;
       }
       if (last && tail(last.text) === script[i]?.[1]) {
-        expect(Math.abs(last.end - span.end), why).toBeLessThan(0.15);
+        expect(Math.abs(last.end_seconds - span.end_seconds), why).toBeLessThan(0.15);
         checked += 1;
       }
     });
@@ -321,8 +328,11 @@ describe.skipIf(!ready)('speech and sound facts', () => {
     // No word reaches into the pauses.
     for (const w of t.words) {
       for (let i = 0; i + 1 < truth.length; i++) {
-        const gap = { start: (truth[i]?.end ?? 0) + 0.1, end: (truth[i + 1]?.start ?? 0) - 0.1 };
-        expect(w.end <= gap.start || w.start >= gap.end).toBe(true);
+        const gap = {
+          start_seconds: (truth[i]?.end_seconds ?? 0) + 0.1,
+          end_seconds: (truth[i + 1]?.start_seconds ?? 0) - 0.1,
+        };
+        expect(w.end_seconds <= gap.start_seconds || w.start_seconds >= gap.end_seconds).toBe(true);
       }
     }
   }, 300_000);
@@ -339,8 +349,8 @@ describe.skipIf(!ready)('speech and sound facts', () => {
     const pause = await job('media.analyze', {
       media_id: speech,
       kind: 'loudness',
-      from_seconds: (truth[0]?.end ?? 0) + 0.2,
-      until_seconds: (truth[1]?.start ?? 0) - 0.2,
+      start_seconds: (truth[0]?.end_seconds ?? 0) + 0.2,
+      end_seconds: (truth[1]?.start_seconds ?? 0) - 0.2,
     });
     const q = pause.structured.loudness as Record<string, number | null>;
     expect((q.rms_dbfs ?? 0) < (l.rms_dbfs ?? 0) - 15).toBe(true);
@@ -362,7 +372,7 @@ describe.skipIf(!ready)('speech and sound facts', () => {
     // A stretch of b against all of a, on b's own clock.
     const part = await job('media.correlate', {
       a: { media_id: speech },
-      b: { media_id: shifted, from_seconds: 2, until_seconds: 5 },
+      b: { media_id: shifted, start_seconds: 2, end_seconds: 5 },
       max_offset_seconds: 3,
     });
     expect(part.structured.offset_seconds as number).toBeCloseTo(-0.37, 2);
@@ -378,7 +388,7 @@ describe.skipIf(!ready)('speech and sound facts', () => {
     expect(none.structured.code).toBe('no_audio');
     expect(String(none.structured.message)).toContain(`b (media ${silent})`);
     const past = await call(client, 'media.correlate', {
-      a: { media_id: speech, from_seconds: 500 },
+      a: { media_id: speech, start_seconds: 500 },
       b: { media_id: shifted },
       max_offset_seconds: 1,
     });
@@ -395,7 +405,7 @@ describe.skipIf(!ready)('speech and sound facts', () => {
         media_id: speech,
         kind,
         min_probability: 0.5,
-        from_seconds: 500,
+        start_seconds: 500,
       });
       expect(late.structured.code).toBe('no_audio');
     }
@@ -409,7 +419,9 @@ describe.skipIf(!ready)('speech and sound facts', () => {
     });
     const f = (s: number) => Math.round(s * 25);
     // Cut in the middle of the second phrase.
-    const mid1 = Math.round((((truth[1]?.start ?? 0) + (truth[1]?.end ?? 0)) / 2) * 25);
+    const mid1 = Math.round(
+      (((truth[1]?.start_seconds ?? 0) + (truth[1]?.end_seconds ?? 0)) / 2) * 25,
+    );
     // A starts 1 s in and stops in the middle of the second phrase; B is the third phrase,
     // from the pause before it.
     const edit = await ok<{ timeline_id: string }>(client, 'edit.batch', {
@@ -431,8 +443,8 @@ describe.skipIf(!ready)('speech and sound facts', () => {
             track_id: 't1',
             media_id: speech,
             source: {
-              source_in_seconds: sec(f((truth[2]?.start ?? 0) - 0.4)),
-              source_out_seconds: sec(f((truth[2]?.end ?? 0) + 0.3)),
+              source_in_seconds: sec(f((truth[2]?.start_seconds ?? 0) - 0.4)),
+              source_out_seconds: sec(f((truth[2]?.end_seconds ?? 0) + 0.3)),
             },
           },
         },
@@ -446,22 +458,26 @@ describe.skipIf(!ready)('speech and sound facts', () => {
     });
     expect(res.isError).toBe(false);
     expect(res.structured.timeline_id).toBe(tl);
-    const spans = (res.structured.speech as { spans: Array<{ start: number; end: number }> }).spans;
-    expect(Math.abs((spans[0]?.start ?? 0) - ((truth[0]?.start ?? 0) + 1))).toBeLessThan(0.15);
+    const spans = (
+      res.structured.speech as { spans: Array<{ start_seconds: number; end_seconds: number }> }
+    ).spans;
+    expect(
+      Math.abs((spans[0]?.start_seconds ?? 0) - ((truth[0]?.start_seconds ?? 0) + 1)),
+    ).toBeLessThan(0.15);
     expect(spans).toHaveLength(3);
 
     const ranged = await job('media.analyze', {
       timeline_id: tl,
       kind: 'loudness',
-      from_seconds: 0,
-      until_seconds: 0.9,
+      start_seconds: 0,
+      end_seconds: 0.9,
     });
     // The first second is empty: the mix there is silence, measured, not an error.
     expect((ranged.structured.loudness as { integrated_lufs: null }).integrated_lufs).toBeNull();
     const past = await call(client, 'media.analyze', {
       timeline_id: tl,
       kind: 'loudness',
-      from_seconds: 500,
+      start_seconds: 500,
     });
     expect(past.structured.code).toBe('no_audio');
     expect(String(past.structured.message)).toContain(`timeline ${tl}`);
@@ -470,13 +486,15 @@ describe.skipIf(!ready)('speech and sound facts', () => {
     expect(words.isError).toBe(false);
     const heard = words.structured.transcript as {
       text: string;
-      from: number;
-      words: Array<{ text: string; start: number }>;
+      start_seconds: number;
+      words: Array<{ text: string; start_seconds: number }>;
     };
     expect(heard.text.toLowerCase()).toContain('hello');
     expect(heard.text.toLowerCase()).toContain('quick');
-    expect(heard.from).toBe(0);
-    expect(Math.abs((heard.words[0]?.start ?? 0) - ((truth[0]?.start ?? 0) + 1))).toBeLessThan(0.3);
+    expect(heard.start_seconds).toBe(0);
+    expect(
+      Math.abs((heard.words[0]?.start_seconds ?? 0) - ((truth[0]?.start_seconds ?? 0) + 1)),
+    ).toBeLessThan(0.3);
     expect(words.structured).not.toHaveProperty('summary');
 
     const qa = await job('qa.check', { timeline_id: tl, speech: { min_probability: 0.5 } });
@@ -542,7 +560,7 @@ describe('speech and sound facts: arguments and empty sources', () => {
     expect(sync.structured.code).toBe('no_audio');
     expect(String(sync.structured.message)).toContain(`a (timeline ${timeline})`);
     const range = await call(client, 'media.correlate', {
-      a: { timeline_id: timeline, from_seconds: 2, until_seconds: 1 },
+      a: { timeline_id: timeline, start_seconds: 2, end_seconds: 1 },
       b: { timeline_id: timeline },
       max_offset_seconds: 1,
     });

@@ -2250,8 +2250,8 @@ describe('transcripts', () => {
   // Ten words, each 0.4 s long with 0.1 s between, from 1 s.
   const words = Array.from({ length: 10 }, (_, i) => ({
     text: i === 4 ? 'end.' : `w${i}`,
-    start: 1 + i * 0.5,
-    end: 1 + i * 0.5 + 0.4,
+    start_seconds: 1 + i * 0.5,
+    end_seconds: 1 + i * 0.5 + 0.4,
   }));
   const facts = (id: string) => (id === AV ? { words } : undefined);
   const run = (doc: TimelineDoc, ...ops: BatchOp[]) =>
@@ -2290,8 +2290,8 @@ describe('transcripts', () => {
         in_clip: {
           clip_id: 'c5',
           segments: [
-            { start: 1, end: 2.9, text: 'w0 w1 w2 w3', words: words.slice(0, 4) },
-            { start: 3, end: 3.4, text: 'end.' },
+            { start_seconds: 1, end_seconds: 2.9, text: 'w0 w1 w2 w3', words: words.slice(0, 4) },
+            { start_seconds: 3, end_seconds: 3.4, text: 'end.' },
           ],
         },
       },
@@ -2358,13 +2358,13 @@ describe('transcripts', () => {
           clip_id: 'c5',
           segments: [
             {
-              start: 0.8,
-              end: 1.5,
+              start_seconds: 0.8,
+              end_seconds: 1.5,
               text: 'so I knew',
               words: [
-                { text: 'so', start: 0.8, end: 1 },
-                { text: 'I', start: 1.01, end: 1.03 },
-                { text: 'knew', start: 1.04, end: 1.5 },
+                { text: 'so', start_seconds: 0.8, end_seconds: 1 },
+                { text: 'I', start_seconds: 1.01, end_seconds: 1.03 },
+                { text: 'knew', start_seconds: 1.04, end_seconds: 1.5 },
               ],
             },
           ],
@@ -2392,9 +2392,9 @@ describe('transcripts', () => {
         in_clip: {
           clip_id: 'c5',
           segments: [
-            { start: 0, end: 1, text: 'before' },
-            { start: 1, end: 2.9, text: 'w0 w1 w2 w3' },
-            { start: 3, end: 3.4, text: 'end.' },
+            { start_seconds: 0, end_seconds: 1, text: 'before' },
+            { start_seconds: 1, end_seconds: 2.9, text: 'w0 w1 w2 w3' },
+            { start_seconds: 3, end_seconds: 3.4, text: 'end.' },
           ],
         },
       },
@@ -2421,7 +2421,10 @@ describe('transcripts', () => {
       tool: 'caption.add',
       args: {
         track_id: 't2',
-        in_clip: { clip_id: 'c5', segments: [{ start: 1.38, end: 2, text: 'Right at the cut' }] },
+        in_clip: {
+          clip_id: 'c5',
+          segments: [{ start_seconds: 1.38, end_seconds: 2, text: 'Right at the cut' }],
+        },
       },
     });
     doc = added.doc;

@@ -184,8 +184,8 @@ One row per semitone from C1 (32.7 Hz) to B9 (15.8 kHz), A4 = 440 Hz; brightness
         }
         const { plan } = await checkSound(rt, owner, {
           media_id: args.media_id,
-          from_seconds: from,
-          ...(args.until_seconds !== undefined ? { until_seconds: args.until_seconds } : {}),
+          start_seconds: from,
+          ...(args.until_seconds !== undefined ? { end_seconds: args.until_seconds } : {}),
         });
         if (plan.kind !== 'media') throw new CfError('bad_request', 'Not media');
         const duration = plan.sound.duration ?? from + MAX;

@@ -33,12 +33,12 @@ const MODEL_URL = (name: string) =>
 export interface TranscriptWord {
   text: string;
   /** Seconds in the media. */
-  start: number;
-  end: number;
+  start_seconds: number;
+  end_seconds: number;
   /** 0–1: how sure whisper is of the word. */
   confidence: number;
   /**
-   * 0–1: how clearly the word's letters were heard between start and end (forced alignment);
+   * 0–1: how clearly the word's letters were heard between start_seconds and end_seconds (forced alignment);
    * null when the times are whisper's own. Absent on transcripts made before alignment.
    */
   timing_confidence?: number | null;
@@ -51,8 +51,8 @@ export interface Transcript {
   /** The model that aligned word times to the sound; null when they are whisper's own. */
   aligned_by?: string | null;
   /** Media seconds transcribed, when only part of the media was; absent for all of it. */
-  from?: number;
-  until?: number | null;
+  start_seconds?: number;
+  end_seconds?: number | null;
   words: TranscriptWord[];
 }
 
@@ -214,8 +214,8 @@ export async function transcribe(
       const confidence = probs.length ? probs.reduce((a, b) => a + b, 0) / probs.length : 0;
       words.push({
         text,
-        start: seg.offsets.from / 1000,
-        end: seg.offsets.to / 1000,
+        start_seconds: seg.offsets.from / 1000,
+        end_seconds: seg.offsets.to / 1000,
         confidence: Math.round(confidence * 1000) / 1000,
       });
     }
@@ -238,8 +238,8 @@ export async function transcribe(
         })
       : words.map((w) => ({
           ...w,
-          start: clamp(w.start),
-          end: clamp(w.end),
+          start_seconds: clamp(w.start_seconds),
+          end_seconds: clamp(w.end_seconds),
           timing_confidence: null,
         }));
     const shift = (t: number) => Math.round((t + from) * 1000) / 1000;
@@ -248,9 +248,13 @@ export async function transcribe(
       language,
       text: words.map((w) => w.text).join(' '),
       aligned_by: align ? SPEECH_MODELS.align.name : null,
-      ...(ranged ? { from, until: options.until ?? null } : {}),
+      ...(ranged ? { start_seconds: from, end_seconds: options.until ?? null } : {}),
       words: ranged
-        ? timed.map((w) => ({ ...w, start: shift(w.start), end: shift(w.end) }))
+        ? timed.map((w) => ({
+            ...w,
+            start_seconds: shift(w.start_seconds),
+            end_seconds: shift(w.end_seconds),
+          }))
         : timed,
     };
   } finally {

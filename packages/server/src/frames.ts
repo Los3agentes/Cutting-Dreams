@@ -7,13 +7,13 @@ import { askJev } from './jev.ts';
 /** State names filled on every frame, which a caller's own entries may not take. */
 export const FRAME_NAMES = ['frame', 'previous', 'seconds_between'];
 
-export type JudgedFrame = { time: number; answers: Record<string, JudgeAnswer> };
+export type JudgedFrame = { at_seconds: number; answers: Record<string, JudgeAnswer> };
 
 export interface Sampling {
   every_seconds?: number | undefined;
   at_seconds?: number[] | undefined;
-  from_seconds?: number | undefined;
-  until_seconds?: number | undefined;
+  start_seconds?: number | undefined;
+  end_seconds?: number | undefined;
   with_previous?: boolean | undefined;
 }
 
@@ -27,8 +27,8 @@ export function sampleTimes(
   unit = 'media',
 ): { times: number[]; asked: number } {
   const step = args.every_seconds ?? 1;
-  const from = args.from_seconds ?? 0;
-  const to = Math.min(args.until_seconds ?? duration, duration);
+  const from = args.start_seconds ?? 0;
+  const to = Math.min(args.end_seconds ?? duration, duration);
   let times: number[] = [];
   if (!duration) times = [0];
   else if (args.at_seconds) times = [...new Set(args.at_seconds)].sort((a, b) => a - b);
@@ -41,7 +41,7 @@ export function sampleTimes(
   }
   if (!times.length) {
     throw new CfError('bad_request', `Nothing to sample between ${from} s and ${to} s`, {
-      hint: `The ${unit} runs ${duration} s; from_seconds must come before until_seconds`,
+      hint: `The ${unit} runs ${duration} s; start_seconds must come before end_seconds`,
     });
   }
   const asked = times.length - (args.with_previous && times.length > 1 ? 1 : 0);
@@ -50,7 +50,7 @@ export function sampleTimes(
       'limit_exceeded',
       `That samples ${asked} frames; a call takes up to ${JUDGE_LIMITS.frames}`,
       {
-        hint: `every_seconds ${Math.ceil(((to - from) / JUDGE_LIMITS.frames) * 100) / 100} covers it in one call, or split it with from_seconds and until_seconds`,
+        hint: `every_seconds ${Math.ceil(((to - from) / JUDGE_LIMITS.frames) * 100) / 100} covers it in one call, or split it with start_seconds and end_seconds`,
       },
     );
   }
@@ -109,7 +109,7 @@ export async function askFrames(options: {
         questions: options.questions,
         signal: options.signal,
       });
-      frames[i - first] = { time: t, answers };
+      frames[i - first] = { at_seconds: t, answers };
       options.onFrame(++done, frames.length);
     }
   };

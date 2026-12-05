@@ -3436,14 +3436,14 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       expect(seconds).toBeGreaterThan(2);
       expect(seconds).toBeLessThan(12);
       const info = await ok<{
-        transcript: { words: Array<{ text: string; start: number; end: number }> };
+        transcript: { words: Array<{ text: string; start_seconds: number; end_seconds: number }> };
       }>(client, 'media.get', { media_id: voice.media_id, include: ['transcript'] });
       const words = info.transcript.words;
       expect(words.map((w) => w.text)).toEqual(text.split(' '));
       for (let i = 1; i < words.length; i++) {
-        expect(words[i]?.start).toBeGreaterThanOrEqual(words[i - 1]?.start ?? 0);
+        expect(words[i]?.start_seconds).toBeGreaterThanOrEqual(words[i - 1]?.start_seconds ?? 0);
       }
-      expect(words.at(-1)?.end).toBeLessThanOrEqual(seconds + 0.25);
+      expect(words.at(-1)?.end_seconds).toBeLessThanOrEqual(seconds + 0.25);
       // Speech, not silence: loud enough to hear.
       const { stderr } = await exec('ffmpeg', [
         '-hide_banner',
@@ -4263,7 +4263,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         language: 'en',
       });
       const transcript = res.transcript as {
-        words: Array<{ text: string; start: number; end: number }>;
+        words: Array<{ text: string; start_seconds: number; end_seconds: number }>;
       };
       const text = transcript.words.map((w) => w.text.toLowerCase()).join(' ');
       expect(text).toMatch(/quick/);
@@ -4271,7 +4271,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       expect(text).toMatch(/dog/);
       const fox = transcript.words.find((w) => /fox/i.test(w.text));
       const quick = transcript.words.find((w) => /quick/i.test(w.text));
-      expect(fox && quick && fox.start > quick.start).toBe(true);
+      expect(fox && quick && fox.start_seconds > quick.start_seconds).toBe(true);
       const info = await ok<{ analyses: { transcript: { words: number } } }>(client, 'media.get', {
         media_id: media.media_id,
       });
@@ -4282,8 +4282,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       for (let i = 0; i < transcript.words.length; i += 3) {
         const group = transcript.words.slice(i, i + 3);
         segments.push({
-          start: group[0]?.start ?? 0,
-          end: group[group.length - 1]?.end ?? 0,
+          start_seconds: group[0]?.start_seconds ?? 0,
+          end_seconds: group[group.length - 1]?.end_seconds ?? 0,
           text: group.map((w) => w.text).join(' '),
           words: group,
         });
@@ -4356,13 +4356,13 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         min_seconds: 0.5,
       });
       const spans = (r: Record<string, unknown>) =>
-        r.silences as Array<{ start: number; end: number }>;
+        r.silences as Array<{ start_seconds: number; end_seconds: number }>;
       // At -50 dB only the gap is quiet; at -20 dB the quieter tone counts too.
       expect(spans(loose)).toHaveLength(1);
-      expect(spans(loose)[0]?.start).toBeCloseTo(2, 0);
-      expect(spans(strict).at(-1)?.end).toBeGreaterThan(4.5);
+      expect(spans(loose)[0]?.start_seconds).toBeCloseTo(2, 0);
+      expect(spans(strict).at(-1)?.end_seconds).toBeGreaterThan(4.5);
       const cuts = await analyze({ media_id: media.media_id, kind: 'scenes', threshold: 10 });
-      expect((cuts.scenes as number[]).some((t) => Math.abs(t - 2.5) < 0.1)).toBe(true);
+      expect((cuts.scene_seconds as number[]).some((t) => Math.abs(t - 2.5) < 0.1)).toBe(true);
       const missing = await call(client, 'media.analyze', {
         media_id: media.media_id,
         kind: 'silence',
@@ -4382,10 +4382,10 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       ]);
       const media = await importMedia({ path: join(env.mediaDir, 'clicks.wav') });
       const res = await analyze({ media_id: media.media_id, kind: 'beats' });
-      const beats = res.beats as { bpm: number; beats: number[] };
+      const beats = res.beats as { bpm: number; beat_seconds: number[] };
       expect(beats.bpm).toBeGreaterThan(117);
       expect(beats.bpm).toBeLessThan(123);
-      const inside = beats.beats.filter((t) => t > 1 && t < 9);
+      const inside = beats.beat_seconds.filter((t) => t > 1 && t < 9);
       expect(
         inside.every((t) => Math.abs((t - 0.25) / 0.5 - Math.round((t - 0.25) / 0.5)) * 0.5 < 0.05),
       ).toBe(true);
@@ -4442,14 +4442,14 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         media_id: pan.media_id,
         kind: 'track',
         region: { at_seconds: 0, x: 0.35, y: 0.25, w: 0.3, h: 0.5 },
-        until_seconds: 2,
+        end_seconds: 2,
       });
       const points = (
-        tracked.track as { points: Array<{ time: number; y: number; found: boolean }> }
+        tracked.track as { points: Array<{ at_seconds: number; y: number; found: boolean }> }
       ).points;
       expect(points.length).toBeGreaterThan(40);
       const first = points[0];
-      const later = points.find((p) => p.time >= 1.9);
+      const later = points.find((p) => p.at_seconds >= 1.9);
       // 2 s × 60 px = 120 px of 360 is a third of the frame.
       expect(first && later && first.y - later.y).toBeGreaterThan(0.2);
       expect(first && later && first.y - later.y).toBeLessThan(0.45);
@@ -4500,9 +4500,9 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       ]);
       const media = await importMedia({ path: join(env.mediaDir, 'accents.wav') });
       const res = await measure({ media_id: media.media_id, kind: 'beats' });
-      const beats = res.beats as { beats: number[]; strengths: number[] };
-      expect(beats.strengths).toHaveLength(beats.beats.length);
-      const inside = beats.beats.map((t, i) => ({ t, s: beats.strengths[i] as number }));
+      const beats = res.beats as { beat_seconds: number[]; strengths: number[] };
+      expect(beats.strengths).toHaveLength(beats.beat_seconds.length);
+      const inside = beats.beat_seconds.map((t, i) => ({ t, s: beats.strengths[i] as number }));
       const bar = (t: number) => {
         const d = (((t - 0.25) % 2) + 2) % 2;
         return Math.min(d, 2 - d);
@@ -4514,13 +4514,13 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         Math.max(...plain.map((b) => b.s)),
       );
       // Paged from media.get, strengths stay beside their beats.
-      const page = await ok<{ beats: { beats: number[]; strengths: number[] } }>(
+      const page = await ok<{ beats: { beat_seconds: number[]; strengths: number[] } }>(
         client,
         'media.get',
-        { media_id: media.media_id, include: ['beats'], from_seconds: 4, to_seconds: 8 },
+        { media_id: media.media_id, include: ['beats'], start_seconds: 4, end_seconds: 8 },
       );
       expect(page.beats.strengths).toEqual(
-        page.beats.beats.map((t) => beats.strengths[beats.beats.indexOf(t)]),
+        page.beats.beat_seconds.map((t) => beats.strengths[beats.beat_seconds.indexOf(t)]),
       );
     }, 300_000);
 
@@ -4551,19 +4551,19 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         kind: 'transcript',
         model: 'tiny',
         language: 'en',
-        from_seconds: from,
+        start_seconds: from,
       });
       const t = res.transcript as {
-        from: number;
-        until: number | null;
-        words: Array<{ text: string; start: number }>;
+        start_seconds: number;
+        end_seconds: number | null;
+        words: Array<{ text: string; start_seconds: number }>;
       };
-      expect(t.from).toBe(from);
-      expect(t.until).toBeNull();
+      expect(t.start_seconds).toBe(from);
+      expect(t.end_seconds).toBeNull();
       const text = t.words.map((w) => w.text.toLowerCase()).join(' ');
       expect(text).toMatch(/box/);
       expect(text).not.toMatch(/fox/);
-      expect(t.words.every((w) => w.start >= from - 0.05)).toBe(true);
+      expect(t.words.every((w) => w.start_seconds >= from - 0.05)).toBe(true);
     }, 600_000);
 
     it('tells two voices apart, and gives each transcript word its speaker', async () => {
@@ -4607,7 +4607,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const res = await measure({ media_id: media.media_id, kind: 'speakers', speakers: 2 });
       const speakers = res.speakers as {
         speakers: number;
-        turns: Array<{ start: number; end: number; speaker: number }>;
+        turns: Array<{ start_seconds: number; end_seconds: number; speaker: number }>;
       };
       expect(speakers.speakers).toBe(2);
       // Turn starts: 0, then after each line and its 0.8 s pause.
@@ -4616,7 +4616,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           i ? [...acc, (acc[i - 1] as number) + (durations[i - 1] as number) + 0.8] : [0],
         [],
       );
-      const who = (t: number) => speakers.turns.find((x) => x.start <= t && x.end >= t)?.speaker;
+      const who = (t: number) =>
+        speakers.turns.find((x) => x.start_seconds <= t && x.end_seconds >= t)?.speaker;
       const mids = starts.map((s, i) => s + (durations[i] as number) / 2);
       expect(mids.map(who)).toEqual([0, 1, 0, 1]);
 
@@ -4628,7 +4629,12 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       });
       const got = await ok<{
         transcript: {
-          words: Array<{ text: string; start: number; end: number; speaker: number | null }>;
+          words: Array<{
+            text: string;
+            start_seconds: number;
+            end_seconds: number;
+            speaker: number | null;
+          }>;
         };
       }>(client, 'media.get', { media_id: media.media_id, include: ['transcript'] });
       const of = (re: RegExp) => got.transcript.words.find((w) => re.test(w.text))?.speaker;
@@ -4656,7 +4662,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const res = await measure({ media_id: media.media_id, kind: 'voice' });
       const voice = res.voice as {
         summary: { pitch_hz: { median: number; p10: number; p90: number }; words: number | null };
-        frames: Array<{ time: number; pitch_hz: number | null }>;
+        frames: Array<{ at_seconds: number; pitch_hz: number | null }>;
       };
       expect(voice.summary.pitch_hz.p10).toBeCloseTo(220, -1);
       expect(voice.summary.pitch_hz.p90).toBeCloseTo(330, -1);
@@ -4667,13 +4673,13 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const tl = await measure({
         timeline_id,
         kind: 'voice',
-        from_seconds: 2.4,
-        until_seconds: 4.5,
+        start_seconds: 2.4,
+        end_seconds: 4.5,
       });
       const frames = (tl.voice as typeof voice).frames;
       // 2.4 s is frame 60 at 25 fps; a range starts on the frame it falls in.
-      expect(frames[0]?.time).toBeCloseTo(2.4, 2);
-      const at = (t: number) => frames.find((f) => Math.abs(f.time - t) < 0.051)?.pitch_hz;
+      expect(frames[0]?.at_seconds).toBeCloseTo(2.4, 2);
+      const at = (t: number) => frames.find((f) => Math.abs(f.at_seconds - t) < 0.051)?.pitch_hz;
       expect(at(2.7)).toBeCloseTo(220, -1);
       expect(at(4.2)).toBeCloseTo(330, -1);
     }, 300_000);
@@ -4723,7 +4729,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const series = await measure({ media_id: media.media_id, kind: 'picture' });
       const cols = (series.picture as { columns: Record<string, number[]> }).columns;
       const flash = cols.yavg?.indexOf(Math.max(...(cols.yavg ?? []))) as number;
-      expect(cols.time?.[flash]).toBeCloseTo(1, 2);
+      expect(cols.at_seconds?.[flash]).toBeCloseTo(1, 2);
       expect(cols.ydif?.[flash]).toBeGreaterThan(100);
       expect(cols.ydif?.[flash + 2]).toBeLessThan(5);
       const piece = await ok<{
@@ -4732,11 +4738,11 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       }>(client, 'media.get', {
         media_id: media.media_id,
         include: ['picture'],
-        from_seconds: 0.9,
-        to_seconds: 1.1,
+        start_seconds: 0.9,
+        end_seconds: 1.1,
       });
-      expect(piece.picture.columns.time?.length).toBe(piece.pages.picture?.returned);
-      expect(piece.picture.columns.time?.every((t) => t > 0.9 && t < 1.1)).toBe(true);
+      expect(piece.picture.columns.at_seconds?.length).toBe(piece.pages.picture?.returned);
+      expect(piece.picture.columns.at_seconds?.every((t) => t > 0.9 && t < 1.1)).toBe(true);
 
       // The same in an edit placed 2 s in, grade included: a grey effect leaves no colour.
       const { timeline_id, clip_id } = await laid(media.media_id, 50, 'video');
@@ -4763,13 +4769,13 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const tlSeries = await measure({
         timeline_id,
         kind: 'picture',
-        from_seconds: 2.4,
-        until_seconds: 3.5,
+        start_seconds: 2.4,
+        end_seconds: 3.5,
       });
       const tc = (tlSeries.picture as { columns: Record<string, number[]> }).columns;
       const peak = tc.yavg?.indexOf(Math.max(...(tc.yavg ?? []))) as number;
-      expect(tc.time?.[0]).toBeCloseTo(2.4, 2);
-      expect(tc.time?.[peak]).toBeCloseTo(3, 2);
+      expect(tc.at_seconds?.[0]).toBeCloseTo(2.4, 2);
+      expect(tc.at_seconds?.[peak]).toBeCloseTo(3, 2);
     }, 600_000);
 
     it('finds faces and cuts in an edit as it renders', async () => {
@@ -4793,11 +4799,12 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const face = await importMedia({ path: join(m, 'face2.mp4') });
       const { timeline_id } = await laid(face.media_id, 25, 'video');
       const found = await measure({ timeline_id, kind: 'faces' });
-      const frames = (found.faces as { frames: Array<{ time: number; faces: unknown[] }> }).frames;
-      expect(frames.filter((f) => f.time < 0.9 && f.faces.length)).toHaveLength(0);
-      expect(frames.filter((f) => f.time > 1.1 && f.faces.length).length).toBeGreaterThan(4);
+      const frames = (found.faces as { frames: Array<{ at_seconds: number; faces: unknown[] }> })
+        .frames;
+      expect(frames.filter((f) => f.at_seconds < 0.9 && f.faces.length)).toHaveLength(0);
+      expect(frames.filter((f) => f.at_seconds > 1.1 && f.faces.length).length).toBeGreaterThan(4);
       const cuts = await measure({ timeline_id, kind: 'scenes', threshold: 10 });
-      expect((cuts.scenes as number[]).some((t) => Math.abs(t - 1) < 0.1)).toBe(true);
+      expect((cuts.scene_seconds as number[]).some((t) => Math.abs(t - 1) < 0.1)).toBe(true);
       const sound = await call(client, 'media.analyze', { timeline_id, kind: 'beats' });
       expect(sound.structured.code).toBe('bad_request');
     }, 300_000);
@@ -5004,11 +5011,11 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const result = done.result as {
         frames: number;
         summary: Record<string, unknown>;
-        look: { frames: Array<{ time: number; answers: Record<string, unknown> }> };
+        look: { frames: Array<{ at_seconds: number; answers: Record<string, unknown> }> };
       };
       // Times 0, 1 and 2: the first is shown only as `previous`, so two frames are asked.
       expect(result.frames).toBe(2);
-      expect(result.look.frames.map((f) => f.time)).toEqual([1, 2]);
+      expect(result.look.frames.map((f) => f.at_seconds)).toEqual([1, 2]);
       expect(result.look.frames[0]?.answers).toEqual({
         bars: { noul: 0.81 },
         kind: { choice: 'bars', probabilities: { bars: 0.9, none: 0.1 }, confidence: 0.8 },
@@ -5016,8 +5023,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         clock: { box: { x: 0.2, y: 0.1, w: 0.4, h: 0.4 }, confidence: 0.9 },
       });
       expect(result.summary).toMatchObject({
-        bars: { yes_at: [{ from: 1, to: 2 }] },
-        kind: { spans: [{ choice: 'bars', from: 1, to: 2 }] },
+        bars: { yes_at: [{ start_seconds: 1, end_seconds: 2 }] },
+        kind: { spans: [{ choice: 'bars', start_seconds: 1, end_seconds: 2 }] },
       });
 
       // What Jev received: the key only in its header, the preview header, the pinned model,
@@ -5258,11 +5265,15 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         questions: { bars: { type: 'noul', instructions: 'Is `frame` a test pattern?' } },
       });
       const done = (await waitJob(started.job_id)) as {
-        result: { timeline_id: string; frames: number; look: { frames: Array<{ time: number }> } };
+        result: {
+          timeline_id: string;
+          frames: number;
+          look: { frames: Array<{ at_seconds: number }> };
+        };
       };
       expect(done.result.timeline_id).toBe(added.timeline_id);
       expect(done.result.frames).toBe(3);
-      expect(done.result.look.frames.map((f) => f.time)).toEqual([1, 3, 5]);
+      expect(done.result.look.frames.map((f) => f.at_seconds)).toEqual([1, 3, 5]);
     }, 120_000);
 
     it('media.seek finds the stretches that match, in media and in an edit as it renders', async () => {
@@ -5291,7 +5302,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       seen.length = 0;
       const started = await ok<{ job_id: string }>(c, 'media.seek', {
         media_id: media.media_id,
-        from_seconds: 0.25,
+        start_seconds: 0.25,
         every_seconds: 0.5,
         criteria: {
           black: 'the picture is black',
@@ -5309,15 +5320,15 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         matches: Record<
           string,
           Array<{
-            start: number;
-            end: number;
+            start_seconds: number;
+            end_seconds: number;
             peak_seconds: number;
             peak_probability: number;
             frame: number;
             uri: string;
           }>
         >;
-        samples: Array<{ seconds: number; probabilities: Record<string, number> }>;
+        samples: Array<{ at_seconds: number; probabilities: Record<string, number> }>;
       };
       const done = (await waitJob(started.job_id)) as { result?: Seek };
       const result = done.result as Seek;
@@ -5333,8 +5344,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         criteria: { true: 'a black screen', false: 'anything you can see' },
       });
       const run = {
-        start: 2.25,
-        end: 3.75,
+        start_seconds: 2.25,
+        end_seconds: 3.75,
         peak_seconds: 2.25,
         peak_probability: 0.93,
         uri: `video://media/${media.media_id}/frames/56.webp`,
@@ -5342,11 +5353,11 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       expect(result.matches.black).toEqual([run]);
       expect(result.matches.named).toEqual([run]);
       expect(result.matches.bars).toEqual([
-        expect.objectContaining({ start: 0.25, end: 5.75, peak_probability: 0.81 }),
+        expect.objectContaining({ start_seconds: 0.25, end_seconds: 5.75, peak_probability: 0.81 }),
       ]);
       expect(result.samples).toHaveLength(12);
       expect(result.samples[4]).toEqual({
-        seconds: 2.25,
+        at_seconds: 2.25,
         probabilities: { black: 0.93, named: 0.93, bars: 0.81 },
       });
       // A higher cut-off finds nothing for bars.
@@ -5402,8 +5413,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         matches: {
           gap: [
             {
-              start: 2.5,
-              end: 2.5,
+              start_seconds: 2.5,
+              end_seconds: 2.5,
               uri: `video://timeline/${cut.timeline_id}/frames/62.webp`,
             },
           ],
@@ -5452,7 +5463,10 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       type Found = {
         searched: boolean;
         estimate: { judgments: number };
-        matches: Record<string, Array<{ media_id: string; start: number; end: number }>>;
+        matches: Record<
+          string,
+          Array<{ media_id: string; start_seconds: number; end_seconds: number }>
+        >;
         judged: string[];
         skipped: Array<{ media_id: string; reason: string }>;
       };
@@ -5476,7 +5490,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       expect(found.estimate.judgments).toBeGreaterThanOrEqual(4);
       expect(found.estimate.judgments).toBeLessThan(14);
       expect(found.matches.black).toEqual([
-        expect.objectContaining({ media_id: media.media_id, start: 12, end: 15 }),
+        expect.objectContaining({ media_id: media.media_id, start_seconds: 12, end_seconds: 15 }),
       ]);
     }, 180_000);
   });

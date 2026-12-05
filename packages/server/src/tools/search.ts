@@ -70,22 +70,25 @@ export interface Passage {
 
 /** A transcript's words in passages of about PASSAGE_SECONDS, within [from, until). */
 export function passages(
-  list: Array<{ text: string; start: number; end: number }>,
+  list: Array<{ text: string; start_seconds: number; end_seconds: number }>,
   from = 0,
   until = Number.POSITIVE_INFINITY,
 ): Passage[] {
   const out: Passage[] = [];
   let cur: Passage | null = null;
   for (const w of list) {
-    if (w.end <= from || w.start >= until) continue;
+    if (w.end_seconds <= from || w.start_seconds >= until) continue;
     // A passage ends before it runs long, and at a pause: speech either side of one is apart.
-    if (cur && (w.end - cur.start > PASSAGE_SECONDS || w.start - cur.end > PASSAGE_PAUSE)) {
+    if (
+      cur &&
+      (w.end_seconds - cur.start > PASSAGE_SECONDS || w.start_seconds - cur.end > PASSAGE_PAUSE)
+    ) {
       out.push(cur);
       cur = null;
     }
-    if (!cur) cur = { start: w.start, end: w.end, text: w.text.trim() };
+    if (!cur) cur = { start: w.start_seconds, end: w.end_seconds, text: w.text.trim() };
     else {
-      cur.end = w.end;
+      cur.end = w.end_seconds;
       cur.text += ` ${w.text.trim()}`;
     }
     if (cur.end - cur.start >= PASSAGE_SECONDS / 2 && /[.?!]$/.test(w.text.trim())) {
@@ -142,8 +145,8 @@ function runs(
     if (!open) return;
     out.push({
       ...base,
-      start: open.start,
-      end: open.end,
+      start_seconds: open.start,
+      end_seconds: open.end,
       peak_seconds: open.best.start,
       peak_probability: open.best.p,
       ...open.best.peak(),
@@ -178,7 +181,7 @@ export function registerSearchTools(server: McpServer, deps: ServerDeps): void {
       title: 'Search media by natural language',
       description: [
         "Find moments across all the user's media from what you describe in plain words: media.seek across every file instead of one. looks criteria are judged on pictures: each keyframe of every video (a new keyframe wherever the picture changes, at least every 10 s, picked when the media was indexed) and each image. says criteria are judged on ~30 s passages of transcripts the media already has. You get matches per criterion across files (media, start, end, best moment and its picture), most probable first.",
-        'SIZE. Each keyframe or passage judged is one judgment, however many criteria (up to 32) it carries; searching spends no credits, but judgments take time. Images take 1 each; a 10-minute video about 50 to 260 by how much its picture changes. Every file the search keeps adds to it, so narrow first: kind, media_ids, from, name_contains, duration and from/until_seconds cut what is judged before anything is. candidates keeps the N media whose pictures look most like looks by local similarity, far quicker, though it can drop media where the thing is small or brief. Ask everything you are looking for in one call.',
+        'SIZE. Each keyframe or passage judged is one judgment, however many criteria (up to 32) it carries; searching spends no credits, but judgments take time. Images take 1 each; a 10-minute video about 50 to 260 by how much its picture changes. Every file the search keeps adds to it, so narrow first: kind, media_ids, from, name_contains, duration and from/end_seconds cut what is judged before anything is. candidates keeps the N media whose pictures look most like looks by local similarity, far quicker, though it can drop media where the thing is small or brief. Ask everything you are looking for in one call.',
         'A search estimated over 200 judgments is not run: the result has searched false, the estimate (judgments, by kind, the largest media) and what the filters could cut. Tell the user how big it is and run it again with cost_override once they agree.',
         'HOW TO WRITE CRITERIA. As for media.seek: say what a matching picture shows or what the speech says, one judgment each, with {instructions, criteria: {true, false}} examples for accuracy. Pictures are judged at about 512 px, so small detail (a logo in a corner, fine print) can be missed.',
         'skipped lists media the filters kept that were not judged, and why (still indexing after import, no transcript, outside candidates): not found there is not the same as not there. Long-running: returns a task, or a job_id for job.get.',
@@ -213,8 +216,8 @@ export function registerSearchTools(server: McpServer, deps: ServerDeps): void {
         const existing = await store.findIdempotent(owner, 'media.search', args.idempotency_key);
         if (existing) return jobReply(existing, ctx);
       }
-      const from = args.from_seconds ?? 0;
-      const until = args.until_seconds ?? Number.POSITIVE_INFINITY;
+      const from = args.start_seconds ?? 0;
+      const until = args.end_seconds ?? Number.POSITIVE_INFINITY;
       const wantLooks = Object.keys(looks).length > 0;
       const wantSays = Object.keys(says).length > 0;
 
@@ -463,11 +466,11 @@ export function registerSearchTools(server: McpServer, deps: ServerDeps): void {
               (a, b) =>
                 b.peak_probability - a.peak_probability ||
                 a.name.localeCompare(b.name) ||
-                a.start - b.start,
+                a.start_seconds - b.start_seconds,
             );
             for (const m of list) {
-              m.start = round(m.start);
-              m.end = round(m.end);
+              m.start_seconds = round(m.start_seconds);
+              m.end_seconds = round(m.end_seconds);
               m.peak_seconds = round(m.peak_seconds);
               m.peak_probability = round(m.peak_probability);
             }
@@ -497,7 +500,7 @@ export function warning(estimate: Result['estimate'], args: Input): string {
     args.min_duration_seconds === undefined &&
       args.max_duration_seconds === undefined &&
       'duration',
-    args.from_seconds === undefined && args.until_seconds === undefined && 'from/until_seconds',
+    args.start_seconds === undefined && args.end_seconds === undefined && 'from/end_seconds',
     args.candidates === undefined && args.looks && 'candidates',
   ].filter(Boolean);
   return [

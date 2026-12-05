@@ -372,7 +372,7 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
         // Cut facts name the transcript words clip edges cut through, from each media's own.
         const words = new Map<
           string,
-          Array<{ text: string; start: number; end: number; confidence: number }>
+          Array<{ text: string; start_seconds: number; end_seconds: number; confidence: number }>
         >();
         if (args.speech) {
           const ids = new Set(

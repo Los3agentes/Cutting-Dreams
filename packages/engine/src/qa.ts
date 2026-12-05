@@ -337,16 +337,16 @@ function edgeWord(
   // Forward, the clip starts at `in` and ends at in + span; reversed, the other way round.
   const ticks = (edge === 'in') !== reverse ? first : last;
   const at = ticks / TICKS_PER_SECOND;
-  const w = list.find((x) => x.start < at && at < x.end);
+  const w = list.find((x) => x.start_seconds < at && at < x.end_seconds);
   if (!w) return null;
   // An out plays the part of the word before the edge; an in, the part after it.
   const forwardOut = (edge === 'out') !== reverse;
   const round = (x: number) => Math.round(x * 1000) / 1000;
   return {
     text: w.text,
-    start: w.start,
-    end: w.end,
+    start: w.start_seconds,
+    end: w.end_seconds,
     at: round(at),
-    seconds_cut: round(forwardOut ? w.end - at : at - w.start),
+    seconds_cut: round(forwardOut ? w.end_seconds - at : at - w.start_seconds),
   };
 }

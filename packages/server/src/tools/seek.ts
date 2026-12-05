@@ -67,19 +67,19 @@ export function seekMatches(
         }
         const run = runs.at(-1);
         if (open && run) {
-          run.end = f.time;
+          run.end = f.at_seconds;
           if (p(f, name) > p(run.peak, name)) run.peak = f;
-        } else runs.push({ start: f.time, end: f.time, peak: f });
+        } else runs.push({ start: f.at_seconds, end: f.at_seconds, peak: f });
         open = true;
       }
       return [
         name,
         runs.map((r) => ({
-          start: r.start,
-          end: r.end,
-          peak_seconds: r.peak.time,
+          start_seconds: r.start,
+          end_seconds: r.end,
+          peak_seconds: r.peak.at_seconds,
           peak_probability: p(r.peak, name),
-          ...locate(r.peak.time),
+          ...locate(r.peak.at_seconds),
         })),
       ];
     }),
@@ -269,7 +269,9 @@ export function registerSeekTools(server: McpServer, deps: ServerDeps): void {
                     Object.entries(seekMatches(ids, frames, args.min_probability, locate)).map(
                       ([id, runs]) => [
                         id,
-                        least === undefined ? runs : runs.filter((r) => r.end - r.start >= least),
+                        least === undefined
+                          ? runs
+                          : runs.filter((r) => r.end_seconds - r.start_seconds >= least),
                       ],
                     ),
                   ),
@@ -278,7 +280,7 @@ export function registerSeekTools(server: McpServer, deps: ServerDeps): void {
             ...(wants('samples')
               ? {
                   samples: frames.map((f) => ({
-                    seconds: f.time,
+                    at_seconds: f.at_seconds,
                     probabilities: Object.fromEntries(
                       ids.map((id) => [
                         id,

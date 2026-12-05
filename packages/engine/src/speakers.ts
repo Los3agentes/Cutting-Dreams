@@ -25,8 +25,8 @@ export const SPEAKER_MODELS = {
 
 export interface SpeakerTurn {
   /** Media seconds. */
-  start: number;
-  end: number;
+  start_seconds: number;
+  end_seconds: number;
   /** 0 for the first voice heard, 1 for the next new one, and so on. */
   speaker: number;
   /** 0–1: how close this stretch's voice sits to its speaker's others. */
@@ -40,8 +40,8 @@ export interface Speakers {
   cluster_threshold: number | null;
   speakers: number;
   turns: SpeakerTurn[];
-  from?: number;
-  until?: number | null;
+  start_seconds?: number;
+  end_seconds?: number | null;
 }
 
 /** Parses the tool's lines: "0.470 -- 8.384 speaker_00 confidence=0.370". */
@@ -54,8 +54,8 @@ export function parseTurns(text: string): Array<Omit<SpeakerTurn, 'speaker'> & {
       );
     if (!m) continue;
     out.push({
-      start: Number(m[1]),
-      end: Number(m[2]),
+      start_seconds: Number(m[1]),
+      end_seconds: Number(m[2]),
       label: m[3] as string,
       confidence: m[4] === undefined ? null : Number(m[4]),
     });
@@ -69,13 +69,15 @@ export function numberSpeakers(
   shift = 0,
 ): SpeakerTurn[] {
   const order = new Map<string, number>();
-  const sorted = [...turns].sort((a, b) => a.start - b.start || a.end - b.end);
+  const sorted = [...turns].sort(
+    (a, b) => a.start_seconds - b.start_seconds || a.end_seconds - b.end_seconds,
+  );
   const r3 = (t: number) => Math.round(t * 1000) / 1000;
   return sorted.map((t) => {
     if (!order.has(t.label)) order.set(t.label, order.size);
     return {
-      start: r3(t.start + shift),
-      end: r3(t.end + shift),
+      start_seconds: r3(t.start_seconds + shift),
+      end_seconds: r3(t.end_seconds + shift),
       speaker: order.get(t.label) as number,
       confidence: t.confidence,
     };
@@ -175,7 +177,7 @@ export async function diarize(
       speakers: new Set(turns.map((t) => t.speaker)).size,
       turns,
       ...(options.from !== undefined || options.until !== undefined
-        ? { from: options.from ?? 0, until: options.until ?? null }
+        ? { start_seconds: options.from ?? 0, end_seconds: options.until ?? null }
         : {}),
     };
   } finally {
@@ -188,16 +190,16 @@ export async function diarize(
  * (outside the stretch diarised, or a word in a gap).
  */
 export function wordSpeakers(
-  words: Array<{ start: number; end: number }>,
+  words: Array<{ start_seconds: number; end_seconds: number }>,
   turns: SpeakerTurn[],
 ): Array<number | null> {
   return words.map((w) => {
     const share = new Map<number, number>();
-    const lo = w.start;
-    const hi = Math.max(w.end, w.start + 1e-3);
+    const lo = w.start_seconds;
+    const hi = Math.max(w.end_seconds, w.start_seconds + 1e-3);
     for (const t of turns) {
-      if (t.start >= hi) break;
-      const o = Math.min(hi, t.end) - Math.max(lo, t.start);
+      if (t.start_seconds >= hi) break;
+      const o = Math.min(hi, t.end_seconds) - Math.max(lo, t.start_seconds);
       if (o > 0) share.set(t.speaker, (share.get(t.speaker) ?? 0) + o);
     }
     let best: number | null = null;

@@ -92,7 +92,7 @@ export function checkHearingSize(args: HearingArgs, seconds: number): void {
     throw new CfError(
       'limit_exceeded',
       `${args.kind} reads up to ${most} s of sound a call; this range is ${Math.round(seconds)} s`,
-      { hint: `Give from_seconds and until_seconds at most ${most} s apart` },
+      { hint: `Give start_seconds and end_seconds at most ${most} s apart` },
     );
   }
   const cap = (HEARING_LIMITS.steps as Record<string, number>)[args.kind];
@@ -150,7 +150,7 @@ export async function measureHearing(
       onsets: {
         every_seconds: step,
         threshold_db: threshold,
-        onsets: onsets.map((o) => ({ ...o, time: at(o.time) })),
+        onsets: onsets.map((o) => ({ ...o, at_seconds: at(o.at_seconds) })),
       },
     };
   }
@@ -182,7 +182,11 @@ export async function measureHearing(
         ...(args.tempo !== undefined
           ? { tempo: args.tempo, first_bar_seconds: args.first_bar_seconds ?? 0 }
           : {}),
-        notes: notes.map((n) => ({ ...n, start: at(n.start), end: at(n.end) })),
+        notes: notes.map((n) => ({
+          ...n,
+          start_seconds: at(n.start_seconds),
+          end_seconds: at(n.end_seconds),
+        })),
       },
     };
   }
@@ -198,7 +202,7 @@ export async function measureHearing(
         ...(key.steps
           ? {
               steps: {
-                start: at(key.steps.start),
+                start_seconds: at(key.steps.start),
                 every_seconds: key.steps.step,
                 notes: key.steps.notes,
               },
@@ -218,7 +222,7 @@ export async function measureHearing(
       ...(spectrum.steps
         ? {
             steps: {
-              start: at(spectrum.steps.start),
+              start_seconds: at(spectrum.steps.start),
               every_seconds: spectrum.steps.step,
               level_db: spectrum.steps.level_db,
             },
@@ -237,5 +241,9 @@ export async function levelSteps(sound: Sound, step: number, signal: AbortSignal
     step,
     signal,
   });
-  return { start: r3(levels.start + sound.shift), every_seconds: step, level_db: levelsDb(levels) };
+  return {
+    start_seconds: r3(levels.start + sound.shift),
+    every_seconds: step,
+    level_db: levelsDb(levels),
+  };
 }

@@ -61,7 +61,7 @@ describe('onsets', () => {
   it('finds each rise of threshold_db or more at its step, with the rise in dB', () => {
     const floor = 10 * Math.log10(0.001 ** 2 / 3);
     const found = onsetsOf(levels, 10);
-    expect(found.map((o) => o.time)).toEqual([0.5, 1.2, 1.9, 2.6, 3.3]);
+    expect(found.map((o) => o.at_seconds)).toEqual([0.5, 1.2, 1.9, 2.6, 3.3]);
     const loud = found[0];
     // The burst's level over the noise floor: -9 dB against about -65.
     expect(loud?.level_db).toBeCloseTo(dbOfAmp(0.5), 0);
@@ -94,7 +94,7 @@ describe('onsets', () => {
     m.push([y]);
     const found = onsetsOf(m.finish(), 3);
     expect(found).toHaveLength(1);
-    expect(found[0]).toMatchObject({ time: 2.5, rise_db: null });
+    expect(found[0]).toMatchObject({ at_seconds: 2.5, rise_db: null });
   });
 });
 
@@ -155,13 +155,13 @@ describe('notes', () => {
     expect(notes.map((n) => n.note)).toEqual(['A3', 'C#4', 'E4', 'A4', 'A4']);
     const starts = [0, 0.4, 0.8, 1.4, 2.6];
     notes.forEach((n, i) => {
-      expect(Math.abs(n.start - (starts[i] as number))).toBeLessThan(0.04);
+      expect(Math.abs(n.start_seconds - (starts[i] as number))).toBeLessThan(0.04);
     });
     expect(notes[0]?.hz).toBeCloseTo(220, 0);
     expect(Math.abs(notes[0]?.cents ?? 99)).toBeLessThanOrEqual(2);
-    expect(Math.abs((notes[0]?.end ?? 0) - 0.4)).toBeLessThan(0.04);
+    expect(Math.abs((notes[0]?.end_seconds ?? 0) - 0.4)).toBeLessThan(0.04);
     // The held A4 is one note through the dip without threshold_db.
-    expect(Math.abs((notes[3]?.end ?? 0) - 2.4)).toBeLessThan(0.04);
+    expect(Math.abs((notes[3]?.end_seconds ?? 0) - 2.4)).toBeLessThan(0.04);
     expect(notes[3]?.level_db).toBeCloseTo(-9.5, 0);
     expect(notes[4]?.cents).toBeGreaterThanOrEqual(38);
     expect(notes[4]?.cents).toBeLessThanOrEqual(42);
@@ -176,7 +176,7 @@ describe('notes', () => {
       step: 0.05,
     });
     expect(notes.map((n) => n.note)).toEqual(['A3', 'C#4', 'E4', 'A4', 'A4', 'A4']);
-    expect(Math.abs((notes[4]?.start ?? 0) - 2.0)).toBeLessThan(0.03);
+    expect(Math.abs((notes[4]?.start_seconds ?? 0) - 2.0)).toBeLessThan(0.03);
   });
 
   it('leaves out notes shorter than min_seconds, and moves on split_cents', async () => {
@@ -193,7 +193,7 @@ describe('notes', () => {
       tempo: 120,
       firstBarSeconds: 10.4,
     });
-    expect(notes[0]?.start).toBeCloseTo(10, 1);
+    expect(notes[0]?.start_seconds).toBeCloseTo(10, 1);
     expect(notes[1]?.start_beats).toBeCloseTo(0, 0);
     expect(notes[2]?.start_beats).toBeCloseTo(0.8, 1);
     expect(notes[2]?.length_beats).toBeCloseTo(0.8, 1);
@@ -325,7 +325,7 @@ describe('beat candidates', () => {
     expect(four).toHaveLength(4);
     const top = four.reduce((a, b) => (b.accent > a.accent ? b : a));
     // The accented clicks are at 0.25 + 2k s.
-    expect(((top.seconds - 0.25) / 2) % 1).toBeCloseTo(0, 1);
+    expect(((top.at_seconds - 0.25) / 2) % 1).toBeCloseTo(0, 1);
     for (const c of four) if (c !== top) expect(c.accent).toBeLessThan(top.accent * 0.8);
     expect(new Set(beats.bar_candidates.map((c) => c.beats_in_bar))).toEqual(
       new Set([2, 3, 4, 5, 6, 7]),
