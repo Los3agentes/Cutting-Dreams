@@ -22,7 +22,7 @@ Positions come from the server's analyses as boxes in fractions of the picture (
 
 ## Steps
 1. The assistant should get the subject's boxes with the analysis that fits it:
-   - faces: `media.analyze {kind: "faces"}`, every face five times a second over the whole media, read with `media.get {include: ["faces"], from_seconds, to_seconds}` for the stretch it needs;
+   - faces: `media.analyze {kind: "faces"}`, every face five times a second over the whole media, read with `media.get {include: ["faces"], start_seconds, end_seconds}` for the stretch it needs;
    - anything else that moves: `media.analyze {kind: "track", region: {x, y, w, h, at_seconds}}`, from a box drawn where the subject is at one moment (find that box with `judge.ask` box on one frame, or by looking with `render.frames`); `found: false` marks where it was lost;
    - a thing described in words that comes and goes: `look` with a box question and a yes/no question about whether it is there, using the box only on frames where the answer is yes.
 2. The assistant should pick one subject per moment when there are several boxes: the largest box, or the box nearest the subject's previous position, so the choice doesn't jump between people.

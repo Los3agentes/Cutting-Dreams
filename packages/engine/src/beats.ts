@@ -15,9 +15,9 @@ const MAX_SECONDS = 30 * 60;
 export interface Beats {
   bpm: number;
   /** Beat times in media seconds. */
-  beats: number[];
+  beat_seconds: number[];
   /** Every fourth beat from the strongest phase: likely bar starts. */
-  downbeats: number[];
+  downbeat_seconds: number[];
   /** Per beat, in order: the onset strength there, as a share of the strongest onset (0–1). */
   strengths: number[];
   /** Every tempo the onsets repeat at (a peak of the tempo strength), strongest first, 0–1. */
@@ -28,7 +28,7 @@ export interface Beats {
   bar_candidates: Array<{
     beats_in_bar: number;
     beat: number;
-    seconds: number;
+    at_seconds: number;
     accent: number;
   }>;
 }
@@ -277,7 +277,7 @@ export function barCandidates(beats: number[], strengths: number[]): Beats['bar_
       out.push({
         beats_in_bar: n,
         beat: p,
-        seconds: beats[p] as number,
+        at_seconds: beats[p] as number,
         accent: count ? Math.round((sum / count) * 1000) / 1000 : 0,
       });
     }
@@ -362,8 +362,8 @@ export function beatsOf(samples: Float32Array): Beats {
   const strengths = frames.map((f) => (peak ? Math.round((near(f) / peak) * 1000) / 1000 : 0));
   return {
     bpm: Math.round(bpm * 10) / 10,
-    beats,
-    downbeats: beats.filter((_, i) => i % 4 === phase),
+    beat_seconds: beats,
+    downbeat_seconds: beats.filter((_, i) => i % 4 === phase),
     strengths,
     tempo_candidates: tempoCandidates(env),
     fitted_bpm: fittedBpm(beats),

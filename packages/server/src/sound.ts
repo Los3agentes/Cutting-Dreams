@@ -12,8 +12,8 @@ import type { Runtime } from './runtime.ts';
 export interface SoundRef {
   media_id?: string | undefined;
   timeline_id?: string | undefined;
-  from_seconds?: number | undefined;
-  until_seconds?: number | undefined;
+  start_seconds?: number | undefined;
+  end_seconds?: number | undefined;
 }
 
 export interface Sound {
@@ -53,8 +53,8 @@ export async function checkSound(
   const named = name ? `${name} (` : '';
   const close = name ? ')' : '';
   const range = {
-    ...(ref.from_seconds !== undefined ? { from: ref.from_seconds } : {}),
-    ...(ref.until_seconds !== undefined ? { until: ref.until_seconds } : {}),
+    ...(ref.start_seconds !== undefined ? { from: ref.start_seconds } : {}),
+    ...(ref.end_seconds !== undefined ? { until: ref.end_seconds } : {}),
   };
   if (range.until !== undefined && range.until <= (range.from ?? 0)) {
     throw noAudio(

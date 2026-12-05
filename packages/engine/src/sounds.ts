@@ -38,8 +38,8 @@ export interface FrameScores {
 
 /** A stretch where one column stays at or above the cut-off. */
 export interface SoundSpan {
-  start: number;
-  end: number;
+  start_seconds: number;
+  end_seconds: number;
   peak_seconds: number;
   peak_probability: number;
 }
@@ -72,8 +72,8 @@ export function soundSpans(scores: FrameScores, column: number, min: number): So
   const close = () => {
     if (!open) return;
     spans.push({
-      start: round(scores.start + open.from * step),
-      end: round(scores.start + (open.to + 1) * step),
+      start_seconds: round(scores.start + open.from * step),
+      end_seconds: round(scores.start + (open.to + 1) * step),
       peak_seconds: round(scores.start + (open.at + 0.5) * step),
       peak_probability: round(open.peak, 2),
     });

@@ -733,7 +733,7 @@ describe.skipIf(!engines)('blind-test regressions', () => {
         kind: 'scenes',
         threshold,
       });
-      const done = await settled<{ result: { scenes: number[]; scene_scores: number[] } }>(
+      const done = await settled<{ result: { scene_seconds: number[]; scene_scores: number[] } }>(
         client,
         started.job_id,
         60_000,
@@ -741,7 +741,7 @@ describe.skipIf(!engines)('blind-test regressions', () => {
       return done.result;
     };
     const at10 = await scenes(10);
-    expect(at10.scenes.map(Math.round)).toEqual([2, 4, 6]);
+    expect(at10.scene_seconds.map(Math.round)).toEqual([2, 4, 6]);
     // Hard cuts between ordinary pictures score in the tens, which the description says.
     for (const score of at10.scene_scores) expect(score).toBeGreaterThan(10);
     for (const score of at10.scene_scores) expect(score).toBeLessThan(50);
@@ -926,12 +926,15 @@ describe.skipIf(!engines)('blind-test regressions', () => {
       min_seconds: 0.5,
     });
     const done = await settled<{
-      result: { silences: Array<{ start: number; end: number }>; sound_ends?: number };
+      result: {
+        silences: Array<{ start_seconds: number; end_seconds: number }>;
+        sound_end_seconds?: number;
+      };
     }>(client, started.job_id, 60_000);
-    expect(done.result.sound_ends).toBeCloseTo(3, 1);
+    expect(done.result.sound_end_seconds).toBeCloseTo(3, 1);
     expect(done.result.silences).toHaveLength(1);
-    expect(done.result.silences[0]?.start).toBeCloseTo(3, 1);
-    expect(done.result.silences[0]?.end).toBeCloseTo(6, 1);
+    expect(done.result.silences[0]?.start_seconds).toBeCloseTo(3, 1);
+    expect(done.result.silences[0]?.end_seconds).toBeCloseTo(6, 1);
   }, 120_000);
 
   it('says when an added clip runs past where the picture stops', async () => {

@@ -55,7 +55,7 @@ export type TimelineResolver = (timelineId: string) => TimelineDoc | undefined;
 /** What is known about a media item beyond its streams, from media.analyze. */
 export interface MediaFacts {
   /** Transcript words (source seconds), from media.analyze. */
-  words?: Array<{ text: string; start: number; end: number }>;
+  words?: Array<{ text: string; start_seconds: number; end_seconds: number }>;
   /** The picture's frame rate, for media with one. */
   fps?: { num: number; den: number };
 }
@@ -649,8 +649,8 @@ function wordRange(
   }
   const rate = fps.num / fps.den;
   return {
-    in: Math.floor(a.start * rate),
-    out: Math.max(Math.floor(a.start * rate) + 1, Math.ceil(b.end * rate)),
+    in: Math.floor(a.start_seconds * rate),
+    out: Math.max(Math.floor(a.start_seconds * rate) + 1, Math.ceil(b.end_seconds * rate)),
   };
 }
 
@@ -1855,8 +1855,8 @@ function transcriptSegment(
     });
   }
   return {
-    start: (picked[0] as { start: number }).start,
-    end: (picked.at(-1) as { end: number }).end,
+    start_seconds: (picked[0] as { start_seconds: number }).start_seconds,
+    end_seconds: (picked.at(-1) as { end_seconds: number }).end_seconds,
     text: picked.map((w) => w.text).join(' '),
     words: picked,
     ...(spans ? { spans } : {}),
@@ -1911,10 +1911,10 @@ function inClipSegments(
   const out: Segment[] = [];
   for (const asked of given.segments) {
     const seg = 'transcript_words' in asked ? transcriptSegment(asked, clip, facts) : asked;
-    const at = place(seg.start, seg.end);
+    const at = place(seg.start_seconds, seg.end_seconds);
     if (!at) continue;
     const words = seg.words?.flatMap((w) => {
-      const wat = place(w.start, w.end);
+      const wat = place(w.start_seconds, w.end_seconds);
       return wat ? [{ text: w.text, ...wat }] : [];
     });
     out.push({

@@ -27,7 +27,7 @@ export const OnsetsAnalysis = z.object({
   onsets: z
     .array(
       z.object({
-        time: z.number().describe('Where the step that rose starts'),
+        at_seconds: z.number().describe('Where the step that rose starts'),
         rise_db: z
           .number()
           .nullable()
@@ -53,8 +53,8 @@ export const NotesAnalysis = z.object({
   first_bar_seconds: z.number().optional(),
   notes: z.array(
     z.object({
-      start: z.number(),
-      end: z.number(),
+      start_seconds: z.number(),
+      end_seconds: z.number(),
       hz: z.number().describe('Median pitch over the note'),
       note: z.string().describe('Nearest note name, equal temperament, A4 = 440 Hz, C4 middle C'),
       cents: z.number().describe('Cents from that note, -50 to 50'),
@@ -79,7 +79,7 @@ export const KeyAnalysis = z.object({
     .describe('Per note name (C, C#, … B): its strength over the range, 0–1 of the strongest'),
   steps: z
     .object({
-      start: z.number(),
+      start_seconds: z.number(),
       every_seconds: z.number(),
       notes: z
         .array(z.array(z.number()).nullable())
@@ -98,7 +98,7 @@ export const SpectrumAnalysis = z.object({
     .describe('Per band over the range: RMS dBFS of what lies in it; null: nothing'),
   steps: z
     .object({
-      start: z.number(),
+      start_seconds: z.number(),
       every_seconds: z.number(),
       level_db: z
         .array(z.array(z.number().nullable()).nullable())
@@ -110,7 +110,7 @@ export const SpectrumAnalysis = z.object({
 
 export const LevelSteps = z
   .object({
-    start: z.number().describe('Where the first step starts'),
+    start_seconds: z.number().describe('Where the first step starts'),
     every_seconds: z.number(),
     level_db: z
       .array(z.number().nullable())

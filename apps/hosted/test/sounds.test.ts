@@ -38,7 +38,12 @@ if (!ready && process.env.CUTTINGFLOOR_REQUIRE_ENGINES) {
 
 const ff = (args: string[]) => exec('ffmpeg', ['-v', 'error', '-y', ...args]);
 
-type Span = { start: number; end: number; peak_seconds: number; peak_probability: number };
+type Span = {
+  start_seconds: number;
+  end_seconds: number;
+  peak_seconds: number;
+  peak_probability: number;
+};
 
 describe.skipIf(!ready)('sounds', () => {
   let runtime: Runtime;
@@ -194,8 +199,8 @@ describe.skipIf(!ready)('sounds', () => {
     expect(spans.Dog).toEqual([]);
     expect(peaks.Laughter).toBeGreaterThan(0.5);
     const laugh = spans.Laughter?.[0] as Span;
-    expect(laugh.start).toBeGreaterThanOrEqual(3.5);
-    expect(laugh.start).toBeLessThan(6);
+    expect(laugh.start_seconds).toBeGreaterThanOrEqual(3.5);
+    expect(laugh.start_seconds).toBeLessThan(6);
     // espeak's synthetic voice scores low as Speech; it is reported, with its peak, all the same.
     expect(typeof peaks.Speech).toBe('number');
     expect(spans.Applause?.some((s) => s.peak_seconds > 7 && s.peak_seconds < 14.5)).toBe(true);
@@ -240,17 +245,19 @@ describe.skipIf(!ready)('sounds', () => {
     });
     console.log(`media.listen: ${(Date.now() - t) / 1000}s for 15 s of sound, 3 sounds`);
     expect(res.asked.laugh).toBe('The sound of People laughing');
-    expect(res.matches.laugh?.[0]?.start).toBeGreaterThanOrEqual(3.5);
+    expect(res.matches.laugh?.[0]?.start_seconds).toBeGreaterThanOrEqual(3.5);
     expect(res.matches.clap?.some((s) => s.peak_seconds > 7)).toBe(true);
     expect(res.peaks.bark).toBeLessThan(0.5);
 
     // A range: times stay media seconds.
     const part = await job<{ matches: Record<string, Span[]>; scores: { start_seconds: number } }>(
       'media.listen',
-      { media_id: id, sounds: { laugh: 'laughter' }, from_seconds: 4, until_seconds: 9 },
+      { media_id: id, sounds: { laugh: 'laughter' }, start_seconds: 4, end_seconds: 9 },
     );
     expect(part.scores.start_seconds).toBe(4);
-    expect(part.matches.laugh?.every((s) => s.start >= 4 && s.end <= 9.1)).toBe(true);
+    expect(part.matches.laugh?.every((s) => s.start_seconds >= 4 && s.end_seconds <= 9.1)).toBe(
+      true,
+    );
   }, 300_000);
 
   it('finds a sound where it sits in an edit', async () => {
@@ -286,8 +293,8 @@ describe.skipIf(!ready)('sounds', () => {
     expect(heard.timeline_id).toBe(tl);
     const laugh = heard.matches.laugh?.[0];
     // In the clip the laugh starts about 4 s in; on the timeline that is about 11 s.
-    expect(laugh?.start).toBeGreaterThanOrEqual(10.5);
-    expect(laugh?.start).toBeLessThan(13);
+    expect(laugh?.start_seconds).toBeGreaterThanOrEqual(10.5);
+    expect(laugh?.start_seconds).toBeLessThan(13);
     // peak_seconds is what render.frames takes; no frame number comes with it.
     expect(laugh).not.toHaveProperty('frame');
 
@@ -300,10 +307,10 @@ describe.skipIf(!ready)('sounds', () => {
       kind: 'sounds',
       labels: ['Laughter'],
       min_probability: 0.3,
-      from_seconds: 8,
+      start_seconds: 8,
     });
     expect(named.sounds.scores.start_seconds).toBe(8);
-    expect(named.sounds.spans.Laughter?.[0]?.start).toBeGreaterThanOrEqual(10.5);
+    expect(named.sounds.spans.Laughter?.[0]?.start_seconds).toBeGreaterThanOrEqual(10.5);
   }, 300_000);
 
   it('separates the voice from the music as new media', async () => {

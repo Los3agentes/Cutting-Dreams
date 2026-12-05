@@ -391,15 +391,15 @@ export const EditArgs = {
           .array(
             z.union([
               z.object({
-                start: z.number().min(0),
-                end: z.number().min(0),
+                start_seconds: z.number().min(0),
+                end_seconds: z.number().min(0),
                 text: z.string().min(1).max(2000),
                 words: z
                   .array(
                     z.object({
                       text: z.string().min(1).max(200),
-                      start: z.number().min(0),
-                      end: z.number().min(0),
+                      start_seconds: z.number().min(0),
+                      end_seconds: z.number().min(0),
                       confidence: z.number().optional(),
                       timing_confidence: z.number().nullable().optional(),
                       speaker: z.number().nullable().optional(),
@@ -813,16 +813,16 @@ export const MediaRefInput = z.object({
     .array(z.enum(ANALYSES))
     .optional()
     .describe(
-      'Also return these analyses (otherwise only their summaries): in full, or the piece from_seconds, to_seconds, offset and limit choose. One never run on this media is absent, and warnings says so',
+      'Also return these analyses (otherwise only their summaries): in full, or the piece start_seconds, end_seconds, offset and limit choose. One never run on this media is absent, and warnings says so',
     ),
-  from_seconds: z
+  start_seconds: z
     .number()
     .min(0)
     .optional()
     .describe(
       'Only what ends after this media time: transcript words, beats, speaker turns, frames',
     ),
-  to_seconds: z.number().positive().optional().describe('Only what starts before this media time'),
+  end_seconds: z.number().positive().optional().describe('Only what starts before this media time'),
   offset: z
     .int()
     .min(0)
@@ -846,7 +846,7 @@ export const LookAnalysis = z.object({
       state: z.record(z.string(), z.unknown()).optional(),
       frames: z.array(
         z.object({
-          time: z.number(),
+          at_seconds: z.number(),
           answers: z.record(z.string(), z.record(z.string(), z.unknown())),
         }),
       ),
@@ -867,12 +867,12 @@ export const SOUNDS_LIMITS = {
 } as const;
 
 export const SoundSpan = z.object({
-  start: z
+  start_seconds: z
     .number()
     .describe(
       'Where the run of matching 40 ms frames starts: media seconds, or timeline seconds for a timeline',
     ),
-  end: z.number().describe('Where it ends, on the same clock'),
+  end_seconds: z.number().describe('Where it ends, on the same clock'),
   peak_seconds: z.number().describe('The middle of the most likely frame'),
   peak_probability: z.number(),
 });
@@ -973,7 +973,7 @@ export const MediaAnalyzeInput = z
     kind: z
       .enum(ANALYZE_KINDS)
       .describe(
-        `transcript: words with times (whisper.cpp, then aligned to the sound); on a timeline_id, the words of the edit's mix in timeline seconds, not kept. beats: tempo, beat times, the onset strength at each, tempo candidates, a fitted tempo and bar candidates; faces: face boxes over time; track: follow a region; look: your own questions answered on sampled frames; silence: stretches quieter than threshold_db for min_seconds; scenes: times the picture changes by more than threshold; speech: where someone is speaking (Silero VAD probability every 32 ms, spans at or above min_probability); loudness: integrated loudness, true peak, loudness range, RMS and noise floor, and with every_seconds the level on steps; sounds: when each of 447 named sounds (laughter, applause, cough, music, speech, door…) can be heard, every 40 ms; speakers: who speaks when; voice: pitch, level and pace over time; colour: colour statistics of frames and regions; picture: every frame's brightness, colour and change from the frame before. onsets: every step of every_seconds whose level (RMS dBFS) rises by threshold_db or more over the step before, for any sound (a hit, a clap, a note, a shout): its time, the rise, the level reached and its share below 250 Hz (low), 250 Hz to 4 kHz (mid) and above 4 kHz (high). notes: the notes one voice or instrument plays or sings (a hum, a whistle, a bass line), from a YIN pitch line (40 Hz to 2 kHz, every 10 ms, 50 ms median): start, end, Hz, nearest note name (equal temperament, A4 = 440 Hz), cents off it and level; with tempo, in beats too. A new note starts where the pitch moves split_cents from the note's mean so far, or with threshold_db and every_seconds where the level rises that much (a note struck again on one pitch); notes shorter than min_seconds are left out. It follows one line: on several instruments at once, the loudest (create.stems separates them). key: a score 0–1 for each of the 24 major and minor keys, and the strength of each of the 12 note names (C2 to C8), over the range and with every_seconds per step. spectrum: the level in dB of each third-octave band from 20 Hz to 20 kHz (sound mixed to one channel), over the range and with every_seconds per step. onsets, notes, key and spectrum take from_seconds and until_seconds (up to ${HEARING_LIMITS.seconds.onsets} s for onsets, ${HEARING_LIMITS.seconds.notes} for notes, ${HEARING_LIMITS.seconds.key} for key and spectrum) and come back whole in the result, not kept with the media: up to ${HEARING_LIMITS.onsets} onsets, ${HEARING_LIMITS.notes} notes, ${HEARING_LIMITS.steps.key} key and ${HEARING_LIMITS.steps.spectrum} spectrum steps a call`,
+        `transcript: words with times (whisper.cpp, then aligned to the sound); on a timeline_id, the words of the edit's mix in timeline seconds, not kept. beats: tempo, beat times, the onset strength at each, tempo candidates, a fitted tempo and bar candidates; faces: face boxes over time; track: follow a region; look: your own questions answered on sampled frames; silence: stretches quieter than threshold_db for min_seconds; scenes: times the picture changes by more than threshold; speech: where someone is speaking (Silero VAD probability every 32 ms, spans at or above min_probability); loudness: integrated loudness, true peak, loudness range, RMS and noise floor, and with every_seconds the level on steps; sounds: when each of 447 named sounds (laughter, applause, cough, music, speech, door…) can be heard, every 40 ms; speakers: who speaks when; voice: pitch, level and pace over time; colour: colour statistics of frames and regions; picture: every frame's brightness, colour and change from the frame before. onsets: every step of every_seconds whose level (RMS dBFS) rises by threshold_db or more over the step before, for any sound (a hit, a clap, a note, a shout): its time, the rise, the level reached and its share below 250 Hz (low), 250 Hz to 4 kHz (mid) and above 4 kHz (high). notes: the notes one voice or instrument plays or sings (a hum, a whistle, a bass line), from a YIN pitch line (40 Hz to 2 kHz, every 10 ms, 50 ms median): start, end, Hz, nearest note name (equal temperament, A4 = 440 Hz), cents off it and level; with tempo, in beats too. A new note starts where the pitch moves split_cents from the note's mean so far, or with threshold_db and every_seconds where the level rises that much (a note struck again on one pitch); notes shorter than min_seconds are left out. It follows one line: on several instruments at once, the loudest (create.stems separates them). key: a score 0–1 for each of the 24 major and minor keys, and the strength of each of the 12 note names (C2 to C8), over the range and with every_seconds per step. spectrum: the level in dB of each third-octave band from 20 Hz to 20 kHz (sound mixed to one channel), over the range and with every_seconds per step. onsets, notes, key and spectrum take start_seconds and end_seconds (up to ${HEARING_LIMITS.seconds.onsets} s for onsets, ${HEARING_LIMITS.seconds.notes} for notes, ${HEARING_LIMITS.seconds.key} for key and spectrum) and come back whole in the result, not kept with the media: up to ${HEARING_LIMITS.onsets} onsets, ${HEARING_LIMITS.notes} notes, ${HEARING_LIMITS.steps.key} key and ${HEARING_LIMITS.steps.spectrum} spectrum steps a call`,
       ),
     questions: z
       .record(JudgeName, JudgeQuestion)
@@ -1001,7 +1001,7 @@ export const MediaAnalyzeInput = z
       .max(600)
       .optional()
       .describe('look, colour: sample exactly these times instead'),
-    from_seconds: z
+    start_seconds: z
       .number()
       .min(0)
       .optional()
@@ -1071,7 +1071,7 @@ export const MediaAnalyzeInput = z
       .describe(
         'speakers: when the count is unknown, how different two voices must be to count as two people; lower finds more speakers (try 0.5 to 0.9)',
       ),
-    until_seconds: z
+    end_seconds: z
       .number()
       .min(0)
       .optional()
@@ -1129,7 +1129,7 @@ export const MediaAnalyzeInput = z
 export const SpeechAnalysis = z.object({
   model: z.string(),
   frame_seconds: z.number().describe('Each probability covers this long'),
-  from: z.number().describe('Seconds where the first probability starts'),
+  start_seconds: z.number().describe('Where the first probability starts'),
   probabilities: z.array(z.number()).describe('Speech probability 0–1, one per frame, in order'),
 });
 
@@ -1166,21 +1166,21 @@ export const Transcript = z.object({
     .describe(
       "The model that moved word edges to where the letters sound (English); null: the times are whisper's own, up to about a second off",
     ),
-  from: z.number().optional().describe('The stretch transcribed, if not all'),
-  until: z.number().nullable().optional(),
+  start_seconds: z.number().optional().describe('The stretch transcribed, if not all'),
+  end_seconds: z.number().nullable().optional(),
   words: z
     .array(
       z.object({
         text: z.string(),
-        start: z.number(),
-        end: z.number(),
+        start_seconds: z.number(),
+        end_seconds: z.number(),
         confidence: z.number().describe('0–1: how sure whisper is of the word itself'),
         timing_confidence: z
           .number()
           .nullable()
           .optional()
           .describe(
-            '0–1: how clearly the letters were heard between start and end; null: not aligned (digits, symbols, other languages), times fitted between neighbours',
+            '0–1: how clearly the letters were heard between start_seconds and end_seconds; null: not aligned (digits, symbols, other languages), times fitted between neighbours',
           ),
         speaker: z
           .number()
@@ -1195,8 +1195,8 @@ export const Transcript = z.object({
 });
 export const BeatsAnalysis = z.object({
   bpm: z.number(),
-  beats: z.array(z.number()),
-  downbeats: z.array(z.number()),
+  beat_seconds: z.array(z.number()),
+  downbeat_seconds: z.array(z.number()),
   strengths: z
     .array(z.number())
     .optional()
@@ -1217,7 +1217,7 @@ export const BeatsAnalysis = z.object({
       z.object({
         beats_in_bar: z.number(),
         beat: z.number().describe('Index in beats of the first beat a bar could start on'),
-        seconds: z.number(),
+        at_seconds: z.number(),
         accent: z
           .number()
           .describe('Mean onset strength of every beat at that place in the bar, as strengths'),
@@ -1232,7 +1232,7 @@ export const FacesAnalysis = z.object({
   rate: z.number(),
   frames: z.array(
     z.object({
-      time: z.number(),
+      at_seconds: z.number(),
       faces: z.array(
         z
           .object({ x: z.number(), y: z.number(), w: z.number(), h: z.number(), score: z.number() })
@@ -1251,7 +1251,7 @@ export const MediaPage = z.object({
   list: z
     .string()
     .describe(
-      "The list paged: transcript.words, beats.beats, faces.frames, speech.probabilities (one per frame_seconds from `from`), speakers.turns, voice.frames, colour.frames, picture.columns (every column alike), or look runs[].frames (each run is cut the same way; first and the counts are the latest run's)",
+      "The list paged: transcript.words, beats.beat_seconds, faces.frames, speech.probabilities (one per frame_seconds from start_seconds), speakers.turns, voice.frames, colour.frames, picture.columns (every column alike), or look runs[].frames (each run is cut the same way; first and the counts are the latest run's)",
     ),
   first: z
     .int()
@@ -1299,10 +1299,11 @@ export const MediaOrigin = z
     media_id: MediaId.optional().describe('still: the video the frame is from'),
     at_seconds: z.number().optional().describe('still: the time of the frame'),
     preset: z.string().optional().describe('render: the export preset'),
-    range: z
-      .object({ start_seconds: z.number(), end_seconds: z.number() })
+    start_seconds: z
+      .number()
       .optional()
-      .describe('render: the timeline seconds exported, when not the whole timeline'),
+      .describe('render: the timeline seconds exported from, when not the whole timeline'),
+    end_seconds: z.number().optional().describe('render: exported until, end exclusive'),
     sources: z
       .array(
         z.object({
@@ -1490,14 +1491,14 @@ export const MediaInfo = z.object({
         .optional()
         .describe('frames, and the summary media.analyze voice gives'),
       colour: z.object({ frames: z.number(), regions: z.array(z.string()) }).optional(),
-      picture: z.object({ frames: z.number(), from: z.number() }).optional(),
+      picture: z.object({ frames: z.number(), start_seconds: z.number() }).optional(),
     })
     .optional()
     .describe(
       'Summaries of media.analyze results (counts, not data); include puts each in full at the top level',
     ),
   transcript: Transcript.optional().describe(
-    'With include ["transcript"]: every word as {text, start, end, confidence}',
+    'With include ["transcript"]: every word as {text, start_seconds, end_seconds, confidence}',
   ),
   beats: BeatsAnalysis.optional(),
   faces: FacesAnalysis.optional(),
@@ -1701,7 +1702,7 @@ export const MediaAnalyzeResult = z.object({
       rate: z.number(),
       points: z.array(
         z.object({
-          time: z.number(),
+          at_seconds: z.number(),
           x: z.number(),
           y: z.number(),
           w: z.number(),
@@ -1712,18 +1713,18 @@ export const MediaAnalyzeResult = z.object({
     })
     .optional(),
   silences: z
-    .array(z.object({ start: z.number(), end: z.number() }))
+    .array(z.object({ start_seconds: z.number(), end_seconds: z.number() }))
     .optional()
     .describe(
-      'silence: media seconds; a stretch after the sound stops (see sound_ends) counts as silent',
+      'silence: media seconds; a stretch after the sound stops (see sound_end_seconds) counts as silent',
     ),
-  sound_ends: z
+  sound_end_seconds: z
     .number()
     .optional()
     .describe(
       'silence: where the sound stream stops, when it stops before the media ends: past it there is no sound at all',
     ),
-  scenes: z.array(z.number()).optional().describe('scenes: cut times, media seconds'),
+  scene_seconds: z.array(z.number()).optional().describe('scenes: cut times, media seconds'),
   scene_scores: z
     .array(z.number())
     .optional()
@@ -1733,13 +1734,13 @@ export const MediaAnalyzeResult = z.object({
       model: z.string(),
       min_probability: z.number(),
       spans: z
-        .array(z.object({ start: z.number(), end: z.number() }))
+        .array(z.object({ start_seconds: z.number(), end_seconds: z.number() }))
         .optional()
         .describe(
           'Runs of frames at or above min_probability, seconds. Left out when include leaves it out',
         ),
       frame_seconds: z.number(),
-      from: z.number(),
+      start_seconds: z.number(),
       probabilities: z
         .array(z.number())
         .optional()
@@ -1747,8 +1748,8 @@ export const MediaAnalyzeResult = z.object({
     })
     .optional(),
   loudness: LoudnessFacts.extend({
-    from: z.number().describe('Seconds measured from'),
-    until: z.number().nullable().describe('Seconds measured until; null: the end'),
+    start_seconds: z.number().describe('Measured from'),
+    end_seconds: z.number().nullable().describe('Measured until; null: the end'),
     steps: LevelSteps.optional(),
   }).optional(),
   onsets: OnsetsAnalysis.optional(),
@@ -1785,8 +1786,8 @@ const SoundRef = z
   .object({
     media_id: MediaId.optional().describe('Imported media (media seconds)'),
     timeline_id: TimelineId.optional().describe("An edit's mix as it plays (timeline seconds)"),
-    from_seconds: z.number().min(0).optional().describe('Read from here. Default 0'),
-    until_seconds: z.number().min(0).optional().describe('Read until here. Default: the end'),
+    start_seconds: z.number().min(0).optional().describe('Read from here. Default 0'),
+    end_seconds: z.number().min(0).optional().describe('Read until here. Default: the end'),
   })
   .refine((v) => Boolean(v.media_id) !== Boolean(v.timeline_id), {
     message: 'Give exactly one of media_id or timeline_id',
@@ -1862,8 +1863,8 @@ export const MediaSeekInput = z
       .max(JUDGE_LIMITS.frames)
       .optional()
       .describe('Sample exactly these times instead'),
-    from_seconds: z.number().min(0).optional().describe('Start sampling here. Default 0'),
-    until_seconds: z.number().min(0).optional().describe('Stop here. Default: the end'),
+    start_seconds: z.number().min(0).optional().describe('Start sampling here. Default 0'),
+    end_seconds: z.number().min(0).optional().describe('Stop here. Default: the end'),
     with_previous: z
       .boolean()
       .default(false)
@@ -1882,7 +1883,7 @@ export const MediaSeekInput = z
       .max(86_400)
       .optional()
       .describe(
-        'matches: only runs at least this long, end less start (a run of one sample is 0). Default: every run',
+        'matches: only runs at least this long, end_seconds less start_seconds (a run of one sample is 0). Default: every run',
       ),
     include: z
       .array(z.enum(['matches', 'samples']))
@@ -1910,8 +1911,8 @@ export const MediaSeekResult = z.object({
       z.string(),
       z.array(
         z.object({
-          start: z.number().describe('First matching sample, in seconds'),
-          end: z.number().describe('Last matching sample of the run, in seconds'),
+          start_seconds: z.number().describe('First matching sample'),
+          end_seconds: z.number().describe('Last matching sample of the run'),
           peak_seconds: z.number().describe('The sample most likely to match'),
           peak_probability: z.number(),
           uri: z.string().describe('MCP resource: the picture at peak_seconds'),
@@ -1925,7 +1926,7 @@ export const MediaSeekResult = z.object({
   samples: z
     .array(
       z.object({
-        seconds: z.number(),
+        at_seconds: z.number(),
         probabilities: z.record(z.string(), z.number()).describe('Per criterion, 0 to 1'),
       }),
     )
@@ -1952,12 +1953,12 @@ export const MediaListenInput = z
       .max(1)
       .default(0.5)
       .describe('A frame matches a sound when its probability is at least this'),
-    from_seconds: z
+    start_seconds: z
       .number()
       .min(0)
       .optional()
       .describe('Start listening here (media or timeline seconds). Default 0'),
-    until_seconds: z.number().min(0).optional().describe('Stop here. Default: the end'),
+    end_seconds: z.number().min(0).optional().describe('Stop here. Default: the end'),
     step_seconds: z
       .number()
       .min(0.04)

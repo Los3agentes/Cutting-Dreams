@@ -119,9 +119,12 @@ async function seed(
 
 async function transcript(owner: string, id: string, lines: Array<[number, string]>) {
   const words = lines.flatMap(([start, line]) =>
-    line
-      .split(' ')
-      .map((text, i) => ({ text, start: start + i, end: start + i + 0.5, confidence: 0.9 })),
+    line.split(' ').map((text, i) => ({
+      text,
+      start_seconds: start + i,
+      end_seconds: start + i + 0.5,
+      confidence: 0.9,
+    })),
   );
   await env.runtime.media.saveAnalysis(owner, id, 'transcript', {
     model: 'tiny',
@@ -139,8 +142,8 @@ type Found = {
     string,
     Array<{
       media_id: string;
-      start: number;
-      end: number;
+      start_seconds: number;
+      end_seconds: number;
       peak_probability: number;
       uri?: string;
       text?: string;
@@ -192,11 +195,15 @@ describe('media.search', () => {
     expect(got.estimate).toMatchObject({ media: 2, judgments: 9 });
     // Most probable first; equal ones by name.
     expect(got.matches.dog).toEqual([
-      expect.objectContaining({ media_id: photo.media_id, start: 0, peak_probability: 0.9 }),
+      expect.objectContaining({
+        media_id: photo.media_id,
+        start_seconds: 0,
+        peak_probability: 0.9,
+      }),
       expect.objectContaining({
         media_id: walk.media_id,
-        start: 20,
-        end: 40,
+        start_seconds: 20,
+        end_seconds: 40,
         peak_probability: 0.9,
       }),
     ]);
@@ -204,7 +211,7 @@ describe('media.search', () => {
     expect(got.matches.pricing).toEqual([
       expect.objectContaining({
         media_id: walk.media_id,
-        start: 35,
+        start_seconds: 35,
         text: 'now about pricing for the plan.',
       }),
     ]);
@@ -245,11 +252,13 @@ describe('media.search', () => {
     const stretch = await search(c, {
       looks: { dog: 'a dog' },
       media_ids: [named.judged[0]],
-      from_seconds: 15,
-      until_seconds: 35,
+      start_seconds: 15,
+      end_seconds: 35,
     });
     expect(stretch.estimate.judgments).toBe(3);
-    expect(stretch.matches.dog).toEqual([expect.objectContaining({ start: 20, end: 40 })]);
+    expect(stretch.matches.dog).toEqual([
+      expect.objectContaining({ start_seconds: 20, end_seconds: 40 }),
+    ]);
   });
 
   it('runs nothing over 200 judgments until the user agrees, and says what would cut it', async () => {
@@ -281,7 +290,7 @@ describe('media.search', () => {
     off();
     expect(agreed.searched).toBe(true);
     expect(agreed.matches.dog).toEqual([
-      expect.objectContaining({ media_id: big.media_id, start: 100, end: 102 }),
+      expect.objectContaining({ media_id: big.media_id, start_seconds: 100, end_seconds: 102 }),
     ]);
     expect(seen).toHaveLength(301);
     // Judgments are their own entry, beside the job's few seconds of running time.

@@ -65,7 +65,12 @@ describe('forced alignment', () => {
   });
 
   it('fits unaligned words between aligned ones and clamps to the duration', () => {
-    const w = (text: string, start: number, end: number) => ({ text, start, end, confidence: 1 });
+    const w = (text: string, start: number, end: number) => ({
+      text,
+      start_seconds: start,
+      end_seconds: end,
+      confidence: 1,
+    });
     const out = fitWords(
       [w('in', 0, 0.4), w('2026', 0.1, 2.5), w('we', 1, 1.4), w('go', 2.9, 3.5)],
       [
@@ -76,7 +81,7 @@ describe('forced alignment', () => {
       ],
       3.2,
     );
-    expect(out.map((x) => [x.start, x.end, x.timing_confidence])).toEqual([
+    expect(out.map((x) => [x.start_seconds, x.end_seconds, x.timing_confidence])).toEqual([
       [0.05, 0.3, 0.9],
       [0.3, 1.1, null],
       [1.1, 1.3, 0.8],
@@ -87,10 +92,14 @@ describe('forced alignment', () => {
 
 describe('speech spans', () => {
   it('are runs of frames at or above the cut-off, in seconds from the start', () => {
-    const p = { frame_seconds: 0.5, from: 10, probabilities: [0.1, 0.9, 0.8, 0.2, 0.6, 0.7] };
+    const p = {
+      frame_seconds: 0.5,
+      start_seconds: 10,
+      probabilities: [0.1, 0.9, 0.8, 0.2, 0.6, 0.7],
+    };
     expect(speechSpans(p, 0.5)).toEqual([
-      { start: 10.5, end: 11.5 },
-      { start: 12, end: 13 },
+      { start_seconds: 10.5, end_seconds: 11.5 },
+      { start_seconds: 12, end_seconds: 13 },
     ]);
     expect(speechSpans(p, 0.95)).toEqual([]);
   });

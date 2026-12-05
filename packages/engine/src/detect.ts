@@ -12,7 +12,10 @@ const INPUT = ['-hide_banner', '-nostdin', '-protocol_whitelist', 'file'];
 export async function detectSilences(
   file: string,
   options: { thresholdDb: number; minSeconds: number; duration?: number; signal: AbortSignal },
-): Promise<{ silences: Array<{ start: number; end: number }>; ends: number | null }> {
+): Promise<{
+  silences: Array<{ start_seconds: number; end_seconds: number }>;
+  ends: number | null;
+}> {
   const { stderr } = await run(
     BIN.ffmpeg,
     [
@@ -28,14 +31,14 @@ export async function detectSilences(
     ],
     { signal: options.signal },
   );
-  const silences: Array<{ start: number; end: number }> = [];
+  const silences: Array<{ start_seconds: number; end_seconds: number }> = [];
   let open: number | null = null;
   for (const line of stderr.split('\n')) {
     const s = /silence_start: (-?[\d.]+)/.exec(line);
     const e = /silence_end: (-?[\d.]+)/.exec(line);
     if (s) open = Math.max(0, Number(s[1]));
     if (e && open !== null) {
-      silences.push({ start: open, end: Number(e[1]) });
+      silences.push({ start_seconds: open, end_seconds: Number(e[1]) });
       open = null;
     }
   }
@@ -47,9 +50,10 @@ export async function detectSilences(
     heard !== null && options.duration !== undefined && options.duration - heard > 0.05
       ? Math.round(heard * 1000) / 1000
       : null;
-  if (open !== null && options.duration) silences.push({ start: open, end: options.duration });
+  if (open !== null && options.duration)
+    silences.push({ start_seconds: open, end_seconds: options.duration });
   else if (ends !== null && options.duration && options.duration - ends >= options.minSeconds)
-    silences.push({ start: ends, end: options.duration });
+    silences.push({ start_seconds: ends, end_seconds: options.duration });
   return { silences, ends };
 }
 

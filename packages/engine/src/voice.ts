@@ -168,25 +168,30 @@ export function alignWords(text: string, heard: TranscriptWord[]): TranscriptWor
   const out: TranscriptWord[] = words.map((w, i) => {
     const h = match[i];
     return h
-      ? { text: w, start: h.start, end: h.end, confidence: h.confidence }
-      : { text: w, start: Number.NaN, end: Number.NaN, confidence: 0 };
+      ? {
+          text: w,
+          start_seconds: h.start_seconds,
+          end_seconds: h.end_seconds,
+          confidence: h.confidence,
+        }
+      : { text: w, start_seconds: Number.NaN, end_seconds: Number.NaN, confidence: 0 };
   });
   // Unheard runs share the gap between the heard words around them.
-  const total = heard.length ? (heard[heard.length - 1] as TranscriptWord).end : 0;
+  const total = heard.length ? (heard[heard.length - 1] as TranscriptWord).end_seconds : 0;
   for (let i = 0; i < n; ) {
-    if (!Number.isNaN((out[i] as TranscriptWord).start)) {
+    if (!Number.isNaN((out[i] as TranscriptWord).start_seconds)) {
       i += 1;
       continue;
     }
     let k = i;
-    while (k < n && Number.isNaN((out[k] as TranscriptWord).start)) k += 1;
-    const from = i > 0 ? (out[i - 1] as TranscriptWord).end : 0;
-    const to = k < n ? (out[k] as TranscriptWord).start : Math.max(total, from);
+    while (k < n && Number.isNaN((out[k] as TranscriptWord).start_seconds)) k += 1;
+    const from = i > 0 ? (out[i - 1] as TranscriptWord).end_seconds : 0;
+    const to = k < n ? (out[k] as TranscriptWord).start_seconds : Math.max(total, from);
     const step = (to - from) / (k - i);
     for (let x = i; x < k; x++) {
       const w = out[x] as TranscriptWord;
-      w.start = Math.round((from + step * (x - i)) * 1000) / 1000;
-      w.end = Math.round((from + step * (x - i + 1)) * 1000) / 1000;
+      w.start_seconds = Math.round((from + step * (x - i)) * 1000) / 1000;
+      w.end_seconds = Math.round((from + step * (x - i + 1)) * 1000) / 1000;
     }
     i = k;
   }

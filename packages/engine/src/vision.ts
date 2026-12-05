@@ -18,7 +18,7 @@ export interface Box {
 
 export interface FaceFrame {
   /** Seconds in the media. */
-  time: number;
+  at_seconds: number;
   faces: Array<Box & { score: number }>;
 }
 
@@ -29,7 +29,7 @@ export interface Faces {
 }
 
 export interface TrackPoint extends Box {
-  time: number;
+  at_seconds: number;
   found: boolean;
 }
 
@@ -139,7 +139,7 @@ export async function detectFaces(
     (line) => {
       const found = JSON.parse(line) as number[][];
       frames.push({
-        time: r4(frames.length / rate),
+        at_seconds: r4(frames.length / rate),
         faces: found.map(([x = 0, y = 0, bw = 0, bh = 0, score = 0]) => ({
           x: r4(x / w),
           y: r4(y / h),
@@ -177,7 +177,7 @@ export async function trackRegion(
     (line) => {
       const [x = 0, y = 0, bw = 0, bh = 0, ok = 0] = JSON.parse(line) as number[];
       points.push({
-        time: r4(options.start + points.length / options.rate),
+        at_seconds: r4(options.start + points.length / options.rate),
         x: r4(x / w),
         y: r4(y / h),
         w: r4(bw / w),
