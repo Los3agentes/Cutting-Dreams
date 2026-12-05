@@ -19,6 +19,7 @@ import {
   mediaStills,
   noAudio,
   notReady,
+  pictureSeconds,
   pictureSeries,
   renderMediaFrames,
   SOUND_MODELS,
@@ -1189,12 +1190,18 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
       // look: the sample times, checked before any job exists.
       let times: number[] = [];
       if (args.kind === 'look') {
-        const sampled = sampleTimes(p?.kind === 'image' ? 0 : (p?.duration ?? 0), args);
+        const moving = p && p.kind !== 'image';
+        const sampled = sampleTimes(
+          moving ? (p.duration ?? 0) : 0,
+          args,
+          'media',
+          moving ? pictureSeconds(p) : 0,
+        );
         times = sampled.times;
         const asked = sampled.asked;
       }
       if (args.kind === 'colour') {
-        times = sampleTimes(p?.kind === 'image' ? 0 : (p?.duration ?? 0), args).times;
+        times = sampleTimes(!p || p.kind === 'image' ? 0 : pictureSeconds(p), args).times;
         for (const [n, b] of Object.entries(args.regions ?? {}))
           boxFraction(`regions.${n}`, b, pictureSize(record));
       }

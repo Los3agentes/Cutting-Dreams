@@ -176,6 +176,8 @@ export async function mediaStills(
     onFrame?: (done: number) => void;
     /** Lay the picture over a checkerboard, so what is transparent shows as transparent. */
     checker?: boolean;
+    /** Where the picture ends when the sound runs on: a time from here on is a black still. */
+    pictureSeconds?: number;
   },
 ): Promise<Buffer[]> {
   const long = Math.max(size.width, size.height);
@@ -192,34 +194,47 @@ export async function mediaStills(
       while (next < times.length) {
         const i = next++;
         const name = join(dir, `s_${i}.jpg`);
-        await run(
-          BIN.ffmpeg,
-          [
-            '-hide_banner',
-            '-nostdin',
-            '-v',
-            'error',
-            '-protocol_whitelist',
-            'file',
-            '-ss',
-            (times[i] as number).toFixed(6),
-            '-i',
-            `file:${file}`,
-            '-frames:v',
-            '1',
-            '-vf',
-            `scale=${w}:${h}:flags=area,${options.checker ? `${CHECKERBOARD},` : ''}format=yuvj420p`,
-            '-q:v',
-            '3',
-            '-y',
-            name,
-          ],
-          { timeoutMs: 60_000, ...(options.signal ? { signal: options.signal } : {}) },
-        );
-        const data = await readFile(name).catch(() => null);
+        const t = times[i] as number;
+        const vf = `scale=${w}:${h}:flags=area,${options.checker ? `${CHECKERBOARD},` : ''}format=yuvj420p`;
+        const still = (input: string[], output: string[], select = '') =>
+          run(
+            BIN.ffmpeg,
+            [
+              '-hide_banner',
+              '-nostdin',
+              '-v',
+              'error',
+              ...input,
+              '-vf',
+              select + vf,
+              ...output,
+              '-q:v',
+              '3',
+              '-y',
+              name,
+            ],
+            { timeoutMs: 60_000, ...(options.signal ? { signal: options.signal } : {}) },
+          );
+        const source = ['-protocol_whitelist', 'file', '-ss', t.toFixed(6), '-i', `file:${file}`];
+        if (options.pictureSeconds !== undefined && t >= options.pictureSeconds) {
+          await still(['-f', 'lavfi', '-i', `color=c=black:s=${w}x${h}`], ['-frames:v', '1']);
+        } else {
+          await still(source, ['-frames:v', '1']);
+        }
+        let data = await readFile(name).catch(() => null);
+        // Inside the last frame no frame starts at or after t: keep the last one starting by t,
+        // decoding from the keyframe before it.
+        if (!data?.length) {
+          await still(
+            ['-noaccurate_seek', '-copyts', ...source],
+            ['-update', '1'],
+            `select='lte(t,${t.toFixed(6)})',`,
+          );
+          data = await readFile(name).catch(() => null);
+        }
         if (!data?.length) {
           throw new CfError('bad_request', `No picture at ${times[i]} s`, {
-            hint: 'Sample times inside the media: media.get gives its duration_seconds',
+            hint: 'Sample times inside the picture: media.get gives its picture_seconds',
           });
         }
         out[i] = data;

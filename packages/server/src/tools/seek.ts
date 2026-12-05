@@ -4,6 +4,7 @@ import {
   mayBeTransparent,
   mediaStills,
   notReady,
+  pictureSeconds,
   renderTimelineFrames,
 } from '@cuttingfloor/engine';
 import {
@@ -196,7 +197,7 @@ export function registerSeekTools(server: McpServer, deps: ServerDeps): void {
         const p = record.probe;
         if (!p?.video) throw new CfError('bad_request', `Media ${mediaId} has no picture to seek`);
         fps = p.video.fps ?? null;
-        duration = p.kind === 'image' ? 0 : (p.duration ?? 0);
+        duration = p.kind === 'image' ? 0 : pictureSeconds(p);
         const file = await rt.media.sourceFile(record, 'export');
         const size = pictureSize(record);
         stillsOf = (times, signal, onFrame) =>

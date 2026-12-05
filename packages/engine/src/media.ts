@@ -1251,6 +1251,14 @@ export function mediaInfo(
   };
 }
 
+/**
+ * How long the picture of a media runs: its video stream, which can end before the file does
+ * when the sound runs on. Frames are sampled up to here, never to the file's own length.
+ */
+export function pictureSeconds(p: Probe): number {
+  return streamSeconds(p, 'video') ?? p.duration ?? 0;
+}
+
 /** How long the first stream of a type runs, from the probe; null when unknown. */
 function streamSeconds(p: Probe, type: 'video' | 'audio'): number | null {
   const s = p.raw?.streams.find((x) => x.codec_type === type);
