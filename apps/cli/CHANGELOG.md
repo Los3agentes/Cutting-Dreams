@@ -1,5 +1,14 @@
 # cuttingfloor
 
+## 0.86.0
+
+### Minor Changes
+
+- 86ed35b: Every tool call carries the contract key from the tool list the app holds. A call from an out-of-date tool list (another key, or none) is refused with `tools_outdated` and asks the user to refresh the cuttingfloor connection, so a change to the tools never runs with an old caller's arguments.
+- 1dc8200: Breaking: the facts tools name every time with its unit, the same way they take one. A window to read is `start_seconds`/`end_seconds` everywhere (`media.analyze`, `media.get`, `media.seek`, `media.listen`, `media.search`, `media.correlate`'s `a`/`b`; was `from_seconds`/`until_seconds`/`to_seconds`). Facts found at a time read the same: transcript words, speech spans, speaker turns, silences, notes, sound and seek matches are `start_seconds`/`end_seconds`; frames, track points, onsets and seek samples are `at_seconds`; beats are `beat_seconds`/`downbeat_seconds`, scene cuts `scene_seconds`, `sound_end_seconds`, and a render's `origin` gives `start_seconds`/`end_seconds` flat. `caption.add in_clip` takes transcript words with these names, so they go in as `media.analyze` gives them. Analyses stored before this release read back with the new names.
+- 88d460c: Breaking: times and spans are flat arguments, with one name per concept in what tools take and return. `clip.add` takes `source_in_seconds`/`source_out_seconds` or `source_words` (no `source` object); `range.lift`, `range.extract` and `export.video` take `start_seconds`/`end_seconds` (no `range` object); `create.lipsync` takes `start_seconds`/`end_seconds` and `audio_start_seconds`/`audio_end_seconds`; speed ramps use `at_fraction`; fades are `fade_in_seconds`/`fade_out_seconds` in `audio.fade` and `timeline.get`. `qa.check` is removed: `media.analyze` on a `timeline_id` measures the edit as it plays, and `export.video`'s `frames` is counted in the file. `timeline.get` gives a clip's level as `gain_db`, as `audio.set_gain` takes it. Every time parameter's description says what it is measured from: the timeline, the clip start, the media or the score.
+- e7c87a0: Breaking: every time a tool takes or returns is seconds, with the unit in the key (`at_seconds`, `to_seconds`, `duration_seconds`, `source_in_seconds`/`source_out_seconds`, `start_seconds`/`end_seconds`, keyframes `at_seconds`), landing on the nearest frame of the sequence. The frame keys are gone, `render.frames` takes `at_seconds`, and `media.seek`/`media.listen` no longer return `frame`. A key a tool does not take is refused instead of ignored. Timeline documents saved from `timeline.get` before this release don't load; apps refresh their cuttingfloor connection to get the new tools.
+
 ## 0.85.2
 
 ### Patch Changes
