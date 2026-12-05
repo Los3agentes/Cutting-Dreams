@@ -79,7 +79,8 @@ const synced = await finish(
   await call('create.lipsync', {
     video: talk.media_id,
     audio: line.media_id,
-    range: { start_seconds: 0, end_seconds: seconds },
+    start_seconds: 0,
+    end_seconds: seconds,
   }),
   'lipsync',
 );

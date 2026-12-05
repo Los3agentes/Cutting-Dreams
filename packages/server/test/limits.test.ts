@@ -112,8 +112,6 @@ describe('plan limits', () => {
     });
     expect(exported.isError).toBe(true);
     expect(exported.structured).toMatchObject({ code: 'quota_exceeded' });
-    const checked = await call(client, 'qa.check', { timeline_id: timeline });
-    expect(checked.structured).toMatchObject({ code: 'quota_exceeded' });
     // Judgments are paid in credits too: refused before Jev is asked.
     const judging = await connectWith('used-up', async () => ({ refuseJobs: refusal }), {
       TYPESAFE_API_KEY: 'k',
@@ -160,13 +158,17 @@ describe('plan limits', () => {
     const client = await connectWith('one-job', async () => ({ jobs: 1 }));
     const timeline = await titled(client);
     const since = new Date();
-    const first = await ok<{ job_id: string }>(client, 'qa.check', { timeline_id: timeline });
-    const second = await ok<{ job_id: string }>(client, 'qa.check', { timeline_id: timeline });
+    const fast = { timeline_id: timeline, preset: 'mp4_h264_fast' };
+    const first = await ok<{ job_id: string }>(client, 'export.video', fast);
+    const second = await ok<{ job_id: string }>(client, 'export.video', {
+      ...fast,
+      filename: 'second',
+    });
     for (const job of [first, second]) await settled(client, job.job_id, 50_000);
     for (let i = 0; i < 100 && metered.length < 2; i++) await new Promise((r) => setTimeout(r, 20));
     off();
     const [a, b] = [first, second].map((j) => metered.find((m) => m.job_id === j.job_id));
-    expect(a?.tool).toBe('qa.check');
+    expect(a?.tool).toBe('export.video');
     // The second waited for the first: their runs don't overlap.
     expect(b && a && b.started_at >= a.ended_at).toBe(true);
     const total = (a?.seconds ?? 0) + (b?.seconds ?? 0);

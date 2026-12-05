@@ -11,7 +11,7 @@ import { call, connect, ok, settled, type TestEnv, testRuntime } from './helpers
 const sec = (frames: number) => frames / 25;
 
 // Speech and sound facts end to end through the SDK client: speech spans, aligned transcript
-// words, loudness, sync offset, timeline sources, qa.check cut facts, and the no_audio errors.
+// words, loudness, sync offset, timeline sources and the no_audio errors.
 // Needs FFmpeg, melt, espeak-ng and the models the image ships; skipped elsewhere unless
 // CUTTINGFLOOR_REQUIRE_ENGINES says they must be there.
 
@@ -422,7 +422,8 @@ describe.skipIf(!ready)('speech and sound facts', () => {
             track_id: 't1',
             media_id: speech,
             at_seconds: 1,
-            source: { source_in_seconds: 0, source_out_seconds: sec(mid1) },
+            source_in_seconds: 0,
+            source_out_seconds: sec(mid1),
           },
         },
         {
@@ -430,10 +431,8 @@ describe.skipIf(!ready)('speech and sound facts', () => {
           args: {
             track_id: 't1',
             media_id: speech,
-            source: {
-              source_in_seconds: sec(f((truth[2]?.start ?? 0) - 0.4)),
-              source_out_seconds: sec(f((truth[2]?.end ?? 0) + 0.3)),
-            },
+            source_in_seconds: sec(f((truth[2]?.start ?? 0) - 0.4)),
+            source_out_seconds: sec(f((truth[2]?.end ?? 0) + 0.3)),
           },
         },
       ],
@@ -478,24 +477,6 @@ describe.skipIf(!ready)('speech and sound facts', () => {
     expect(heard.from).toBe(0);
     expect(Math.abs((heard.words[0]?.start ?? 0) - ((truth[0]?.start ?? 0) + 1))).toBeLessThan(0.3);
     expect(words.structured).not.toHaveProperty('summary');
-
-    const qa = await job('qa.check', { timeline_id: tl, speech: { min_probability: 0.5 } });
-    expect(qa.isError).toBe(false);
-    const cuts = qa.structured.cuts as Array<{
-      seconds: number;
-      speech_before: number;
-      silence_after_seconds: number;
-      edges: Array<{ out_word: { text: string; seconds_cut: number } | null; in_word: unknown }>;
-    }>;
-    expect(qa.structured.cuts_total).toBe(cuts.length);
-    // The one cut between the clips (the timeline's own start and end are not cuts; A's start
-    // after the empty first second is).
-    const join = cuts.find((c) => Math.round(c.seconds * 25) === 25 + mid1);
-    expect(join).toBeDefined();
-    expect(join?.speech_before).toBeGreaterThan(0.5);
-    expect(join?.silence_after_seconds, JSON.stringify(join)).toBeGreaterThan(0.2);
-    const word = join?.edges.find((e) => e.out_word)?.out_word;
-    expect(word?.seconds_cut).toBeGreaterThan(0);
   }, 600_000);
 });
 

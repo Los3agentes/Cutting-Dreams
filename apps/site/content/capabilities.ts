@@ -8,7 +8,7 @@ export const CAPS = [
       ['media.analyze', '{ media_id: "m_7f2c…", kind: "transcript" }'],
       [
         'clip.add',
-        '{ timeline_id: "tl_01…", track_id: "V1",\n  media_id: "m_7f2c…", source: { words: [812, 861] } }',
+        '{ timeline_id: "tl_01…", track_id: "V1",\n  media_id: "m_7f2c…", source_words: [812, 861] }',
       ],
     ],
     note: 'whisper.cpp, on our servers',
@@ -19,7 +19,7 @@ export const CAPS = [
     feature: true,
     code: [
       ['render.frames', '{ timeline_id: "tl_12…", at_seconds: [0, 4, 8] }'],
-      ['qa.check', '{ timeline_id: "tl_12…" }'],
+      ['media.analyze', '{ timeline_id: "tl_12…", kind: "loudness" }'],
       ['media.seek', '{ timeline_id: "tl_12…",\n  criteria: { dark: "faces too dark to see" } }'],
       ['export.video', '{ timeline_id: "tl_12…", preset: "mp4_h264" }'],
     ],

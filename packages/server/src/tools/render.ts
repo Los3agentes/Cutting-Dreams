@@ -16,7 +16,6 @@ import {
   lengthFrames,
   mayBeTransparent,
   notReady,
-  qaCheck,
   renderMediaFrames,
   resolvePreset,
 } from '@cuttingfloor/engine';
@@ -38,8 +37,6 @@ import {
   JobView,
   KEEP_MS,
   KEEP_THEN,
-  QaCheckInput,
-  QaCheckResult,
   RenderFramesInput,
   RenderFramesResult,
   span,
@@ -54,6 +51,7 @@ import {
   addPasses,
   assertOnline,
   framesUri,
+  pairedSpan,
   sourceMap,
   sourcesFor,
   timelineImage,
@@ -73,7 +71,6 @@ import type { ServerDeps } from '../server.ts';
 import { QA_SKILL, QA_SKILL_NOTE } from './skills.ts';
 
 /** QA on a timeline this short answers inline; longer ones become a job. */
-const QA_INLINE_SECONDS = 20;
 
 export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
   const rt = deps.runtime;
@@ -186,7 +183,7 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
             ]
           : []),
         'The server keeps the file 7 days, as a working copy: when the user has a finished piece to keep, offer to save it from the url where they keep their files, and media.import it to use it again.',
-        `Before a copy goes to the user to review, check it against their request with the QA skill (skills.get {slug: "${QA_SKILL}"}); qa.check measures the timeline (gaps, frames, loudness) before you export. sha256 and fingerprint tell two renders apart without downloading them (fingerprint matches media.get of the file once imported).`,
+        `Before a copy goes to the user to review, check it against their request with the QA skill (skills.get {slug: "${QA_SKILL}"}); media.analyze on the timeline measures the edit as it plays before you export. frames are counted in the file. sha256 and fingerprint tell two renders apart without downloading them (fingerprint matches media.get of the file once imported).`,
       ].join(' '),
       inputSchema: ExportVideoInput,
       outputSchema: withJob(ExportResult),
@@ -214,7 +211,8 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
         throw new CfError('bad_request', 'The timeline is empty', {
           hint: 'Add clips with clip.add first',
         });
-      const range = framesOf(args.range, doc.sequence.fps);
+      const span = pairedSpan(args.start_seconds, args.end_seconds);
+      const range = framesOf(span, doc.sequence.fps);
       // Copies some clips play (cleaned sound, in-between frames) are made inside the job.
       const { sources, offline } = await sourcesFor(rt, owner, doc, 'export', true, false);
       assertOnline(offline);
@@ -253,14 +251,14 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
         meta: {
           timeline_id: args.timeline_id,
           preset: args.preset,
-          ...(args.range
+          ...(span
             ? {
-                range_start_seconds: String(args.range.start_seconds),
-                range_end_seconds: String(args.range.end_seconds),
+                range_start_seconds: String(span.start_seconds),
+                range_end_seconds: String(span.end_seconds),
               }
             : {}),
           // Kept with the job, so it outlives the timeline (24 h) for as long as the file lives.
-          sources: JSON.stringify(sourceMap(toView(args.timeline_id, doc), args.range)),
+          sources: JSON.stringify(sourceMap(toView(args.timeline_id, doc), span)),
         },
         statusMessage: 'starting',
         ...(args.idempotency_key ? { idempotencyKey: args.idempotency_key } : {}),
@@ -354,107 +352,6 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
   );
 
   server.registerTool(
-    'qa.check',
-    {
-      title: 'QA check',
-      description: `Measure the rendered timeline: gaps in the picture, offline media, rendered against expected frame count, integrated loudness (LUFS) and true peak (dBTP), plus black and silent stretches when you give their settings. With speech {min_probability}, every cut is listed with speech facts: the speech probability of the mix just before and after it (Silero VAD), the seconds without speech each side, and, per clip edge, the transcript word it cuts through and how much of that word is lost (from the media's transcript, when it has one). Facts only, no verdicts. A timeline up to ${QA_INLINE_SECONDS} s is checked within the call (which waits its turn for a render when the server is busy) and answers as a completed job, the report in result; longer ones return a task or job.`,
-      inputSchema: QaCheckInput,
-      outputSchema: withJob(QaCheckResult),
-      // A long timeline queues a job, which counts as a write.
-      annotations: { ...readOnly, readOnlyHint: false, title: 'QA check' },
-    },
-    guard(async (args, ctx) => {
-      const owner = deps.owner();
-      const doc = await rt.timelines.get(owner, args.timeline_id);
-      const range = framesOf(args.range, doc.sequence.fps);
-      const run = async ({ signal, progress }: JobContext) => {
-        const { sources, offline } = await sourcesFor(rt, owner, doc, 'preview');
-        // Cut facts name the transcript words clip edges cut through, from each media's own.
-        const words = new Map<
-          string,
-          Array<{ text: string; start: number; end: number; confidence: number }>
-        >();
-        if (args.speech) {
-          const ids = new Set(
-            doc.tracks.flatMap((t) =>
-              t.clips.flatMap((c) => (c.type === 'media' ? [c.media_id] : [])),
-            ),
-          );
-          for (const id of ids) {
-            const record = await rt.media.find(owner, id).catch(() => undefined);
-            const list = record?.analyses?.transcript?.words;
-            if (list?.length) words.set(id, list);
-          }
-        }
-        const report = await qaCheck(doc, sources, offline, {
-          ...(args.speech
-            ? { speech: { minProbability: args.speech.min_probability, words } }
-            : {}),
-          ...(range ? { range } : {}),
-          ...(args.black
-            ? {
-                black: {
-                  pixelThreshold: args.black.pixel_threshold,
-                  pictureShare: args.black.picture_share,
-                  minSeconds: args.black.min_seconds,
-                },
-              }
-            : {}),
-          ...(args.silence
-            ? {
-                silence: {
-                  thresholdDb: args.silence.threshold_db,
-                  minSeconds: args.silence.min_seconds,
-                },
-              }
-            : {}),
-          signal,
-          onProgress: (f) => progress(f, `checking ${Math.round(f * 100)}%`),
-        });
-        // The engine measures in frames; the result is in timeline seconds.
-        const s = (f: number) => frameSeconds(f, doc.sequence.fps);
-        const spanOf = (x: { start: number; end: number }) => ({
-          start_seconds: s(x.start),
-          end_seconds: s(x.end),
-        });
-        const { range: measured, gaps, black, silences, cuts, ...rest } = report;
-        return ok(
-          {
-            ...rest,
-            range: spanOf(measured),
-            gaps: gaps.map(spanOf),
-            ...(black ? { black: black.map(spanOf) } : {}),
-            ...(silences ? { silences: silences.map(spanOf) } : {}),
-            ...(cuts ? { cuts: cuts.map(({ frame: _f, ...cut }) => cut) } : {}),
-          },
-          [{ type: 'text', text: QA_SKILL_NOTE }],
-        );
-      };
-      const seconds = (lengthFrames(doc) * ticksPerFrame(doc.sequence.fps)) / 705_600_000;
-      if (seconds <= QA_INLINE_SECONDS) {
-        const signal =
-          (ctx as { mcpReq?: { signal?: AbortSignal } }).mcpReq?.signal ??
-          new AbortController().signal;
-        return doneReply(
-          rt.jobs.store,
-          { owner, tool: 'qa.check', meta: { timeline_id: args.timeline_id } },
-          await run(inlineJobContext(signal)),
-          ctx,
-        );
-      }
-      const admit = await admitJob(deps.limits);
-      const job = await rt.jobs.store.create({
-        owner,
-        tool: 'qa.check',
-        meta: { timeline_id: args.timeline_id },
-        statusMessage: 'starting',
-      });
-      rt.jobs.start(job, run as never, { ...admit, work: seconds });
-      return jobReply(job, ctx);
-    }),
-  );
-
-  server.registerTool(
     'export.release',
     {
       title: 'Remove watermark',
@@ -509,7 +406,7 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
     {
       title: 'Get job',
       description:
-        'Status, progress and, once completed, the result of long-running calls (media.import, media.analyze, create.*, export.video, qa.check). Same record as tasks/get. status_message says what it is doing, or where it stands in the queue; for names the media or timeline. wait_seconds (up to 50) answers when any job asked for finishes, fails or is cancelled, or when the wait runs out (then with its progress), so one call waits instead of many polls. seconds_left and starts_in_seconds come only when progress so far allows. job_ids reads many and answers {jobs, not_found}, each result in brief (result_summary: lists cut to their first items, with what was cut) unless result is full; result summary does the same for one job. A job whose progress stops for minutes ends with a stalled error, freeing its slot.',
+        'Status, progress and, once completed, the result of long-running calls (media.import, media.analyze, create.*, export.video). Same record as tasks/get. status_message says what it is doing, or where it stands in the queue; for names the media or timeline. wait_seconds (up to 50) answers when any job asked for finishes, fails or is cancelled, or when the wait runs out (then with its progress), so one call waits instead of many polls. seconds_left and starts_in_seconds come only when progress so far allows. job_ids reads many and answers {jobs, not_found}, each result in brief (result_summary: lists cut to their first items, with what was cut) unless result is full; result summary does the same for one job. A job whose progress stops for minutes ends with a stalled error, freeing its slot.',
       inputSchema: JobGetInput,
       outputSchema: JobGetResult,
       annotations: { ...readOnly, title: 'Get job' },
@@ -768,7 +665,7 @@ function framesOf(
   if (end <= start) {
     throw new CfError(
       'bad_request',
-      `range ${range.start_seconds}–${range.end_seconds} s holds no frame of this sequence (one is ${frameSeconds(1, fps)} s)`,
+      `${range.start_seconds}–${range.end_seconds} s holds no frame of this sequence (one is ${frameSeconds(1, fps)} s)`,
     );
   }
   return { start, end };

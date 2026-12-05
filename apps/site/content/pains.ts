@@ -46,7 +46,13 @@ export const EDITING_PAINS: Pain[] = [
     pain: 'Music, sound effects and levels',
     answer:
       'Makes music for the video in layers, with the beat on the cuts, and changes any part of it on request. Finds sound effects you describe in a free library, lowers the music under speech, splits a voice from its music, rides levels with keyframes and masters to a measured loudness.',
-    tools: ['score.add_part', 'audio.set_gain', 'create.stems', 'audio.set_master', 'qa.check'],
+    tools: [
+      'score.add_part',
+      'audio.set_gain',
+      'create.stems',
+      'audio.set_master',
+      'media.analyze',
+    ],
   },
   {
     pain: 'Zooms, punch-ins and motion graphics',
@@ -73,7 +79,7 @@ export const AGENT_PAINS: Pain[] = [
     pain: 'The agent can’t see or hear what it made',
     answer:
       'Every edit returns a preview. Frames, a review render, exact checks and a plain-words search of the result come back before it ships.',
-    tools: ['render.frames', 'qa.check', 'media.seek', 'media.listen'],
+    tools: ['render.frames', 'media.analyze', 'media.seek', 'media.listen'],
   },
   {
     pain: 'Cuts land mid-word and audio clicks',
@@ -102,7 +108,7 @@ export const AGENT_PAINS: Pain[] = [
     pain: 'Broken files: sync drift, frozen frames, gaps',
     answer:
       'Checks for gaps, black frames, clipping and sync before export, and says what it found.',
-    tools: ['qa.check'],
+    tools: ['media.analyze', 'export.video'],
   },
   {
     pain: 'FFmpeg setup and plumbing',

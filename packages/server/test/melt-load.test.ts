@@ -50,7 +50,8 @@ async function timeline(media: string, i: number): Promise<string> {
         args: {
           track_id: 't1',
           media_id: media,
-          source: { source_in_seconds: sec(i), source_out_seconds: sec(i + 50) },
+          source_in_seconds: sec(i),
+          source_out_seconds: sec(i + 50),
         },
       },
       {
@@ -60,7 +61,8 @@ async function timeline(media: string, i: number): Promise<string> {
           media_id: media,
           av: 'video',
           at_seconds: 0,
-          source: { source_in_seconds: 0, source_out_seconds: 2 },
+          source_in_seconds: 0,
+          source_out_seconds: 2,
         },
       },
       {

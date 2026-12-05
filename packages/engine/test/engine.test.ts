@@ -168,7 +168,8 @@ describe('MLT compiler', () => {
           track_id: 't1',
           media_id: id,
           at_seconds: 0.4,
-          source: { source_in_seconds: 0.2, source_out_seconds: 1.2 },
+          source_in_seconds: 0.2,
+          source_out_seconds: 1.2,
         },
       },
       { tool: 'track.set', args: { track_id: 't2', muted: true } },
@@ -617,7 +618,7 @@ describe('MLT compiler', () => {
       edit([
         { tool: 'track.set', args: { track_id: 't2', muted: false } },
         { tool: 'audio.set_gain', args: { clip_id: 'c5', gain_db: -6 } },
-        { tool: 'audio.fade', args: { clip_id: 'c5', in_seconds: 0.16 } },
+        { tool: 'audio.fade', args: { clip_id: 'c5', fade_in_seconds: 0.16 } },
         { tool: 'audio.set_pan', args: { clip_id: 'c5', pan: 1 } },
         { tool: 'audio.set_master', args: { gain_db: 3, limit_db: -1.5 } },
       ]),
@@ -671,7 +672,8 @@ describe('MLT compiler', () => {
             media_id: id,
             av: 'video',
             at_seconds: 0.4,
-            source: { source_in_seconds: 0.2, source_out_seconds: 1.2 },
+            source_in_seconds: 0.2,
+            source_out_seconds: 1.2,
           },
         },
         {

@@ -35,6 +35,7 @@ import {
   CreateStillInput,
   CreateUpscaledInput,
   CreateVoiceoverInput,
+  LIPSYNC_LIMITS,
   MediaInfo,
   MOTION_LIMITS,
   MotionRequest,
@@ -47,6 +48,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import type * as z from 'zod/v4';
 import { admitJob } from '../meter.ts';
 import { renderInSandbox } from '../motion.ts';
+import { pairedSpan } from '../render.ts';
 import { guard, jobReply, ok } from '../result.ts';
 import type { ServerDeps } from '../server.ts';
 import { SYNC_URL, syncKeyRequired, syncLipsync } from '../sync.ts';
@@ -849,10 +851,13 @@ export function registerCreateTools(server: McpServer, deps: ServerDeps): void {
     range: { start_seconds: number; end_seconds: number } | undefined,
     duration: number,
   ) => {
+    if (range && range.end_seconds - range.start_seconds > LIPSYNC_LIMITS.maxSeconds) {
+      throw new CfError('limit_exceeded', `A span is up to ${LIPSYNC_LIMITS.maxSeconds} s`);
+    }
     if (range && duration && range.start_seconds >= duration) {
       throw new CfError(
         'bad_request',
-        `${name} starts at ${range.start_seconds} s, past the end (${duration} s)`,
+        `${name} ${range.start_seconds} is past the end (${duration} s)`,
         {
           hint: `Pick a start from 0 up to ${duration} s`,
         },
@@ -873,7 +878,7 @@ export function registerCreateTools(server: McpServer, deps: ServerDeps): void {
       title: 'Lip-sync a video to new speech',
       description: [
         "Make a person on camera say different words: their mouth is redrawn to match the speech you give (a re-recorded line, a create.voiceover, a word taken from elsewhere in the take). Runs at the user's lip-sync provider on their own key (sync. labs), and the provider bills them for each second sent. Only for the user's own footage, or people who agreed to it (cuttingfloor.ai/acceptable-use).",
-        'To replace a line or swap a word, give range, the span of the video where it is said, and audio (with audio_range) holding just the new words. The result is that span alone, re-synced and carrying the new speech, as long as the speech with sync_mode remap; place it over the original span (clip.add on a track above, or clip.replace) and mute the old words. Send only the span: it costs less and finishes sooner.',
+        'To replace a line or swap a word, give start_seconds and end_seconds, the span of the video where it is said, and audio (with audio_start_seconds and audio_end_seconds) holding just the new words. The result is that span alone, re-synced and carrying the new speech, as long as the speech with sync_mode remap; place it over the original span (clip.add on a track above, or clip.replace) and mute the old words. Send only the span: it costs less and finishes sooner.',
         'Lip sync is for when the face stays on screen while the words change. When the speaker is off screen at that moment, or a cutaway (b-roll, the screen being talked about, a reaction) can cover the splice, the cutaway hides the edit without it.',
         "Takes minutes. Long-running: a task, or {job_id, media_id} for job.get. The same recipe returns the same media. Provider limits (plan length, credits, file size) come back as limit_exceeded with the provider's error_code.",
       ].join(' '),
@@ -890,8 +895,19 @@ export function registerCreateTools(server: McpServer, deps: ServerDeps): void {
       if (!key) throw syncKeyRequired('create.lipsync', mode, rt.config.keysUrl);
       const video = await ready(args.video, 'video', 'video');
       const audio = await ready(args.audio, 'audio', 'audio');
-      const videoSpan = inside('range', args.range, video.duration);
-      const audioSpan = inside('audio_range', args.audio_range, audio.duration);
+      const videoSpan = inside(
+        'start_seconds',
+        pairedSpan(args.start_seconds, args.end_seconds),
+        video.duration,
+      );
+      const audioSpan = inside(
+        'audio_start_seconds',
+        pairedSpan(args.audio_start_seconds, args.audio_end_seconds, [
+          'audio_start_seconds',
+          'audio_end_seconds',
+        ]),
+        audio.duration,
+      );
       const recipe = {
         provider: args.provider,
         model: args.model,

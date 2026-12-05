@@ -78,12 +78,8 @@ function propsView(c: StoredClip, tpf: number): Partial<ClipView> {
   if (effects) out.effects = effects;
   if (c.gain !== undefined) out.gain = toViewAnim(c.gain, c, tpf);
   if (c.pan !== undefined) out.pan = c.pan;
-  if (c.fade) {
-    out.fade = {
-      ...(c.fade.in ? { in_seconds: sec(c.fade.in, tpf) } : {}),
-      ...(c.fade.out ? { out_seconds: sec(c.fade.out, tpf) } : {}),
-    };
-  }
+  if (c.fade?.in) out.fade_in_seconds = sec(c.fade.in, tpf);
+  if (c.fade?.out) out.fade_out_seconds = sec(c.fade.out, tpf);
   if (c.speed) {
     const { rate, curve, reverse, preserve_pitch, interpolate } = c.speed;
     out.speed = {
@@ -95,7 +91,7 @@ function propsView(c: StoredClip, tpf: number): Partial<ClipView> {
                 Math.max(0, Math.round(c.duration / tpf) - 1),
               );
               return {
-                at: p.t / c.duration,
+                at_fraction: p.t / c.duration,
                 rate: p.rate,
                 at_seconds: sec(frame * tpf, tpf),
                 source_seconds: ticksToShownSeconds(frameSource(c, tpf, frame)),
@@ -614,7 +610,7 @@ function speedFromView(clipId: string, value: unknown, duration: number): Stored
   const { rate, curve, reverse, preserve_pitch, interpolate } = parsed.data;
   const speed: StoredSpeed = {
     ...(curve
-      ? { curve: curve.map((p) => ({ t: Math.round(p.at * duration), rate: p.rate })) }
+      ? { curve: curve.map((p) => ({ t: Math.round(p.at_fraction * duration), rate: p.rate })) }
       : {}),
     ...(rate !== undefined && !curve ? { rate } : {}),
     ...(reverse ? { reverse } : {}),
@@ -652,7 +648,8 @@ function replayProps(doc: TimelineDoc, tracks: TimelineInput['tracks'], media: M
       // Audio settings belong to this one clip, so they are checked and set directly rather
       // than replayed (audio.set_gain would reach its linked clips too).
       const stored = doc.tracks.flatMap((t) => t.clips).find((x) => x.id === c.id);
-      if (stored && (c.gain !== undefined || c.pan !== undefined || c.fade)) {
+      const fading = c.fade_in_seconds !== undefined || c.fade_out_seconds !== undefined;
+      if (stored && (c.gain !== undefined || c.pan !== undefined || fading)) {
         const g =
           c.gain === undefined
             ? undefined
@@ -669,13 +666,13 @@ function replayProps(doc: TimelineDoc, tracks: TimelineInput['tracks'], media: M
         if (g?.success && g.data.gain_db !== undefined && g.data.gain_db !== null)
           stored.gain = toStoredAnim(g.data.gain_db, stored, tpf);
         if (p?.success && p.data.pan) stored.pan = p.data.pan;
-        if (c.fade) {
+        if (fading) {
           stored.fade = {
-            ...(c.fade.in_seconds
-              ? { in: frameAt(c.fade.in_seconds, doc.sequence.fps) * tpf }
+            ...(c.fade_in_seconds
+              ? { in: frameAt(c.fade_in_seconds, doc.sequence.fps) * tpf }
               : {}),
-            ...(c.fade.out_seconds
-              ? { out: frameAt(c.fade.out_seconds, doc.sequence.fps) * tpf }
+            ...(c.fade_out_seconds
+              ? { out: frameAt(c.fade_out_seconds, doc.sequence.fps) * tpf }
               : {}),
           };
         }

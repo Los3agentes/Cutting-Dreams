@@ -50,7 +50,7 @@ export function markdown(): string {
     '3. Your agent’s judgment: the agent you picked, with your instructions and context, decides the cuts.',
     '4. No lock-in: open source (AGPL-3.0); hosted and self-hosted are the same Docker image.',
     '',
-    'Seeing the result: Frapea (contact sheets), Tella (frame checks) and the Resolve and Premiere bridges (still exports) also let an agent look. cuttingfloor returns a preview with every edit without asking (frames, or a waveform with measured loudness), plus qa.check (gaps, black frames, silences, loudness, cuts through words) and media.seek (find a moment in plain words).',
+    'Seeing the result: Frapea (contact sheets), Tella (frame checks) and the Resolve and Premiere bridges (still exports) also let an agent look. cuttingfloor returns a preview with every edit without asking (frames, or a waveform with measured loudness), plus media.analyze on the edit as it plays (black frames, silences, loudness, speech through every cut) and media.seek (find a moment in plain words).',
     '',
     '## Video servers and APIs an agent can call',
     '',

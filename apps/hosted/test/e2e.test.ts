@@ -779,7 +779,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           args: {
             track_id: 't1',
             media_id: media.av,
-            source: { source_in_seconds: 0, source_out_seconds: 4 },
+            source_in_seconds: 0,
+            source_out_seconds: 4,
           },
         },
         // A gap from 100 to 125, then the portrait clip.
@@ -789,7 +790,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             track_id: 't1',
             media_id: media.portrait,
             at_seconds: 5,
-            source: { source_in_seconds: 0, source_out_seconds: 2 },
+            source_in_seconds: 0,
+            source_out_seconds: 2,
           },
         },
         {
@@ -802,7 +804,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             track_id: 't4',
             media_id: media.tone,
             at_seconds: 0,
-            source: { source_in_seconds: 0, source_out_seconds: 5 },
+            source_in_seconds: 0,
+            source_out_seconds: 5,
           },
         },
       ],
@@ -896,26 +899,22 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     ).rejects.toThrow(/past the end/);
   }, 60_000);
 
-  it('measures the render: gaps, frames, loudness, and black and silence with given settings', async () => {
+  it('counts the frames an export holds, and measures the edit as it plays', async () => {
     type Span = { start_seconds: number; end_seconds: number };
-    // A short timeline is checked within the call: a completed job, the report in result.
-    const { result: report } = await ok<{
-      result: {
-        gaps: Span[];
-        frames: { expected: number; rendered: number };
-        black?: Span[];
-        integrated_lufs: number | null;
-      };
-    }>(client, 'qa.check', { timeline_id: timeline });
-    expect(report.gaps).toEqual([{ start_seconds: 4, end_seconds: 5 }]);
-    expect(report.frames).toEqual({ expected: 175, rendered: 175 });
-    // Nothing is looked for that was not asked for.
-    expect(report.black).toBeUndefined();
+    // The file's own frames, counted: a short render would show here.
+    const exported = await ok<{ job_id: string }>(client, 'export.video', {
+      timeline_id: timeline,
+      preset: 'mp4_h264_fast',
+      filename: 'frame-count',
+    });
+    const done = await waitJob(exported.job_id, 120_000);
+    if (done.error) throw new Error(`export failed: ${JSON.stringify(done.error)}`);
+    expect(done.result).toMatchObject({ frames: 175 });
 
     // Planted: black picture 50–100, silence 50–125 (no audio there), a gap 100–125.
     const black = (await importMedia({ path: join(env.mediaDir, 'black.mp4') })).media_id;
     const { timeline_id } = await ok<{ timeline_id: string }>(client, 'timeline.create', {
-      name: 'qa',
+      name: 'planted',
       sequence: { width: 1280, height: 720, fps: { num: 25, den: 1 } },
     });
     const planted = await ok<{ timeline_id: string }>(client, 'edit.batch', {
@@ -924,19 +923,11 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       ops: [
         {
           tool: 'clip.add',
-          args: {
-            track_id: 't1',
-            media_id: media.av,
-            source: { source_in_seconds: 0, source_out_seconds: 2 },
-          },
+          args: { track_id: 't1', media_id: media.av, source_in_seconds: 0, source_out_seconds: 2 },
         },
         {
           tool: 'clip.add',
-          args: {
-            track_id: 't1',
-            media_id: black,
-            source: { source_in_seconds: 0, source_out_seconds: 2 },
-          },
+          args: { track_id: 't1', media_id: black, source_in_seconds: 0, source_out_seconds: 2 },
         },
         {
           tool: 'clip.add',
@@ -944,32 +935,39 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             track_id: 't1',
             media_id: media.av,
             at_seconds: 5,
-            source: { source_in_seconds: 2, source_out_seconds: 4 },
+            source_in_seconds: 2,
+            source_out_seconds: 4,
           },
         },
       ],
     });
-    const { result: qa } = await ok<{
-      result: {
-        gaps: Span[];
-        black: Span[];
-        silences: Span[];
-        integrated_lufs: number | null;
-        true_peak_dbtp: number | null;
-      };
-    }>(client, 'qa.check', {
-      timeline_id: planted.timeline_id,
-      black: { pixel_threshold: 0.1, picture_share: 0.98, min_seconds: 0.5 },
-      silence: { threshold_db: -50, min_seconds: 1 },
-    });
-    expect(qa.gaps).toEqual([{ start_seconds: 4, end_seconds: 5 }]);
-    expect(qa.black[0]?.start_seconds).toBeGreaterThanOrEqual(sec(49));
-    expect(qa.black[0]?.end_seconds).toBeLessThanOrEqual(sec(101));
-    expect(qa.silences[0]?.start_seconds).toBeLessThanOrEqual(sec(51));
-    expect(qa.silences[0]?.end_seconds).toBeGreaterThanOrEqual(sec(124));
-    expect(qa.integrated_lufs).toBeLessThan(0);
-    expect(qa.true_peak_dbtp).toBeLessThan(0);
-  }, 120_000);
+    const analyze = async (args: Record<string, unknown>) => {
+      const started = await ok<{ job_id: string }>(client, 'media.analyze', {
+        timeline_id: planted.timeline_id,
+        ...args,
+      });
+      const ended = await waitJob(started.job_id, 120_000);
+      if (!ended.result) throw new Error(`analyze failed: ${JSON.stringify(ended)}`);
+      return ended.result as Record<string, unknown>;
+    };
+    const quiet = await analyze({ kind: 'silence', threshold_db: -50, min_seconds: 1 });
+    const silences = quiet.silences as Span[];
+    expect(silences[0]?.start_seconds).toBeLessThanOrEqual(sec(51));
+    expect(silences[0]?.end_seconds).toBeGreaterThanOrEqual(sec(124));
+    const level = (await analyze({ kind: 'loudness' })).loudness as {
+      integrated_lufs: number | null;
+      true_peak_dbtp: number | null;
+    };
+    expect(level.integrated_lufs).toBeLessThan(0);
+    expect(level.true_peak_dbtp).toBeLessThan(0);
+    // Black frames read off each frame's brightness: the planted stretch is dark, the rest not.
+    const picture = (await analyze({ kind: 'picture' })).picture as {
+      columns: Record<string, number[]>;
+    };
+    const yavg = picture.columns.yavg ?? [];
+    expect(yavg[75]).toBeLessThan(20);
+    expect(yavg[25]).toBeGreaterThan(20);
+  }, 180_000);
 
   it('renders the exact source frame', async () => {
     const numbered = (await importMedia({ path: join(env.mediaDir, 'numbered.mp4') })).media_id;
@@ -982,7 +980,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       track_id: 't1',
       media_id: numbered,
       at_seconds: 0.4,
-      source: { source_in_seconds: 0.28, source_out_seconds: 1.6 },
+      source_in_seconds: 0.28,
+      source_out_seconds: 1.6,
       preview: 'none',
     });
     const res = await call(client, 'render.frames', {
@@ -1111,7 +1110,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
                 track_id: 't1',
                 media_id: ids.green,
                 av: 'video',
-                source: { source_in_seconds: 0, source_out_seconds: 2 },
+                source_in_seconds: 0,
+                source_out_seconds: 2,
               },
             },
             {
@@ -1120,7 +1120,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
                 track_id: 't2',
                 media_id: ids.red43,
                 av: 'video',
-                source: { source_in_seconds: 0, source_out_seconds: 2 },
+                source_in_seconds: 0,
+                source_out_seconds: 2,
               },
             },
           ],
@@ -1277,7 +1278,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         media_id: ids.halves,
         av: 'video',
         at_seconds: 0,
-        source: { source_in_seconds: 0, source_out_seconds: 2 },
+        source_in_seconds: 0,
+        source_out_seconds: 2,
         preview: 'none',
       });
       expect(
@@ -1417,7 +1419,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
               track_id: 't1',
               media_id: boxed,
               av: 'video',
-              source: { source_in_seconds: 0, source_out_seconds: 0.2 },
+              source_in_seconds: 0,
+              source_out_seconds: 0.2,
             },
           },
           {
@@ -1426,7 +1429,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
               track_id: 't1',
               media_id: boxed,
               av: 'video',
-              source: { source_in_seconds: 0, source_out_seconds: 0.2 },
+              source_in_seconds: 0,
+              source_out_seconds: 0.2,
             },
           },
         ],
@@ -1558,7 +1562,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         media_id: ids.disc,
         av: 'video',
         at_seconds: 0,
-        source: { source_in_seconds: 0, source_out_seconds: 2 },
+        source_in_seconds: 0,
+        source_out_seconds: 2,
         preview: 'none',
       });
       // Disc of radius 200 source px = 300 px on screen, centred; transparent around it.
@@ -1596,7 +1601,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         track_id: 't1',
         media_id: ids.red43,
         av: 'video',
-        source: { source_in_seconds: 0, source_out_seconds: 2 },
+        source_in_seconds: 0,
+        source_out_seconds: 2,
         preview: 'none',
       });
       const outer = await ok<{ timeline_id: string }>(client, 'edit.batch', {
@@ -1682,7 +1688,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         timeline_id: cut.timeline_id,
         preset: 'mp4_h264_fast',
         overrides: { width: 854 },
-        range: { start_seconds: 0, end_seconds: 2 },
+        start_seconds: 0,
+        end_seconds: 2,
         filename: 'review-check',
       });
       const done = await waitJob(started.job_id, 120_000);
@@ -1726,7 +1733,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const started = await ok<{ job_id: string }>(client, 'export.video', {
         timeline_id: pip,
         preset: 'mp4_h264',
-        range: { start_seconds: 0.4, end_seconds: 0.48 },
+        start_seconds: 0.4,
+        end_seconds: 0.48,
       });
       const done = (await waitJob(started.job_id)) as { result?: { file?: string } };
       const file = done.result?.file ?? '';
@@ -1873,9 +1881,9 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
           args: {
             clip_id: 'c4',
             curve: [
-              { at: 0, rate: 1 },
-              { at: 0.5, rate: 3 },
-              { at: 1, rate: 1 },
+              { at_fraction: 0, rate: 1 },
+              { at_fraction: 0.5, rate: 3 },
+              { at_fraction: 1, rate: 1 },
             ],
           },
         },
@@ -1926,7 +1934,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
 
     it('extracts a range and closes the gap', async () => {
       const cut = await withClip([
-        { tool: 'range.extract', args: { range: { start_seconds: 0.8, end_seconds: 2.4 } } },
+        { tool: 'range.extract', args: { start_seconds: 0.8, end_seconds: 2.4 } },
       ]);
       expect(await sourceFrames(cut, [19, 20, 59])).toEqual([19, 60, 99]);
     }, 60_000);
@@ -1966,7 +1974,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
                 track_id: 't1',
                 media_id: ids.green,
                 av: 'video',
-                source: { source_in_seconds: 0, source_out_seconds: 2 },
+                source_in_seconds: 0,
+                source_out_seconds: 2,
               },
             },
             {
@@ -1975,7 +1984,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
                 track_id: 't1',
                 media_id: ids.blue,
                 av: 'video',
-                source: { source_in_seconds: 1, source_out_seconds: 3 },
+                source_in_seconds: 1,
+                source_out_seconds: 3,
               },
             },
             {
@@ -2174,7 +2184,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             args: {
               track_id: 't1',
               media_id: ids.tone,
-              source: { source_in_seconds: 0, source_out_seconds: 2 },
+              source_in_seconds: 0,
+              source_out_seconds: 2,
             },
           },
           {
@@ -2182,7 +2193,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             args: {
               track_id: 't1',
               media_id: ids.quiet,
-              source: { source_in_seconds: 1, source_out_seconds: 3 },
+              source_in_seconds: 1,
+              source_out_seconds: 3,
             },
           },
           {
@@ -2259,7 +2271,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
                 track_id: 't1',
                 media_id: green,
                 av: 'video',
-                source: { source_in_seconds: 0, source_out_seconds: 2 },
+                source_in_seconds: 0,
+                source_out_seconds: 2,
               },
             },
             ...ops,
@@ -2395,7 +2408,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const part = await ok<{ job_id: string }>(client, 'export.video', {
         timeline_id: wide,
         preset: 'mp4_h264_fast',
-        range: { start_seconds: 1, end_seconds: 2 },
+        start_seconds: 1,
+        end_seconds: 2,
       });
       await waitJob(part.job_id);
       const half = await importMedia({ job_id: part.job_id });
@@ -2742,7 +2756,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
               args: {
                 track_id: 't1',
                 media_id: ids.tone,
-                source: { source_in_seconds: 0, source_out_seconds: 3 },
+                source_in_seconds: 0,
+                source_out_seconds: 3,
               },
             },
             ...ops,
@@ -2931,12 +2946,12 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
 
     it('fades in', async () => {
       const faded = await exportPcm(
-        await tone([{ tool: 'audio.fade', args: { clip_id: 'c6', in_seconds: 1 } }]),
+        await tone([{ tool: 'audio.fade', args: { clip_id: 'c6', fade_in_seconds: 1 } }]),
       );
       expect(rms(faded.left, 0, 0.2)).toBeLessThan(rms(faded.left, 1.5, 2.5) * 0.35);
     }, 120_000);
 
-    it('limits the master to its ceiling, measured by qa.check', async () => {
+    it('limits the master to its ceiling, measured on the mix', async () => {
       const loud = await ok<{ timeline_id: string }>(client, 'audio.set_master', {
         // The tone sits near -18 dBFS, so +20 dB drives it into the limiter.
         timeline_id: await tone([]),
@@ -2944,9 +2959,14 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
         limit_db: -1,
         preview: 'none',
       });
-      const { result: report } = await ok<{
-        result: { integrated_lufs: number; true_peak_dbtp: number };
-      }>(client, 'qa.check', { timeline_id: loud.timeline_id });
+      const started = await ok<{ job_id: string }>(client, 'media.analyze', {
+        timeline_id: loud.timeline_id,
+        kind: 'loudness',
+      });
+      const done = await waitJob(started.job_id, 120_000);
+      const report = (
+        done.result as { loudness: { integrated_lufs: number; true_peak_dbtp: number } }
+      ).loudness;
       expect(report.true_peak_dbtp).toBeLessThanOrEqual(-1);
       expect(report.integrated_lufs).toBeGreaterThan(-10);
     }, 240_000);
@@ -3042,7 +3062,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
               track_id: 't1',
               media_id: noisy,
               av: 'video',
-              source: { source_in_seconds: 0, source_out_seconds: 2 },
+              source_in_seconds: 0,
+              source_out_seconds: 2,
             },
           },
           ...(params
@@ -3109,7 +3130,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             track_id: 't1',
             media_id: ids.red,
             av: 'video',
-            source: { source_in_seconds: 0, source_out_seconds: 2 },
+            source_in_seconds: 0,
+            source_out_seconds: 2,
           },
         },
         { tool: 'filter.add', args: { clip_id: { $ref: 'ops[0].clip_id' }, name: 'grayscale' } },
@@ -3123,7 +3145,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             track_id: 't1',
             media_id: ids.red,
             av: 'video',
-            source: { source_in_seconds: 0, source_out_seconds: 2 },
+            source_in_seconds: 0,
+            source_out_seconds: 2,
           },
         },
         {
@@ -3132,7 +3155,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             track_id: 't2',
             media_id: ids.screen,
             av: 'video',
-            source: { source_in_seconds: 0, source_out_seconds: 2 },
+            source_in_seconds: 0,
+            source_out_seconds: 2,
           },
         },
         {
@@ -3153,7 +3177,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             track_id: 't1',
             media_id: ids.red,
             av: 'video',
-            source: { source_in_seconds: 0, source_out_seconds: 2 },
+            source_in_seconds: 0,
+            source_out_seconds: 2,
           },
         },
         {
@@ -3172,7 +3197,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             track_id: 't1',
             media_id: ids.red,
             av: 'video',
-            source: { source_in_seconds: 0, source_out_seconds: 2 },
+            source_in_seconds: 0,
+            source_out_seconds: 2,
           },
         },
         {
@@ -3187,7 +3213,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             media_id: ids.red,
             av: 'video',
             at_seconds: 0,
-            source: { source_in_seconds: 0, source_out_seconds: 2 },
+            source_in_seconds: 0,
+            source_out_seconds: 2,
           },
         },
         {
@@ -3206,7 +3233,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             track_id: 't1',
             media_id: ids.red,
             av: 'video',
-            source: { source_in_seconds: 0, source_out_seconds: 2 },
+            source_in_seconds: 0,
+            source_out_seconds: 2,
           },
         },
         { tool: 'filter.add', args: { timeline: true, name: 'invert' } },
@@ -4036,7 +4064,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             args: {
               track_id: 't1',
               media_id: clipMedia,
-              source: { source_in_seconds: 0, source_out_seconds: 2 },
+              source_in_seconds: 0,
+              source_out_seconds: 2,
             },
           },
           {
@@ -4044,7 +4073,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             args: {
               track_id: 't1',
               media_id: clipMedia,
-              source: { source_in_seconds: 1, source_out_seconds: 3 },
+              source_in_seconds: 1,
+              source_out_seconds: 3,
             },
           },
         ],
@@ -4857,7 +4887,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const started = await ok<{ job_id: string }>(client, 'export.video', {
         timeline_id,
         preset: 'mp4_h264_fast',
-        range: { start_seconds: 0, end_seconds: 1 },
+        start_seconds: 0,
+        end_seconds: 1,
       });
       const done = (await waitJob(started.job_id, 300_000)) as {
         result: { sha256: string; fingerprint: string };
@@ -5374,7 +5405,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             args: {
               track_id: 't1',
               media_id: media.media_id,
-              source: { source_in_seconds: 0, source_out_seconds: 2 },
+              source_in_seconds: 0,
+              source_out_seconds: 2,
             },
           },
           {
@@ -5383,7 +5415,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
               track_id: 't1',
               media_id: media.media_id,
               at_seconds: 3,
-              source: { source_in_seconds: 4, source_out_seconds: 6 },
+              source_in_seconds: 4,
+              source_out_seconds: 6,
             },
           },
         ],
@@ -5543,7 +5576,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     const master = await ok<{ job_id: string }>(client, 'export.video', {
       timeline_id: timeline,
       preset: 'mov_prores_422hq',
-      range: { start_seconds: 1, end_seconds: 3 },
+      start_seconds: 1,
+      end_seconds: 3,
     });
     const masterDone = await waitJob(master.job_id);
     if (!masterDone.result) throw new Error(`master export: ${JSON.stringify(masterDone)}`);
@@ -5604,7 +5638,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     const job = await ok<{ job_id: string }>(client, 'export.video', {
       timeline_id: added.timeline_id,
       preset: 'mov_prores_422hq',
-      range: { start_seconds: 290, end_seconds: 300 - 1 / 30 },
+      start_seconds: 290,
+      end_seconds: 300 - 1 / 30,
     });
     const done = await waitJob(job.job_id, 600_000);
     const file = (done.result as { file: string }).file;
@@ -5622,7 +5657,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const job = await ok<{ job_id: string }>(client, 'export.video', {
         timeline_id: timeline,
         preset: 'mov_prores_422hq',
-        range: { start_seconds: 0.8, end_seconds: 1.6 },
+        start_seconds: 0.8,
+        end_seconds: 1.6,
         filename: name,
       });
       const file = ((await waitJob(job.job_id)).result as { file: string }).file;
@@ -5677,7 +5713,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       args: {
         track_id: 't1',
         media_id: media.av,
-        source: { source_in_seconds: sec(i * 5), source_out_seconds: sec(i * 5 + 20) },
+        source_in_seconds: sec(i * 5),
+        source_out_seconds: sec(i * 5 + 20),
       },
     }));
     let t = (
@@ -5741,7 +5778,7 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
             av: 'video',
             at_seconds: sec(i * 15),
             ...(track % 2
-              ? { source: { source_in_seconds: sec(i * 3), source_out_seconds: sec(i * 3 + 15) } }
+              ? { source_in_seconds: sec(i * 3), source_out_seconds: sec(i * 3 + 15) }
               : { duration_seconds: 0.6 }),
           },
         });
@@ -5853,7 +5890,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
     const args = {
       timeline_id: timeline,
       preset: 'mp4_h264',
-      range: { start_seconds: 0, end_seconds: 1 },
+      start_seconds: 0,
+      end_seconds: 1,
       filename: 'task-export',
     };
     // A raw client copies the contract key from the tool list, as a host's model does.
@@ -5917,7 +5955,8 @@ describe.skipIf(!engines)('end to end with FFmpeg and MLT', () => {
       const execution = await session.callTool('export.video', {
         timeline_id: timeline,
         preset: 'mov_prores_422hq',
-        range: { start_seconds: 0, end_seconds: 0.4 },
+        start_seconds: 0,
+        end_seconds: 0.4,
         filename: 'ext-tasks-export',
         contract: await contractKey(),
       });

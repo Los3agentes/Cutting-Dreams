@@ -52,7 +52,8 @@ describe('create.lipsync keys, locally', () => {
     const res = await call(client, 'create.lipsync', {
       video: 'm_aaaaaaaaaaaaaaaaaaaaaaaaaa',
       audio: 'm_bbbbbbbbbbbbbbbbbbbbbbbbbb',
-      range: { start_seconds: 3, end_seconds: 2 },
+      start_seconds: 3,
+      end_seconds: 2,
     });
     expect(res.isError).toBe(true);
   });

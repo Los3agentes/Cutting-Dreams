@@ -149,14 +149,6 @@ export {
   voiceSeries,
 } from './prosody.ts';
 export {
-  type CutFact,
-  type CutWord,
-  cutFacts,
-  type QaOptions,
-  type QaReport,
-  qaCheck,
-} from './qa.ts';
-export {
   drawText,
   encodePng,
   fillRect,

@@ -58,7 +58,7 @@ export const SpeedView = z.object({
   curve: z
     .array(
       z.object({
-        at: z.number().min(0).max(1),
+        at_fraction: z.number().min(0).max(1),
         rate: z.number().min(0).max(100),
         at_seconds: z
           .number()
@@ -232,9 +232,8 @@ export const ClipView = z.object({
   speed: settings('clip.set_speed').optional(),
   gain: z.unknown().optional().describe('dB, as audio.set_gain takes it'),
   pan: z.number().optional().describe('-1 left to 1 right'),
-  fade: z
-    .object({ in_seconds: z.number().optional(), out_seconds: z.number().optional() })
-    .optional(),
+  fade_in_seconds: z.number().optional().describe('Sound fade in, as audio.fade takes it'),
+  fade_out_seconds: z.number().optional().describe('Sound fade out'),
   effects: z
     .array(z.record(z.string(), z.unknown()))
     .optional()

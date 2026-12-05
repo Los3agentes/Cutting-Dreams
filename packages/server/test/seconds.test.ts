@@ -58,7 +58,8 @@ describe('times in seconds', () => {
       timeline_id,
       track_id: 't1',
       media_id: media,
-      source: { source_in_seconds: 392, source_out_seconds: 396.2 },
+      source_in_seconds: 392,
+      source_out_seconds: 396.2,
       preview: 'none',
     });
     // 450 s, as media.seek's peak_seconds would give it for this file.
@@ -105,7 +106,8 @@ describe('times in seconds', () => {
       timeline_id,
       track_id: 't1',
       media_id: media,
-      source: { source_in_seconds: 0, source_out_seconds: 2 },
+      source_in_seconds: 0,
+      source_out_seconds: 2,
       preview: 'none',
     });
     const old = await call(client, 'clip.replace', {
@@ -120,16 +122,36 @@ describe('times in seconds', () => {
       message: 'clip.replace takes no source_in',
     });
     expect(old.structured.hint).toContain('source_in_seconds');
-    // The same in edit.batch, where each op's arguments are checked too.
+    // The same in edit.batch, where each op's arguments are checked too. A span wrapped in an
+    // object, as the thread's agent wrote it, is refused with the flat keys named.
     const batch = await call(client, 'edit.batch', {
       timeline_id: added.timeline_id,
       ops: [
-        { tool: 'clip.add', args: { track_id: 't1', media_id: media, source: { in: 0, out: 60 } } },
+        {
+          tool: 'clip.add',
+          args: {
+            track_id: 't1',
+            media_id: media,
+            source: { source_in_seconds: 0, source_out_seconds: 2 },
+          },
+        },
       ],
     });
     expect(batch.structured).toMatchObject({
       code: 'bad_request',
-      message: 'ops[0] (clip.add): clip.add takes no source.in, source.out',
+      message: 'ops[0] (clip.add): clip.add takes no source',
+    });
+    expect(batch.structured.hint).toContain('source_in_seconds');
+    expect(batch.structured.hint).toContain('source_out_seconds');
+    const half = await call(client, 'clip.add', {
+      timeline_id: added.timeline_id,
+      track_id: 't1',
+      media_id: media,
+      source_in_seconds: 3,
+    });
+    expect(half.structured).toMatchObject({
+      code: 'bad_request',
+      message: 'source_in_seconds and source_out_seconds go together',
     });
   });
 
@@ -150,7 +172,8 @@ describe('times in seconds', () => {
           track_id: 't1',
           media_id: media,
           at_seconds: 12.3456,
-          source: { source_in_seconds: 101.2345, source_out_seconds: 133.3333 },
+          source_in_seconds: 101.2345,
+          source_out_seconds: 133.3333,
           preview: 'none',
         })
       ).timeline_id;

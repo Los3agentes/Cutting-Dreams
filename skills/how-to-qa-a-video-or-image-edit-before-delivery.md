@@ -1,7 +1,7 @@
 ---
 name: how-to-qa-a-video-or-image-edit-before-delivery
-description: QA an edit before delivery with cuttingfloor. Check the finished cut against the request in the user's own words: write the acceptance list first, measure it with qa.check (gaps, offline media, frame count, loudness, true peak, black and silent stretches, speech at every cut), check captions and on-screen text, look at rendered frames, and confirm nothing else changed with timeline.diff; for a still image check crop and aspect, resolution, artifacts, upscaling, text legibility and colour. For music made in a score, which cannot be heard from here, read it back with measurements: clipping, the tune's notes, its hits against the picture's moments, the words under it. Use when someone asks to QA, check, review or sign off an edit before it goes out, to confirm a delivery is finished, to verify a render matches what was asked, or to find what is wrong with a cut before sending it.
-version: 3
+description: QA an edit before delivery with cuttingfloor. Check the finished cut against the request in the user's own words: write the acceptance list first, measure the edit as it plays with media.analyze on the timeline (loudness and true peak, each voice against the rest of the mix, silent and black stretches, speech at every cut, words cut through), check gaps and the export's frame count, check captions and on-screen text, look at rendered frames, and confirm nothing else changed with timeline.diff; for a still image check crop and aspect, resolution, artifacts, upscaling, text legibility and colour. For music made in a score, which cannot be heard from here, read it back with measurements: clipping, the tune's notes, its hits against the picture's moments, the words under it. Use when someone asks to QA, check, review or sign off an edit before it goes out, to confirm a delivery is finished, to verify a render matches what was asked, or to find what is wrong with a cut before sending it.
+version: 4
 type: playbook
 source: system
 author: Ken Wiltshire
@@ -10,7 +10,7 @@ related: cut-pauses-ums-and-restarts:related, pan-and-scan:related
 
 # How to QA an edit before delivery
 
-An edit is finished when the assistant has checked it against the request and can show the evidence. A render that plays is not a check. `qa.check` is the measuring step of this procedure: it returns facts, never a verdict; the verdict is this procedure's.
+An edit is finished when the assistant has checked it against the request and can show the evidence. A render that plays is not a check. The tools return facts, never a verdict; the verdict is this procedure's.
 
 ## When to use
 - An edit is about to be exported and given to the user, and it has to be checked against what they asked for.
@@ -21,15 +21,15 @@ An edit is finished when the assistant has checked it against the request and ca
 ## Prerequisites
 - The user's request, in their own words, available to re-read.
 - The timeline_id of the edit, and the timeline_id it started from (to compare what changed).
-- For speech checks, a transcript on the media (`media.analyze {kind: "transcript"}`), so `qa.check` can name the words cuts go through.
+- For speech checks, a transcript on each spoken media (`media.analyze {media_id, kind: "transcript"}`), to tell which words the cuts go through.
 
 ## Steps
 1. The assistant should write the acceptance list first. Re-read the user's request and write one yes/no claim per thing they asked for, in their own words rather than a summary of intent. A request to tighten a piece becomes a claim about duration; a request to make it pop becomes a claim about the grade and the cuts. Where the request is ambiguous, ask before editing, not after.
-2. The assistant should measure the timeline with `qa.check {timeline_id}`, adding `speech {min_probability: 0.5}` for anything with talking, `black {pixel_threshold, picture_share, min_seconds}` and `silence {threshold_db, min_seconds}` where black or dead air would be a fault (the settings are the assistant's, picked for the delivery; FFmpeg's defaults are 0.10, 0.98 and 2 s for black). It checks the timeline before export, so a failure costs no export. Read `gaps`, `offline_media` and `frames`: any gap, any offline media, or `frames.rendered` short of `frames.expected` is a hard failure, because a truncated render ends silent or frozen and playback hides it.
-3. The assistant should check speech at every cut from `qa.check`'s `cuts`: `speech_before` and `speech_after`, the `silence_before_seconds` and `silence_after_seconds`, and on each edge the `out_word` or `in_word` a clip cuts through with its `seconds_cut`. A null word is a clean cut between words. A word cut with real loss is a failure unless the request asked for it; fix it at the word boundary the transcript gives (`clip.trim`, `clip.roll`), not by ear. Only junctions between two clips are listed: a lone clip's head and tail are not examined, so listen to those in step 6.
-4. The assistant should check the audio level from `integrated_lufs` and `true_peak_dbtp` against the target for where it goes (the table below; say which one was picked). Too quiet or too hot: `audio.set_master {gain_db, limit_db}` with the gain worked out from the measurement, then `qa.check` again. The limiter caps sample peaks, so the true peak can still land above the ceiling; the measurement is what counts.
+2. The assistant should measure the edit as it plays, before export, so a failure costs no export. `media.analyze` with the `timeline_id` reads the mix and the picture the way they render, in timeline seconds. From `timeline.get`, any stretch with no enabled clip on a visible video track is a gap, and a hard failure unless asked for. Where black or dead air would be a fault, `kind: "silence" {threshold_db, min_seconds}` lists the quiet stretches and `kind: "picture"` gives every frame's brightness (`yavg`) to find the black ones (the settings are the assistant's, picked for the delivery; FFmpeg's black defaults are a pixel at 0.10 of full range, 98% of the picture, 2 s). After export, the result's `frames` is counted in the file: short of the duration times the frame rate is a hard failure, because a truncated render ends silent or frozen and playback hides it.
+3. The assistant should check speech at every cut. The cuts are the clip edges in `timeline.get`. `media.analyze {timeline_id, kind: "speech"}` gives the speech probability of the mix through each one: speech running straight across a cut, or no pause on either side of it, is where a word gets clipped. The words a clip edge cuts through come from the media's transcript: a word whose `start_seconds` is before a clip's `source_out_seconds` and whose `end_seconds` is after it loses the difference (the same for `source_in_seconds` at the head). A word cut with real loss is a failure unless the request asked for it; fix it at the word boundary the transcript gives (`clip.trim`, `clip.roll`), not by ear. A lone clip's head and tail are cuts too.
+4. The assistant should check the audio levels. `media.analyze {timeline_id, kind: "loudness"}` gives the mix's `integrated_lufs` and `true_peak_dbtp`: check them against the target for where it goes (the table below; say which one was picked). The mix alone hides balance: a voice can sit far under music or effects and the mix still reads on target. Where a voice has to be heard over anything else, measure each side on its own: mute the other tracks with `track.set {muted}` (each edit is a new timeline, so the delivered one is untouched) and measure the voice, then the rest, and compare. Too quiet or too hot: `audio.set_gain` on a track or `audio.set_master {gain_db, limit_db}` with the gain worked out from the measurement, then measure again. The limiter caps sample peaks, so the true peak can still land above the ceiling; the measurement is what counts.
 5. The assistant should check captions and on-screen text. Confirm from `timeline.get` that captions exist where they were asked for, then `render.frames` at the head, middle and tail of the piece to see they are in sync, inside the frame and neither cut off nor overflowing their line. Titles and overlays are checked the same way.
-6. The assistant should look at the picture and listen. `render.frames` from the head, middle and tail of each section, judged against the acceptance list: framing, headroom, grade, skin tone, sharpness, safe area and aspect. `qa.check` does not measure luma or saturation, so a washed-out grade passes every number above and fails here; `judge.ask` answers a typed question on frames where one helps. For motion and sound, `export.video` a range with `mp4_h264_fast` and watch it.
+6. The assistant should look at the picture and listen. `render.frames` from the head, middle and tail of each section, judged against the acceptance list: framing, headroom, grade, skin tone, sharpness, safe area and aspect. No number above measures the grade, so a washed-out grade passes them all and fails here (`media.analyze {kind: "colour"}` gives the statistics where a number helps); `judge.ask` answers a typed question on frames where one helps. For motion and sound, `export.video` a range with `mp4_h264_fast` and watch it.
 7. The assistant should confirm the requested changes are present. Mark each acceptance item from the evidence just gathered, never from memory of having made the change.
 8. The assistant should confirm nothing else moved: `timeline.diff {from, to}` between the starting timeline and the delivered one lists every clip, track and setting that differs. A change to something the user asked to keep (other scenes, other speakers, the source audio) is a failure.
 9. The assistant should branch for a still image. For an image, skip the timeline checks and verify with `media.get` and `render.frames` at full size: crop and aspect for the stated placement; resolution adequate for that placement; no compression artifacts or banding in flat areas; no upscaling beyond source detail; text legible at final display size; colour consistent with the rest of the set.
@@ -40,12 +40,12 @@ An edit is finished when the assistant has checked it against the request and ca
 | Situation | The assistant should |
 |---|---|
 | Every acceptance item is yes | Export and deliver, with the list attached. |
-| A gap, offline media or a short frame count | Fix it, run `qa.check` again, then re-check the items it affected. |
-| A word cut with real loss | Move the edge to the word boundary from the transcript, then `qa.check` with `speech` again. |
-| Loudness or true peak off target | `audio.set_master`, then `qa.check` again. |
+| A gap, offline media or a short frame count | Fix it, measure again, then re-check the items it affected. |
+| A word cut with real loss | Move the edge to the word boundary from the transcript, then check that cut again. |
+| Loudness or true peak off target, or a voice under the rest | `audio.set_gain` or `audio.set_master`, then measure again. |
 | A subjective miss in grade, framing or pacing | Show the frame or the cut, state the difference from the request, and propose one specific fix. |
 | The request is ambiguous | Ask before editing. |
-| A long timeline (`qa.check` returns a job) | `job.get {job_id, wait_seconds}` for the report. |
+| `media.analyze` returns a job | `job.get {job_id, wait_seconds}` for the result. |
 | The deliverable is a still image | Take step 9 in place of steps 2 to 6. |
 | The work includes music made in a score | Take step 10 as well, before the report. |
 | `clipped_samples` above 0 on a render | Lower the parts or limit the master, `score.render` again, and use the new media. |
@@ -54,7 +54,7 @@ An edit is finished when the assistant has checked it against the request and ca
 - The assistant writes the acceptance list before it looks at any output.
 - Every item on that list resolves to yes or no, with the number, frame or quotation that decides it.
 - The assistant fixes a failed item, or reports it to the user and asks. A known failure is never delivered silently.
-- Where `qa.check` measures something, the assistant measures rather than judging by eye. Where nothing measures it (grade, framing, subject motion), the assistant renders frames and looks at them.
+- Where a tool measures something, the assistant measures rather than judging by eye. Where nothing measures it (grade, framing, subject motion), the assistant renders frames and looks at them.
 
 ## Measured thresholds (reference)
 Where a check has a published number, this is the number. Where sources conflict, the conflict is recorded rather than averaged: pick the one matching the delivery target and say which you picked.

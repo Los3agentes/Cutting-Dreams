@@ -169,7 +169,7 @@ const EDIT_DESCRIPTIONS: Record<EditTool, { title: string; description: string }
   'audio.set_master': {
     title: 'Set master',
     description:
-      'Gain (dB) and limiter ceiling on the whole mix. The ceiling caps sample peaks (dBFS); the true peak between samples can land above it, most on dense, bright sound, and qa.check measures it (dBTP). Audio edits with preview inline carry the measured loudness (preview.loudness); a link preview does not.',
+      'Gain (dB) and limiter ceiling on the whole mix. The ceiling caps sample peaks (dBFS); the true peak between samples can land above it, most on dense, bright sound, and media.analyze loudness on the timeline measures it (dBTP). Audio edits with preview inline carry the measured loudness (preview.loudness); a link preview does not.',
   },
   'filter.add': {
     title: 'Add effect',
@@ -421,7 +421,7 @@ async function applyAndReply(
   // the source's frame rate; only those load the media records.
   const needsFacts = ops.some(
     (o) =>
-      (o.tool === 'clip.add' && JSON.stringify(o.args.source ?? '').includes('"words"')) ||
+      (o.tool === 'clip.add' && o.args.source_words !== undefined) ||
       (o.tool === 'caption.add' &&
         JSON.stringify(o.args.in_clip ?? '').includes('"transcript_words"')) ||
       o.tool === 'clip.set_speed',

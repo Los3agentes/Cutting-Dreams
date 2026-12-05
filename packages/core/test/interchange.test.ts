@@ -870,7 +870,8 @@ describe('writeInterchange on an edited timeline', () => {
           args: {
             track_id: 't1',
             media_id: AV,
-            source: { source_in_seconds: 0, source_out_seconds: 3.003 },
+            source_in_seconds: 0,
+            source_out_seconds: 3.003,
           },
         },
         {
@@ -878,7 +879,8 @@ describe('writeInterchange on an edited timeline', () => {
           args: {
             track_id: 't1',
             media_id: AV,
-            source: { source_in_seconds: 10.01, source_out_seconds: 13.013 },
+            source_in_seconds: 10.01,
+            source_out_seconds: 13.013,
           },
         },
         {

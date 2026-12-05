@@ -508,7 +508,7 @@ __FINAL_COPY__
             start: F(c.start_seconds),
             end: F(c.end_seconds),
             source: { in: F(c.source_in_seconds), out: F(c.source_out_seconds) },
-            ...(c.fade ? { fade: { in_frames: c.fade.in_seconds ? F(c.fade.in_seconds) : 0, out_frames: c.fade.out_seconds ? F(c.fade.out_seconds) : 0 } } : {}),
+            ...(c.fade_in_seconds || c.fade_out_seconds ? { fade: { in_frames: c.fade_in_seconds ? F(c.fade_in_seconds) : 0, out_frames: c.fade_out_seconds ? F(c.fade_out_seconds) : 0 } } : {}),
             ...(c.words ? { words: c.words.map((w) => ({ text: w.text, start: F(w.start_seconds), end: F(w.end_seconds) })) } : {}),
             ...(c.gain != null ? { gain: keys(c.gain) } : {}),
             ...(c.transform ? { transform: Object.fromEntries(Object.entries(c.transform).map(([k, v]) => [k, keys(v)])) } : {}),
@@ -778,8 +778,8 @@ __FINAL_COPY__
       const at = local / span;
       for (let i = 0; i < curve.length - 1; i++) {
         const a = curve[i], b = curve[i + 1];
-        if (at >= a.at && at <= b.at && a.source_frame != null && b.source_frame != null) {
-          return a.source_frame + (b.source_frame - a.source_frame) * ((at - a.at) / Math.max(1e-6, b.at - a.at));
+        if (at >= a.at_fraction && at <= b.at_fraction && a.source_frame != null && b.source_frame != null) {
+          return a.source_frame + (b.source_frame - a.source_frame) * ((at - a.at_fraction) / Math.max(1e-6, b.at_fraction - a.at_fraction));
         }
       }
     }
@@ -1046,7 +1046,7 @@ __FINAL_COPY__
       const dur = c.type === 'media' ? S.view.media?.[c.media_id]?.duration : S.view.nested?.[c.nested_timeline]?.duration;
       row('Source', `<span class="mono">${tc(c.source.in, false)} – ${tc(c.source.out, false)}</span>${dur ? ` of ${short(dur)}` : ''}`);
     }
-    if (c.speed) row('Speed', esc(c.speed.curve ? `ramp, ${c.speed.curve.map((p) => `${+p.rate.toFixed(2)}× at ${Math.round(p.at * 100)}%`).join(', ')}` : `${c.speed.rate ?? 1}×`) + (c.speed.reverse ? ', reversed' : ''));
+    if (c.speed) row('Speed', esc(c.speed.curve ? `ramp, ${c.speed.curve.map((p) => `${+p.rate.toFixed(2)}× at ${Math.round(p.at_fraction * 100)}%`).join(', ')}` : `${c.speed.rate ?? 1}×`) + (c.speed.reverse ? ', reversed' : ''));
     if (!c.enabled) row('Switched off', 'Yes: it does not show or play');
     if (c.transform) row('Placement', `<span class="mono">${esc(params(c.transform))}</span>`);
     if (c.blend) row('Blend', esc(c.blend));

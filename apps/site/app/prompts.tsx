@@ -1,5 +1,5 @@
 // Things to say to it, in the words people use. Fixes first: rescuing footage is most of editing.
-// Each one is within the tools: transcript cuts, gain and loudness, transforms, captions, qa.check.
+// Each one is within the tools: transcript cuts, gain and loudness, transforms, captions, measuring the edit.
 const GROUPS = [
   {
     title: 'Fix the cut',

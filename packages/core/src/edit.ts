@@ -711,13 +711,23 @@ function clipAdd(
   const fps = doc.sequence.fps;
   let inTicks: number;
   let duration: number;
-  const range =
-    a.source && 'words' in a.source
-      ? wordRange(a.source.words, mediaId, facts, fps)
-      : a.source && {
-          in: frameAt(a.source.source_in_seconds, fps),
-          out: frameAt(a.source.source_out_seconds, fps),
-        };
+  const seconds = a.source_in_seconds !== undefined || a.source_out_seconds !== undefined;
+  if (seconds && a.source_words) {
+    throw new CfError('bad_request', 'Give source seconds or source_words, not both');
+  }
+  if (seconds && (a.source_in_seconds === undefined || a.source_out_seconds === undefined)) {
+    throw new CfError('bad_request', 'source_in_seconds and source_out_seconds go together', {
+      hint: 'Leave both out for the whole media',
+    });
+  }
+  const range = a.source_words
+    ? wordRange(a.source_words, mediaId, facts, fps)
+    : seconds
+      ? {
+          in: frameAt(a.source_in_seconds as number, fps),
+          out: frameAt(a.source_out_seconds as number, fps),
+        }
+      : undefined;
   if (range) {
     if (range.out <= range.in) {
       throw new CfError(
@@ -1013,13 +1023,17 @@ function clipSetSpeed(
     const first = a.curve[0];
     const last = a.curve[a.curve.length - 1];
     if (
-      first?.at !== 0 ||
-      last?.at !== 1 ||
-      a.curve.some((p, i) => i && p.at <= (a.curve?.[i - 1]?.at ?? 0))
+      first?.at_fraction !== 0 ||
+      last?.at_fraction !== 1 ||
+      a.curve.some((p, i) => i && p.at_fraction <= (a.curve?.[i - 1]?.at_fraction ?? 0))
     ) {
-      throw new CfError('bad_request', 'A speed curve runs from at 0 to at 1 in increasing order', {
-        hint: 'e.g. [{at: 0, rate: 1}, {at: 0.5, rate: 4}, {at: 1, rate: 1}]',
-      });
+      throw new CfError(
+        'bad_request',
+        'A speed curve runs from at_fraction 0 to at_fraction 1 in increasing order',
+        {
+          hint: 'e.g. [{at_fraction: 0, rate: 1}, {at_fraction: 0.5, rate: 4}, {at_fraction: 1, rate: 1}]',
+        },
+      );
     }
   }
   const { ref, members } = unlockedGroup(doc, a.clip_id);
@@ -1046,7 +1060,9 @@ function clipSetSpeed(
       // Whole frames, rounded down so the clip never reaches past the source it had.
       duration = Math.max(tpf, Math.floor(sourceSpan / mean / tpf) * tpf);
       if (a.curve) {
-        speed = { curve: a.curve.map((p) => ({ t: Math.round(p.at * duration), rate: p.rate })) };
+        speed = {
+          curve: a.curve.map((p) => ({ t: Math.round(p.at_fraction * duration), rate: p.rate })),
+        };
       } else if (a.rate !== 1) speed = { rate: a.rate as number };
     } else if (old?.curve) speed = { curve: old.curve };
     else if (old?.rate !== undefined) speed = { rate: old.rate };
@@ -1313,8 +1329,11 @@ function clipReplace(
 
 function rangeRemove(doc: TimelineDoc, a: EditArgsOf<'range.lift'>, ripple: boolean): OpOutcome {
   const fps = doc.sequence.fps;
-  const from = at(a.range.start_seconds, fps);
-  const to = at(a.range.end_seconds, fps);
+  const from = at(a.start_seconds, fps);
+  const to = at(a.end_seconds, fps);
+  if (to <= from) {
+    throw new CfError('bad_request', 'end_seconds must be after start_seconds (end is exclusive)');
+  }
   const tracks = a.track_ids
     ? a.track_ids.map((id) => getTrack(doc, id))
     : doc.tracks.filter((t) => !t.locked);
@@ -1346,7 +1365,7 @@ function rangeRemove(doc: TimelineDoc, a: EditArgsOf<'range.lift'>, ripple: bool
     : [];
   if (picture && sound.length) {
     warnings.push(
-      `The sound in ${a.range.start_seconds}–${a.range.end_seconds} s went with the picture, from ${sound.join('; ')}. To keep it, use the parent timeline and lock those tracks (track.set {locked: true}) or name only the picture tracks in track_ids`,
+      `The sound in ${a.start_seconds}–${a.end_seconds} s went with the picture, from ${sound.join('; ')}. To keep it, use the parent timeline and lock those tracks (track.set {locked: true}) or name only the picture tracks in track_ids`,
     );
   }
   return ok(from, { clip_ids: removed, temporal: true, warnings });
@@ -1693,8 +1712,8 @@ function audioFade(doc: TimelineDoc, a: EditArgsOf<'audio.fade'>): OpOutcome {
   for (const clip of clips) {
     const fade: { in?: number | undefined; out?: number | undefined } = { ...clip.fade };
     for (const [part, seconds] of [
-      ['in', a.in_seconds],
-      ['out', a.out_seconds],
+      ['in', a.fade_in_seconds],
+      ['out', a.fade_out_seconds],
     ] as const) {
       if (seconds === null) delete fade[part];
       else if (seconds !== undefined)

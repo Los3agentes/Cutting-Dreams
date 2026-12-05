@@ -149,7 +149,8 @@ describe('clip.add', () => {
       args: {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaaaav',
-        source: { source_in_seconds: 0, source_out_seconds: 2 },
+        source_in_seconds: 0,
+        source_out_seconds: 2,
       },
     });
     expect(outcome.clip_ids).toHaveLength(2);
@@ -158,7 +159,8 @@ describe('clip.add', () => {
       args: {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaaaav',
-        source: { source_in_seconds: 4, source_out_seconds: 4.8 },
+        source_in_seconds: 4,
+        source_out_seconds: 4.8,
       },
     }));
     expect(layout(doc, 0)).toEqual([
@@ -182,7 +184,8 @@ describe('clip.add', () => {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaavid',
         at_seconds: 0,
-        source: { source_in_seconds: 0, source_out_seconds: 4 },
+        source_in_seconds: 0,
+        source_out_seconds: 4,
       },
     });
     ({ doc } = edit(doc, {
@@ -191,7 +194,8 @@ describe('clip.add', () => {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaavid',
         at_seconds: 1.6,
-        source: { source_in_seconds: 0, source_out_seconds: 0.8 },
+        source_in_seconds: 0,
+        source_out_seconds: 0.8,
       },
     }));
     expect(layout(doc, 0)).toEqual([
@@ -208,7 +212,8 @@ describe('clip.add', () => {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaavid',
         at_seconds: 0,
-        source: { source_in_seconds: 0, source_out_seconds: 4 },
+        source_in_seconds: 0,
+        source_out_seconds: 4,
       },
     });
     ({ doc } = edit(doc, {
@@ -217,7 +222,8 @@ describe('clip.add', () => {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaavid',
         at_seconds: 1.6,
-        source: { source_in_seconds: 0, source_out_seconds: 0.8 },
+        source_in_seconds: 0,
+        source_out_seconds: 0.8,
         mode: 'insert',
       },
     }));
@@ -241,7 +247,8 @@ describe('clip.add', () => {
         args: {
           track_id: 't1',
           media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaavid',
-          source: { source_in_seconds: 3.6, source_out_seconds: 4.4 },
+          source_in_seconds: 3.6,
+          source_out_seconds: 4.4,
         },
       }),
     ).toThrow(/past its end at/);
@@ -268,7 +275,8 @@ describe('clip.add', () => {
       args: {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaaaav',
-        source: { source_in_seconds: 0, source_out_seconds: 0.4 },
+        source_in_seconds: 0,
+        source_out_seconds: 0.4,
       },
     });
     expect(doc.tracks.map((t) => t.kind)).toEqual(['video', 'audio']);
@@ -294,7 +302,8 @@ describe('remove, move, trim, split', () => {
         args: {
           track_id: 't1',
           media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaaaav',
-          source: { source_in_seconds: 0, source_out_seconds: 2 },
+          source_in_seconds: 0,
+          source_out_seconds: 2,
         },
       },
       {
@@ -302,7 +311,8 @@ describe('remove, move, trim, split', () => {
         args: {
           track_id: 't1',
           media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaaaav',
-          source: { source_in_seconds: 2, source_out_seconds: 4 },
+          source_in_seconds: 2,
+          source_out_seconds: 4,
         },
       },
       {
@@ -310,7 +320,8 @@ describe('remove, move, trim, split', () => {
         args: {
           track_id: 't1',
           media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaaaav',
-          source: { source_in_seconds: 4, source_out_seconds: 6 },
+          source_in_seconds: 4,
+          source_out_seconds: 6,
         },
       },
     ).doc;
@@ -491,7 +502,8 @@ describe('cross-track ripple', () => {
         args: {
           track_id: 't1',
           media_id: AV,
-          source: { source_in_seconds: 0, source_out_seconds: 2 },
+          source_in_seconds: 0,
+          source_out_seconds: 2,
         },
       },
       {
@@ -499,7 +511,8 @@ describe('cross-track ripple', () => {
         args: {
           track_id: 't1',
           media_id: AV,
-          source: { source_in_seconds: 2, source_out_seconds: 4 },
+          source_in_seconds: 2,
+          source_out_seconds: 4,
         },
       },
       {
@@ -507,7 +520,8 @@ describe('cross-track ripple', () => {
         args: {
           track_id: 't1',
           media_id: AV,
-          source: { source_in_seconds: 4, source_out_seconds: 6 },
+          source_in_seconds: 4,
+          source_out_seconds: 6,
         },
       },
       { tool: 'track.add', args: { kind: 'video' } },
@@ -635,7 +649,8 @@ describe('cross-track ripple', () => {
         args: {
           track_id: 't1',
           media_id: AV,
-          source: { source_in_seconds: 0, source_out_seconds: 0.8 },
+          source_in_seconds: 0,
+          source_out_seconds: 0.8,
           at_seconds: 2,
           mode: 'insert',
           other_tracks,
@@ -718,14 +733,14 @@ describe('cross-track ripple', () => {
     const { doc, v2, late } = cut();
     const { outcome } = edit(doc, {
       tool: 'range.extract',
-      args: { range: { start_seconds: 3.6, end_seconds: 4 }, track_ids: ['t1', 't2'] },
+      args: { start_seconds: 3.6, end_seconds: 4, track_ids: ['t1', 't2'] },
     });
     const warning = outcome.warnings.join('\n');
     expect(warning).toContain(`${late} (${v2})`);
     expect(warning).toContain('Leave out track_ids');
     const all = edit(doc, {
       tool: 'range.extract',
-      args: { range: { start_seconds: 3.6, end_seconds: 4 } },
+      args: { start_seconds: 3.6, end_seconds: 4 },
     });
     // Every track moved together; the only word is that the sound went with the picture.
     expect(all.outcome.warnings).toHaveLength(1);
@@ -804,7 +819,8 @@ describe('compositing', () => {
       args: {
         track_id: 't1',
         media_id: V,
-        source: { source_in_seconds: 0.8, source_out_seconds: 2.4 },
+        source_in_seconds: 0.8,
+        source_out_seconds: 2.4,
       },
     }).doc;
   const clip = (doc: TimelineDoc, id: string) => {
@@ -950,7 +966,8 @@ describe('compositing', () => {
       args: {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaaaav',
-        source: { source_in_seconds: 0, source_out_seconds: 0.4 },
+        source_in_seconds: 0,
+        source_out_seconds: 0.4,
       },
     });
     expect(() =>
@@ -1175,7 +1192,8 @@ describe('timing', () => {
         args: {
           track_id: 't1',
           media_id: AV,
-          source: { source_in_seconds: 2, source_out_seconds: 6 },
+          source_in_seconds: 2,
+          source_out_seconds: 6,
         },
       },
       {
@@ -1183,7 +1201,8 @@ describe('timing', () => {
         args: {
           track_id: 't1',
           media_id: AV,
-          source: { source_in_seconds: 0, source_out_seconds: 2 },
+          source_in_seconds: 0,
+          source_out_seconds: 2,
         },
       },
     ).doc;
@@ -1221,9 +1240,9 @@ describe('timing', () => {
       args: {
         clip_id: 'c4',
         curve: [
-          { at: 0, rate: 1 },
-          { at: 0.5, rate: 3 },
-          { at: 1, rate: 1 },
+          { at_fraction: 0, rate: 1 },
+          { at_fraction: 0.5, rate: 3 },
+          { at_fraction: 1, rate: 1 },
         ],
       },
     }).doc;
@@ -1232,9 +1251,9 @@ describe('timing', () => {
     // Each point says where it falls in the clip and what source frame shows there.
     expect(clipView(doc, 'c4')?.speed).toMatchObject({
       curve: [
-        { at: 0, rate: 1, at_seconds: 0, source_seconds: 2 },
-        { at: 0.5, rate: 3, at_seconds: 1, source_seconds: 4 },
-        { at: 1, rate: 1, at_seconds: 1.96 },
+        { at_fraction: 0, rate: 1, at_seconds: 0, source_seconds: 2 },
+        { at_fraction: 0.5, rate: 3, at_seconds: 1, source_seconds: 4 },
+        { at_fraction: 1, rate: 1, at_seconds: 1.96 },
       ],
     });
     const before = [5, 20, 30, 45].map((f) => at(doc, 'c4', f));
@@ -1364,7 +1383,7 @@ describe('timing', () => {
   it('extracts a range across tracks, relinking what is cut off', () => {
     const { doc } = edit(two(), {
       tool: 'range.extract',
-      args: { range: { start_seconds: 1.2, end_seconds: 2.4 } },
+      args: { start_seconds: 1.2, end_seconds: 2.4 },
     });
     expect(layout(doc, 0)).toEqual([
       [0, 30, 50],
@@ -1383,7 +1402,7 @@ describe('timing', () => {
     expect(l1?.link).not.toBe(r1?.link);
     const lifted = edit(two(), {
       tool: 'range.lift',
-      args: { range: { start_seconds: 1.2, end_seconds: 2.4 }, track_ids: ['t1'] },
+      args: { start_seconds: 1.2, end_seconds: 2.4, track_ids: ['t1'] },
     }).doc;
     expect(layout(lifted, 0)).toEqual([
       [0, 30, 50],
@@ -1404,8 +1423,8 @@ describe('timing', () => {
         args: {
           clip_id: 'c4',
           curve: [
-            { at: 0, rate: 0.5 },
-            { at: 1, rate: 2 },
+            { at_fraction: 0, rate: 0.5 },
+            { at_fraction: 1, rate: 2 },
           ],
           reverse: true,
           preserve_pitch: false,
@@ -1428,7 +1447,8 @@ describe('nested timelines', () => {
         args: {
           track_id: 't1',
           media_id: AV,
-          source: { source_in_seconds: 0, source_out_seconds: 1.6 },
+          source_in_seconds: 0,
+          source_out_seconds: 1.6,
         },
       },
       {
@@ -1436,7 +1456,8 @@ describe('nested timelines', () => {
         args: {
           track_id: 't1',
           media_id: AV,
-          source: { source_in_seconds: 4, source_out_seconds: 4.8 },
+          source_in_seconds: 4,
+          source_out_seconds: 4.8,
         },
       },
     ).doc;
@@ -1555,7 +1576,8 @@ describe('transitions', () => {
         args: {
           track_id: 't1',
           media_id: AV,
-          source: { source_in_seconds: 2, source_out_seconds: 6 },
+          source_in_seconds: 2,
+          source_out_seconds: 6,
         },
       },
       {
@@ -1563,7 +1585,8 @@ describe('transitions', () => {
         args: {
           track_id: 't1',
           media_id: AV,
-          source: { source_in_seconds: 2, source_out_seconds: 4 },
+          source_in_seconds: 2,
+          source_out_seconds: 4,
         },
       },
     ).doc;
@@ -1674,7 +1697,8 @@ describe('transitions', () => {
         args: {
           track_id: 't1',
           media_id: AV,
-          source: { source_in_seconds: 8, source_out_seconds: 10 },
+          source_in_seconds: 8,
+          source_out_seconds: 10,
         },
       },
       {
@@ -1682,7 +1706,8 @@ describe('transitions', () => {
         args: {
           track_id: 't1',
           media_id: AV,
-          source: { source_in_seconds: 0, source_out_seconds: 2 },
+          source_in_seconds: 0,
+          source_out_seconds: 2,
         },
       },
     ).doc;
@@ -1701,7 +1726,8 @@ describe('transitions', () => {
         args: {
           track_id: 't1',
           media_id: AV,
-          source: { source_in_seconds: 7.6, source_out_seconds: 9.6 },
+          source_in_seconds: 7.6,
+          source_out_seconds: 9.6,
         },
       },
       {
@@ -1709,7 +1735,8 @@ describe('transitions', () => {
         args: {
           track_id: 't1',
           media_id: AV,
-          source: { source_in_seconds: 0.8, source_out_seconds: 2.8 },
+          source_in_seconds: 0.8,
+          source_out_seconds: 2.8,
         },
       },
     ).doc;
@@ -1805,7 +1832,8 @@ describe('transitions', () => {
         args: {
           track_id: 't1',
           media_id: AV,
-          source: { source_in_seconds: 8, source_out_seconds: 10 },
+          source_in_seconds: 8,
+          source_out_seconds: 10,
         },
       },
       {
@@ -1813,7 +1841,8 @@ describe('transitions', () => {
         args: {
           track_id: 't1',
           media_id: AV,
-          source: { source_in_seconds: 0, source_out_seconds: 2 },
+          source_in_seconds: 0,
+          source_out_seconds: 2,
         },
       },
     );
@@ -2030,7 +2059,8 @@ describe('audio', () => {
       args: {
         track_id: 't1',
         media_id: AV,
-        source: { source_in_seconds: 0, source_out_seconds: 4 },
+        source_in_seconds: 0,
+        source_out_seconds: 4,
       },
     }).doc;
 
@@ -2045,13 +2075,14 @@ describe('audio', () => {
           pan: 0.5,
         },
       },
-      { tool: 'audio.fade', args: { clip_id: 'c5', in_seconds: 0.4, out_seconds: 0.8 } },
+      { tool: 'audio.fade', args: { clip_id: 'c5', fade_in_seconds: 0.4, fade_out_seconds: 0.8 } },
     );
     const view = toView('tl_x', doc).tracks[1]?.clips[0];
     expect(view).toMatchObject({
       gain: -6,
       pan: 0.5,
-      fade: { in_seconds: 0.4, out_seconds: 0.8 },
+      fade_in_seconds: 0.4,
+      fade_out_seconds: 0.8,
     });
     expect(toView('tl_x', doc).tracks[0]?.clips[0]).not.toHaveProperty('gain');
     expect(outcome.audio).toEqual({ start: 0, end: framesToTicks(100, fps) });
@@ -2089,7 +2120,7 @@ describe('audio', () => {
           },
         },
       },
-      { tool: 'audio.fade', args: { clip_id: 'c5', out_seconds: 0.48 } },
+      { tool: 'audio.fade', args: { clip_id: 'c5', fade_out_seconds: 0.48 } },
     );
     const view = toView('tl_x', doc);
     expect(view.master).toEqual({ gain_db: 4.5, limit_db: -1.5 });
@@ -2117,7 +2148,8 @@ describe('effects', () => {
       args: {
         track_id: 't1',
         media_id: AV,
-        source: { source_in_seconds: 0, source_out_seconds: 4 },
+        source_in_seconds: 0,
+        source_out_seconds: 4,
       },
     }).doc;
 
@@ -2261,14 +2293,14 @@ describe('transcripts', () => {
   it('cuts a clip to a range of words', () => {
     const { doc } = run(textStart(), {
       tool: 'clip.add',
-      args: { track_id: 't1', media_id: AV, source: { words: [2, 3] } },
+      args: { track_id: 't1', media_id: AV, source_words: [2, 3] },
     });
     // Word 2 starts at 2 s (frame 50); word 3 ends at 2.9 s (frame 72.5, rounded up).
     expect(layout(doc, 0)).toEqual([[0, 23, 50]]);
     expect(() =>
       run(textStart(), {
         tool: 'clip.add',
-        args: { track_id: 't1', media_id: AV, source: { words: [3, 20] } },
+        args: { track_id: 't1', media_id: AV, source_words: [3, 20] },
       }),
     ).toThrow(/not in the transcript/);
   });
@@ -2279,7 +2311,8 @@ describe('transcripts', () => {
       args: {
         track_id: 't1',
         media_id: AV,
-        source: { source_in_seconds: 0, source_out_seconds: 8 },
+        source_in_seconds: 0,
+        source_out_seconds: 8,
       },
     });
     doc = run(doc, { tool: 'clip.set_speed', args: { clip_id: 'c5', rate: 2 } }).doc;
@@ -2311,7 +2344,8 @@ describe('transcripts', () => {
       args: {
         track_id: 't1',
         media_id: AV,
-        source: { source_in_seconds: 0, source_out_seconds: 8 },
+        source_in_seconds: 0,
+        source_out_seconds: 8,
       },
     });
     const { doc: captioned } = run(doc, {
@@ -2347,7 +2381,8 @@ describe('transcripts', () => {
       args: {
         track_id: 't1',
         media_id: AV,
-        source: { source_in_seconds: 0, source_out_seconds: 4 },
+        source_in_seconds: 0,
+        source_out_seconds: 4,
       },
     });
     doc = run(doc, {
@@ -2382,7 +2417,8 @@ describe('transcripts', () => {
       args: {
         track_id: 't1',
         media_id: AV,
-        source: { source_in_seconds: 1.36, source_out_seconds: 3.04 },
+        source_in_seconds: 1.36,
+        source_out_seconds: 3.04,
       },
     });
     doc = run(doc, {
@@ -2414,7 +2450,8 @@ describe('transcripts', () => {
       args: {
         track_id: 't1',
         media_id: AV,
-        source: { source_in_seconds: 1.36, source_out_seconds: 3.04 },
+        source_in_seconds: 1.36,
+        source_out_seconds: 3.04,
       },
     });
     const added = run(doc, {
@@ -2445,7 +2482,8 @@ describe('time and views', () => {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaavid',
         at_seconds: 2,
-        source: { source_in_seconds: 0, source_out_seconds: 1 },
+        source_in_seconds: 0,
+        source_out_seconds: 1,
       },
     });
     ({ doc } = edit(doc, {
@@ -2502,7 +2540,8 @@ describe('time and views', () => {
         args: {
           track_id: 't1',
           media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaaaav',
-          source: { source_in_seconds: 0, source_out_seconds: 2 },
+          source_in_seconds: 0,
+          source_out_seconds: 2,
         },
       },
       { tool: 'clip.split', args: { clip_id: { $ref: 'ops[0].clip_id' }, at_seconds: 0.4 } },

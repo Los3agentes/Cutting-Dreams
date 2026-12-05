@@ -1,5 +1,5 @@
 import { installedFonts } from '@cuttingfloor/engine';
-import { BatchResult, CfError, EditResult, QaCheckResult, withJob } from '@cuttingfloor/schema';
+import { BatchResult, CfError, EditResult } from '@cuttingfloor/schema';
 import { TASKS_EXTENSION_ID_V2 } from '@modelcontextprotocol/ext-tasks/core/v2';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as z from 'zod/v4';
@@ -17,8 +17,7 @@ const anyResult = z.object({}).passthrough();
  * (time range, offset, limit and pages per analysis), to 286 000 for media origin (where
  * each media came from), declared on every tool that returns media, and media.delete, to
  * 301 000 for the source map of a render and the full probe facts on media, and to 331 000
- * for the speech and sound facts (media.analyze speech and loudness, media.correlate, qa.check
- * cut facts), and to 366 000 for the sound tools (media.analyze sounds, media.listen,
+ * for the speech and sound facts (media.analyze speech and loudness, media.correlate), and to 366 000 for the sound tools (media.analyze sounds, media.listen,
  * create.stems), whose results carry every score, to 386 000 for create.lipsync, and to
  * 392 000 for effect names and eases as enums plus the units, coordinate spaces and defaults
  * descriptions now state, since many clients can't read the catalogue resources, and to
@@ -260,7 +259,6 @@ describe('protocol surface', () => {
         'media.search',
         'media.seek',
         'media.upload',
-        'qa.check',
         'range.extract',
         'range.lift',
         'render.frames',
@@ -697,7 +695,7 @@ describe('timelines', () => {
     expect(guessed.structured).toMatchObject({
       code: 'bad_request',
       message: 'ops[0] (range.extract): range.extract takes no start, end',
-      hint: 'range.extract args: {range: {start_seconds: number, end_seconds: number}, track_ids?: string[]}',
+      hint: 'range.extract args: {start_seconds: number, end_seconds: number, track_ids?: string[]}',
     });
   });
 });
@@ -917,7 +915,7 @@ describe('media and jobs without engines', () => {
   it('imports only a completed export.video, and says why not otherwise', async () => {
     const client = await connect(env.runtime, 'renders');
     const store = env.runtime.jobs.store;
-    const notExport = await store.create({ owner: 'renders', tool: 'qa.check' });
+    const notExport = await store.create({ owner: 'renders', tool: 'media.analyze' });
     const rendering = await store.create({ owner: 'renders', tool: 'export.video' });
     const missing = await call(client, 'media.import', {
       source: { job_id: 'j_aaaaaaaaaaaaaaaaaaaaaaaaaa' },
@@ -971,26 +969,6 @@ describe('media and jobs without engines', () => {
     expect((await call(stranger, 'job.get', { job_id: job.id })).structured).toMatchObject({
       code: 'not_found',
     });
-  });
-
-  it('answers qa.check on a long timeline with a job handle its output schema allows', async () => {
-    const client = await connect(env.runtime);
-    const { timeline_id } = await ok<{ timeline_id: string }>(client, 'timeline.create', {
-      name: 'Long',
-      sequence: SEQ_720P25,
-    });
-    const titled = await ok<{ timeline_id: string }>(client, 'title.add', {
-      timeline_id,
-      track_id: 't1',
-      text: 'Thirty seconds',
-      duration_seconds: 30,
-      preview: 'none',
-    });
-    // The client checks structured results against the advertised schema, so ok() alone
-    // would fail on a mismatch; parse too, against the zod schema the server declares.
-    const reply = await ok(client, 'qa.check', { timeline_id: titled.timeline_id });
-    expect(withJob(QaCheckResult).parse(reply)).toMatchObject({ status: 'working' });
-    await ok(client, 'job.cancel', { job_id: reply.job_id });
   });
 
   it('marks jobs left working by a previous process as interrupted', async () => {
@@ -1230,7 +1208,8 @@ describe('what results and errors say back', () => {
       timeline_id: t0,
       track_id: 't1',
       media_id: media,
-      source: { source_in_seconds: 0, source_out_seconds: 1.6 },
+      source_in_seconds: 0,
+      source_out_seconds: 1.6,
       preview: 'none',
     });
     const cut = await ok<{
@@ -1238,7 +1217,8 @@ describe('what results and errors say back', () => {
       warnings: string[];
     }>(client, 'range.extract', {
       timeline_id: added.timeline_id,
-      range: { start_seconds: 0, end_seconds: 1.6 },
+      start_seconds: 0,
+      end_seconds: 1.6,
       preview: 'none',
     });
     expect(cut.changed.filter((c) => c.change === 'removed')).toEqual(
@@ -1253,7 +1233,8 @@ describe('what results and errors say back', () => {
     // Naming the picture track alone leaves the sound and says nothing about it.
     const picture = await ok<{ warnings: string[] }>(client, 'range.lift', {
       timeline_id: added.timeline_id,
-      range: { start_seconds: 0, end_seconds: 1.6 },
+      start_seconds: 0,
+      end_seconds: 1.6,
       track_ids: ['t1'],
       preview: 'none',
     });

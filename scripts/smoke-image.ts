@@ -154,7 +154,8 @@ try {
           media_id: sample.media_id,
           av: 'video',
           at_seconds: 0,
-          source: { source_in_seconds: 0, source_out_seconds: 4 },
+          source_in_seconds: 0,
+          source_out_seconds: 4,
         },
       },
       {

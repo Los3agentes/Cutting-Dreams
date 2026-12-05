@@ -661,6 +661,27 @@ export interface SourceSpan {
  * tracks are left out, since they are not in the file. A part-exported clip's source range is cut
  * to match, in proportion; with a speed curve the clip's whole source range is given.
  */
+/**
+ * A span given as two flat arguments, both or neither: the pair, or undefined for none. The names
+ * are the tool's own, so the error names what the agent wrote.
+ */
+export function pairedSpan(
+  start: number | undefined,
+  end: number | undefined,
+  names: [string, string] = ['start_seconds', 'end_seconds'],
+): { start_seconds: number; end_seconds: number } | undefined {
+  if (start === undefined && end === undefined) return undefined;
+  if (start === undefined || end === undefined) {
+    throw new CfError('bad_request', `${names[0]} and ${names[1]} go together`, {
+      hint: 'Leave both out for all of it',
+    });
+  }
+  if (end <= start) {
+    throw new CfError('bad_request', `${names[1]} must be after ${names[0]} (end is exclusive)`);
+  }
+  return { start_seconds: start, end_seconds: end };
+}
+
 export function sourceMap(
   view: TimelineView,
   range?: { start_seconds: number; end_seconds: number },

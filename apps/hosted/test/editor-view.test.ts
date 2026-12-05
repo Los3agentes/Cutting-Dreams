@@ -155,12 +155,14 @@ describe.skipIf(!engines || !browserFound)('editor view', () => {
     await edit('clip.add', {
       track_id: v1,
       media_id: imported.media_id,
-      source: { source_in_seconds: 0, source_out_seconds: 3 },
+      source_in_seconds: 0,
+      source_out_seconds: 3,
     });
     const second = await edit('clip.add', {
       track_id: v1,
       media_id: imported.media_id,
-      source: { source_in_seconds: 5, source_out_seconds: 10 },
+      source_in_seconds: 5,
+      source_out_seconds: 10,
     });
     // The last edit, which the view names and outlines.
     await edit('clip.trim', { clip_id: second.clip_id, edge: 'end', to_seconds: 7 });
@@ -185,7 +187,8 @@ describe.skipIf(!engines || !browserFound)('editor view', () => {
       preview: 'none',
       track_id: tallV1,
       media_id: imported.media_id,
-      source: { source_in_seconds: 0, source_out_seconds: 3 },
+      source_in_seconds: 0,
+      source_out_seconds: 3,
     });
     const tallExport = await call('export.video', {
       timeline_id: tallClip.timeline_id,

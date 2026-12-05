@@ -187,12 +187,11 @@ export const MaskArgs = z.object({
     ),
 });
 
-const SecondsRange = z
-  .object({ start_seconds: seconds, end_seconds: seconds })
-  .refine((r) => r.end_seconds > r.start_seconds, {
-    message: 'end_seconds must be after start_seconds (end is exclusive)',
-  })
-  .describe('Timeline seconds, end exclusive');
+/** A timeline span, flat in the tool's own arguments; the handler checks the order. */
+const SecondsSpan = {
+  start_seconds: seconds.describe('Timeline seconds where the span starts'),
+  end_seconds: seconds.describe('Timeline seconds where it ends, exclusive'),
+};
 const TrackIds = z
   .array(z.string())
   .min(1)
@@ -235,22 +234,23 @@ export const EditArgs = {
       .string()
       .optional()
       .describe('Start where this clip ends (instead of at_seconds)'),
-    source: z
-      .union([
-        z.object({ source_in_seconds: seconds, source_out_seconds: seconds }),
-        z
-          .object({ words: z.tuple([z.number().int().min(0), z.number().int().min(0)]) })
-          .describe(
-            "Transcript words i to j (inclusive), from media.get include transcript: from where word i starts to where word j ends, on the sequence's frames, with no padding (clip.trim adds room for a breath or a word's tail)",
-          ),
-      ])
+    source_in_seconds: seconds
       .optional()
       .describe(
-        'Where in the media to start and stop, media seconds (as media.get, media.seek and transcripts give them), out exclusive. Default: the whole media',
+        'Media seconds where the clip starts (as media.get, media.seek and transcripts give them), with source_out_seconds. Default: the whole media',
+      ),
+    source_out_seconds: seconds
+      .optional()
+      .describe('Media seconds where it stops, exclusive, with source_in_seconds'),
+    source_words: z
+      .tuple([z.number().int().min(0), z.number().int().min(0)])
+      .optional()
+      .describe(
+        "Instead of source seconds: transcript words i to j (inclusive), from media.get include transcript: from where word i starts to where word j ends, on the sequence's frames, with no padding (clip.trim adds room for a breath or a word's tail)",
       ),
     duration_seconds: length(36_000)
       .optional()
-      .describe('Length for stills (default 5 s); ignored when source is given'),
+      .describe('Length for stills (default 5 s); ignored with source seconds or words'),
     av: z
       .enum(['linked', 'video', 'audio'])
       .default('linked')
@@ -297,7 +297,9 @@ export const EditArgs = {
     clip_id: z.string(),
     rate: z.number().min(0.05).max(100).optional().describe('Constant speed: 2 = twice as fast'),
     curve: z
-      .array(z.object({ at: z.number().min(0).max(1), rate: z.number().min(0.05).max(100) }))
+      .array(
+        z.object({ at_fraction: z.number().min(0).max(1), rate: z.number().min(0.05).max(100) }),
+      )
       .min(2)
       .max(32)
       .optional()
@@ -348,8 +350,8 @@ export const EditArgs = {
         'Also swap its linked clips (its sound, or its picture) onto the new media, keeping their offset, where the new media has that kind; false swaps this clip only',
       ),
   }),
-  'range.lift': z.object({ range: SecondsRange, track_ids: TrackIds }),
-  'range.extract': z.object({ range: SecondsRange, track_ids: TrackIds }),
+  'range.lift': z.object({ ...SecondsSpan, track_ids: TrackIds }),
+  'range.extract': z.object({ ...SecondsSpan, track_ids: TrackIds }),
   'title.add': z.object({
     track_id: z.string().describe('A video track; text composites over the tracks below'),
     text: z.string().min(1).max(2000).describe('Line breaks with \\n'),
@@ -458,8 +460,8 @@ export const EditArgs = {
   }),
   'audio.fade': z.object({
     clip_id: z.string(),
-    in_seconds: length(36_000).nullable().optional(),
-    out_seconds: length(36_000).nullable().optional(),
+    fade_in_seconds: length(36_000).nullable().optional(),
+    fade_out_seconds: length(36_000).nullable().optional(),
   }),
   'audio.set_master': z.object({
     gain_db: z.number().min(-60).max(40).nullable().optional(),
@@ -1254,7 +1256,7 @@ export const MediaPage = z.object({
   first: z
     .int()
     .describe(
-      'Index in the whole list of the first item returned (transcript: the word index clip.add source {words} takes)',
+      'Index in the whole list of the first item returned (transcript: the word index clip.add source_words takes)',
     ),
   returned: z.int(),
   matching: z.int().describe('Items in the time range (the whole list without one)'),
@@ -2470,10 +2472,12 @@ export const ExportVideoInput = z.object({
   timeline_id: TimelineId,
   preset: ExportPreset,
   overrides: ExportOverrides.optional(),
-  range: z
-    .object({ start_seconds: seconds, end_seconds: seconds })
+  start_seconds: seconds
     .optional()
-    .describe('Timeline seconds, end exclusive'),
+    .describe(
+      'Export only from here, timeline seconds, with end_seconds. Default: the whole timeline',
+    ),
+  end_seconds: seconds.optional().describe('Up to here, timeline seconds, exclusive'),
   filename: z
     .string()
     .regex(/^[\w][\w .-]{0,120}$/)
@@ -2533,7 +2537,7 @@ export const ExportResult = z.object({
     .optional()
     .describe('Where the file was written in the exports folder (local mode)'),
   bytes: z.number(),
-  frames: z.number(),
+  frames: z.number().describe('Video frames in the file, counted; 0 for sound alone'),
   width: z.number().nullable().optional(),
   height: z.number().nullable().optional(),
   preset: CurrentPreset,
@@ -2575,103 +2579,6 @@ export const ExportReleaseResult = z.object({
   url: z.string().describe('Signed download of the clean file'),
   page_url: z.string().describe('A page that plays the clean file in any browser'),
   expires_at: z.string(),
-});
-
-export const QaCheckInput = z.object({
-  timeline_id: TimelineId,
-  range: z
-    .object({ start_seconds: seconds, end_seconds: seconds })
-    .optional()
-    .describe('Timeline seconds, end exclusive. Default: the whole timeline'),
-  black: z
-    .object({
-      pixel_threshold: z.number().min(0).max(1).describe('A pixel this dark or darker is black'),
-      picture_share: z
-        .number()
-        .min(0)
-        .max(1)
-        .describe('A frame with this share of black pixels is black'),
-      min_seconds: z.number().min(0.01).max(3600),
-    })
-    .optional()
-    .describe('Find black stretches with these settings; left out, none are looked for'),
-  silence: z
-    .object({
-      threshold_db: z.number().min(-100).max(0).describe('Quieter than this, dBFS'),
-      min_seconds: z.number().min(0.01).max(3600),
-    })
-    .optional()
-    .describe(
-      'Find silent stretches in the mix with these settings; left out, none are looked for',
-    ),
-  speech: z
-    .object({
-      min_probability: z
-        .number()
-        .min(0)
-        .max(1)
-        .describe('A 32 ms frame of the mix with at least this speech probability is speech'),
-    })
-    .optional()
-    .describe(
-      'List every cut with speech facts (Silero VAD on the mix, and the transcript word each clip edge cuts through); left out, cuts are not listed. Only junctions between two clips are listed, so a lone clip reports none and its own head and tail are never examined. A null word means the edge falls between words: that is a clean cut, not a missing reading',
-    ),
-});
-
-const QaSpan = z.object({ start_seconds: z.number(), end_seconds: z.number() });
-/** The most cuts one qa.check lists. */
-export const QA_CUTS_LIMIT = 500;
-const CutWord = z.object({
-  text: z.string(),
-  start: z.number().describe('Media seconds'),
-  end: z.number(),
-  at: z.number().describe('Where the clip edge is, media seconds'),
-  seconds_cut: z.number(),
-});
-export const QaCheckResult = z.object({
-  range: QaSpan,
-  gaps: z.array(QaSpan).describe('Stretches with no picture on any visible video track'),
-  offline_media: z.array(z.string()).describe('Media ids that are offline; nothing was rendered'),
-  frames: z
-    .object({ expected: z.number(), rendered: z.number() })
-    .nullable()
-    .describe('null when offline media stopped the render'),
-  black: z.array(QaSpan).optional().describe('With black settings: black stretches'),
-  silences: z.array(QaSpan).optional().describe('With silence settings: silent stretches'),
-  integrated_lufs: z.number().nullable().describe('null below the EBU R128 -70 LUFS gate'),
-  true_peak_dbtp: z.number().nullable(),
-  cuts: z
-    .array(
-      z.object({
-        seconds: z.number().describe('Timeline seconds of the cut'),
-        speech_before: z.number().describe('Speech probability of the mix just before the cut'),
-        speech_after: z.number().describe('Speech probability of the mix just after the cut'),
-        silence_before_seconds: z
-          .number()
-          .describe('Seconds without speech before the cut (to the range start if none)'),
-        silence_after_seconds: z
-          .number()
-          .describe('Seconds without speech after the cut (to the range end if none)'),
-        edges: z
-          .array(
-            z.object({
-              track_id: z.string(),
-              out_clip_id: z.string().nullable().describe('The clip ending here'),
-              in_clip_id: z.string().nullable().describe('The clip starting here'),
-              out_word: CutWord.nullable().describe(
-                'The transcript word the ending clip stops inside; seconds_cut of it is lost',
-              ),
-              in_word: CutWord.nullable().describe(
-                'The transcript word the starting clip begins inside; seconds_cut of it is lost',
-              ),
-            }),
-          )
-          .describe('Media clip edges on each track at this cut'),
-      }),
-    )
-    .optional()
-    .describe(`With speech settings: every cut in the range, in order (up to ${QA_CUTS_LIMIT})`),
-  cuts_total: z.number().optional().describe('With speech settings: how many cuts there are'),
 });
 
 type Shape = {
