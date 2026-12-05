@@ -132,7 +132,11 @@ async function writeTranscript(
   owner: string,
   jobId: string,
   mediaName: string,
-  transcript: { text: string; from?: number | undefined; until?: number | null | undefined },
+  transcript: {
+    text: string;
+    start_seconds?: number | undefined;
+    end_seconds?: number | null | undefined;
+  },
 ): Promise<{ name: string; url: string; page_url: string; expires_at: string; expiry: string }> {
   const base =
     mediaName
@@ -140,8 +144,8 @@ async function writeTranscript(
       .replace(/[^\w.-]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'media';
   const stretch =
-    transcript.from !== undefined || (transcript.until ?? null) !== null
-      ? `-${(transcript.from ?? 0).toFixed(1)}-${transcript.until == null ? 'end' : transcript.until.toFixed(1)}s`
+    transcript.start_seconds !== undefined || (transcript.end_seconds ?? null) !== null
+      ? `-${(transcript.start_seconds ?? 0).toFixed(1)}-${transcript.end_seconds == null ? 'end' : transcript.end_seconds.toFixed(1)}s`
       : '';
   const name = `${base}-transcript${stretch}.txt`;
   await rt.outputs.write(owner, jobId, name, `${transcript.text.trim()}\n`, 'transcript');

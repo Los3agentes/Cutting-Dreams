@@ -221,8 +221,8 @@ describe.skipIf(!engine)('score.render through the engine', () => {
     expect(full.render.clipped_samples).toBe(0);
     expect(full.render.parts_sounded.sort()).toEqual([p.bass, p.drums].sort());
     expect(full.render.bars).toEqual([
-      { bar: 1, beats: 0, seconds: 0, frames: 0 },
-      { bar: 2, beats: 4, seconds: 2, frames: 60 },
+      { bar: 1, at_beats: 0, at_seconds: 0, at_frames: 0 },
+      { bar: 2, at_beats: 4, at_seconds: 2, at_frames: 60 },
     ]);
     expect(full.render.ends_seconds).toBeUndefined();
     const again = await render({ score_id: p.score_id });
