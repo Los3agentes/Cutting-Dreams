@@ -2687,13 +2687,14 @@ function clipSetAnimation(doc: TimelineDoc, a: EditArgsOf<'clip.set_animation'>)
   if (a.loop === null) delete anim.loop;
   else if (a.loop) {
     const period = lengthFrames(a.loop.period_seconds ?? 1, fps, 'loop.period_seconds');
-    const from = a.loop.from_seconds !== undefined ? frameAt(a.loop.from_seconds, fps) : undefined;
-    const to = a.loop.to_seconds !== undefined ? frameAt(a.loop.to_seconds, fps) : undefined;
+    const from =
+      a.loop.start_seconds !== undefined ? frameAt(a.loop.start_seconds, fps) : undefined;
+    const to = a.loop.end_seconds !== undefined ? frameAt(a.loop.end_seconds, fps) : undefined;
     if (from !== undefined && to !== undefined && to <= from) {
       throw new CfError(
         'bad_request',
-        `loop to_seconds ${a.loop.to_seconds} is not a frame or more after from_seconds ${a.loop.from_seconds}`,
-        { hint: 'to_seconds is the time from the clip start the loop stops before' },
+        `loop end_seconds ${a.loop.end_seconds} is not a frame or more after start_seconds ${a.loop.start_seconds}`,
+        { hint: 'end_seconds is the time from the clip start the loop stops before' },
       );
     }
     anim.loop = {
@@ -2719,7 +2720,7 @@ function clipSetAnimation(doc: TimelineDoc, a: EditArgsOf<'clip.set_animation'>)
     );
     if (!plays) {
       warnings.push(
-        `The loop's from_seconds to to_seconds range misses all of clip ${clip.id} (0 to ${frameSeconds(n, fps)} s from its start), so it never shows`,
+        `The loop's start_seconds to end_seconds span misses all of clip ${clip.id} (0 to ${frameSeconds(n, fps)} s from its start), so it never shows`,
       );
     }
   }

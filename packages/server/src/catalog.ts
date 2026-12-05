@@ -281,7 +281,7 @@ const CATALOGS: Record<string, { title: string; body: unknown | (() => Promise<u
   animations: {
     title: 'Animation presets',
     body: {
-      note: 'Presets layer over the clip transform: in runs from the clip start, out ends at the clip end, loop repeats every period_seconds (default 1) at strength (default 1), over the whole clip or from from_seconds to to_seconds of it (seconds from the clip start).',
+      note: 'Presets layer over the clip transform: in runs from the clip start, out ends at the clip end, loop repeats every period_seconds (default 1) at strength (default 1), over the whole clip or from start_seconds to end_seconds of it (seconds from the clip start).',
       in_out: IN_OUT,
       loop: LOOPS,
     },

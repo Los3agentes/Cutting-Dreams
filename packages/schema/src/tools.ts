@@ -538,12 +538,12 @@ export const EditArgs = {
         name: LoopAnimation,
         period_seconds: length(3_600).optional(),
         strength: z.number().min(0).max(5).default(1),
-        from_seconds: clipSeconds
+        start_seconds: clipSeconds
           .optional()
           .describe(
             'Seconds from the clip start where it begins, its first repeat starting there; like keyframes it stays on that moment of the source through trims and splits. Default the clip start',
           ),
-        to_seconds: clipSeconds
+        end_seconds: clipSeconds
           .optional()
           .describe(
             'Seconds from the clip start it stops before, back at rest. Default the clip end',
@@ -551,7 +551,7 @@ export const EditArgs = {
       })
       .nullable()
       .optional()
-      .describe('Repeats over the clip, or over from_seconds to to_seconds of it'),
+      .describe('Repeats over the clip, or over start_seconds to end_seconds of it'),
   }),
 } as const;
 export type EditTool = keyof typeof EditArgs;

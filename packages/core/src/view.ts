@@ -155,8 +155,8 @@ function propsView(c: StoredClip, tpf: number): Partial<ClipView> {
               name: a.loop.name,
               period_seconds: f(a.loop.period),
               strength: a.loop.strength,
-              ...(a.loop.from !== undefined ? { from_seconds: f(a.loop.from - c.in) } : {}),
-              ...(a.loop.to !== undefined ? { to_seconds: f(a.loop.to - c.in) } : {}),
+              ...(a.loop.from !== undefined ? { start_seconds: f(a.loop.from - c.in) } : {}),
+              ...(a.loop.to !== undefined ? { end_seconds: f(a.loop.to - c.in) } : {}),
             },
           }
         : {}),
