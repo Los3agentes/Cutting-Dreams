@@ -126,7 +126,7 @@ describe('score.add_notes', () => {
       [46, 1, 0.5, 64],
     ]);
     const view = notesOf(after, 'r4');
-    expect(view[0]?.at.beats).toBeCloseTo(8 + 1 / 3, 9);
+    expect(view[0]?.score_at_beats).toBeCloseTo(8 + 1 / 3, 9);
     expect(view[0]).toMatchObject({ name: 'F#4', cents: 0, sounds: true });
     // Half way between two names, the nearest is the upper one.
     expect(view[1]).toMatchObject({ name: 'C#4', cents: -50 });
@@ -247,7 +247,7 @@ describe('split and trim change no note', () => {
       [60, 'r4', 1],
       [62, 'r7', 0.25],
     ]);
-    expect(regionPlace(doc, 'r7').at.beats).toBe(2);
+    expect(regionPlace(doc, 'r7').at_beats).toBe(2);
   });
 
   it('trim: a note that starts outside the new edges is stored but silent, and comes back', () => {
@@ -288,7 +288,8 @@ describe('split and trim change no note', () => {
           part_id: 'p1',
           at_beats: 4,
           media_id: LOOP,
-          source: { from_seconds: 1, until_seconds: 3 },
+          source_in_seconds: 1,
+          source_out_seconds: 3,
         },
       ],
     );
@@ -328,8 +329,8 @@ describe('score.set_tempo', () => {
   it('notes keep their beats, audio keeps its seconds unless fitted to beats', () => {
     const before = piece();
     const after = edit(before, ['score.set_tempo', { tempo: 60 }]).doc;
-    expect(notesOf(after, 'r4')[0]?.at).toEqual({ beats: 2, seconds: 2 });
-    expect(notesOf(before, 'r4')[0]?.at).toEqual({ beats: 2, seconds: 1 });
+    expect(notesOf(after, 'r4')[0]).toMatchObject({ score_at_beats: 2, score_at_seconds: 2 });
+    expect(notesOf(before, 'r4')[0]).toMatchObject({ score_at_beats: 2, score_at_seconds: 1 });
     // The loop is 4 s: 8 beats at 120, 4 beats at 60.
     expect(regionPlace(before, 'r7')).toMatchObject({ length_beats: 8, length_seconds: 4 });
     expect(regionPlace(after, 'r7')).toMatchObject({ length_beats: 4, length_seconds: 4 });
@@ -376,7 +377,7 @@ describe('score.set_tempo', () => {
     const doc = edit(piece(), ['score.set_tempo', { tempo: 60 }]).doc;
     const { bars, bars_total } = barsOf(doc);
     expect(bars_total).toBe(3);
-    expect(bars.map((b) => [b.bar, b.beats, b.seconds])).toEqual([
+    expect(bars.map((b) => [b.bar, b.at_beats, b.at_seconds])).toEqual([
       [1, 0, 0],
       [2, 4, 4],
       [3, 8, 8],
@@ -388,13 +389,13 @@ describe('score.set_meter', () => {
   it('moves the bar lines from a bar on; notes keep their beats', () => {
     const doc = edit(start(120), [
       'score.set_meter',
-      { meter: { beats: 6, unit: 8 }, from_bar: 3 },
+      { meter: { beats: 6, unit: 8 }, at_bar: 3 },
     ]).doc;
     expect(doc.meter).toEqual([
       { bar: 1, beats: 4, unit: 4 },
       { bar: 3, beats: 6, unit: 8 },
     ]);
-    expect(toScoreView('sc_x', doc).meter[1]?.at.beats).toBe(8);
+    expect(toScoreView('sc_x', doc).meter[1]?.at_beats).toBe(8);
   });
 });
 
@@ -418,15 +419,24 @@ describe('score.set_markers', () => {
     const before = toScoreView('sc_x', doc).markers;
     expect(before?.[0]).toMatchObject({
       given: 'seconds',
-      at: { beats: 6, seconds: 3, frames: 75 },
+      at_beats: 6,
+      at_seconds: 3,
+      at_frames: 75,
     });
     const slower = edit(doc, ['score.set_tempo', { tempo: 60 }]).doc;
     const after = toScoreView('sc_x', slower).markers;
     expect(after?.[0]).toMatchObject({
       given: 'seconds',
-      at: { beats: 3, seconds: 3, frames: 75 },
+      at_beats: 3,
+      at_seconds: 3,
+      at_frames: 75,
     });
-    expect(after?.[1]).toMatchObject({ given: 'beats', at: { beats: 8, seconds: 8, frames: 200 } });
+    expect(after?.[1]).toMatchObject({
+      given: 'beats',
+      at_beats: 8,
+      at_seconds: 8,
+      at_frames: 200,
+    });
   });
 });
 
@@ -446,8 +456,8 @@ describe('score.set_automation', () => {
         {
           target: { part_id: 'p1', param: 'gain_db' },
           points: [{ at_beats: 5, value: -20, curve: 'hold' }],
-          from_beats: 3,
-          until_beats: 6,
+          start_beats: 3,
+          end_beats: 6,
         },
       ],
     ).doc;
@@ -502,7 +512,7 @@ describe('score.set_automation', () => {
           {
             target: { part_id: 'p1', param: 'pan' },
             points: [{ at_beats: 9, value: 0, curve: 'linear' }],
-            until_beats: 8,
+            end_beats: 8,
           },
         ]),
       ).message,
@@ -577,8 +587,8 @@ describe('score.add_device', () => {
           params: {
             media_id: LOOP,
             slices: [
-              { note: 'D2', from_seconds: 1, until_seconds: 2 },
-              { note: 36, from_seconds: 0, until_seconds: 1 },
+              { note: 'D2', source_in_seconds: 1, source_out_seconds: 2 },
+              { note: 36, source_in_seconds: 0, source_out_seconds: 1 },
             ],
           },
         },
@@ -759,7 +769,7 @@ describe('score.set_device on a sampler', () => {
       [
         {
           tool: 'score.set_device',
-          args: { device_id: deviceId, params: { from_seconds: 1.285, attack_ms: 2 } },
+          args: { device_id: deviceId, params: { source_in_seconds: 1.285, attack_ms: 2 } },
         },
       ],
       knowsNothing,
@@ -768,7 +778,7 @@ describe('score.set_device on a sampler', () => {
     expect(changed.parts[0]?.devices[0]?.params).toMatchObject({
       media_id: LOOP,
       root_note: 'C3',
-      from_seconds: 1.285,
+      source_in_seconds: 1.285,
       attack_ms: 2,
     });
     // Its range is still checked against the media's length, from the copy the score keeps.
@@ -776,7 +786,12 @@ describe('score.set_device on a sampler', () => {
       runScoreEdits(
         doc,
         'sc_0',
-        [{ tool: 'score.set_device', args: { device_id: deviceId, params: { from_seconds: 9 } } }],
+        [
+          {
+            tool: 'score.set_device',
+            args: { device_id: deviceId, params: { source_in_seconds: 9 } },
+          },
+        ],
         knowsNothing,
         { tool: 'score.set_device', args: null },
       ),
@@ -993,7 +1008,8 @@ describe('score.diff', () => {
         type: 'region',
         change: 'modified',
         part_id: 'p1',
-        at: { beats: 2, seconds: 1.2 },
+        at_beats: 2,
+        at_seconds: 1.2,
       }),
       { id: 'n5', type: 'note', change: 'added', part_id: 'p1' },
     ]);

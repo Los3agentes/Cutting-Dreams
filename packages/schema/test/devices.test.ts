@@ -152,7 +152,7 @@ describe('device registry', () => {
     expect(
       sampler?.safeParse({
         media_id,
-        slices: [{ note: 'D2', from_seconds: 1.2, until_seconds: 1.5 }],
+        slices: [{ note: 'D2', source_in_seconds: 1.2, source_out_seconds: 1.5 }],
       }).success,
     ).toBe(true);
     const delay = deviceParamsSchema('delay');

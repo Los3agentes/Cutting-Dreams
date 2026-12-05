@@ -101,6 +101,8 @@ export {
   barToBeats,
   beatsToBar,
   beatsToSeconds,
+  type FlatPosition,
+  flatPosition,
   type Position,
   positionAt,
   positionAtSeconds,

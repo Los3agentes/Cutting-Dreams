@@ -119,6 +119,20 @@ export interface Position {
   frames?: number;
 }
 
+/** A position as flat keys under one name: `at` gives at_beats, at_seconds and at_frames. */
+export type FlatPosition<P extends string> = { [K in `${P}_beats` | `${P}_seconds`]: number } & {
+  [K in `${P}_frames`]?: number;
+};
+
+/** A position as tools give it: flat keys under one name (at_beats, at_seconds, at_frames). */
+export function flatPosition<P extends string>(name: P, p: Position): FlatPosition<P> {
+  return {
+    [`${name}_beats`]: p.beats,
+    [`${name}_seconds`]: p.seconds,
+    ...(p.frames !== undefined ? { [`${name}_frames`]: p.frames } : {}),
+  } as FlatPosition<P>;
+}
+
 const tidy = (n: number) => Math.round(n * 1e9) / 1e9;
 
 /** Frames at a rate for a time in seconds, exact (not rounded to a whole frame). */
