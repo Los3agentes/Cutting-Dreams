@@ -110,19 +110,19 @@ async function pixel(env: TestEnv, png: Buffer, x: number, y: number): Promise<R
 }
 
 interface Picture {
-  from_seconds: number;
-  until_seconds: number;
+  start_seconds: number;
+  end_seconds: number;
   seconds_per_pixel: number;
   plot: { left: number; top: number; width: number; height: number };
   pitch: { highest_midi: number; row_pixels: number; lowest: string; highest: string };
-  bars: Array<{ bar: number; seconds: number; x: number; beats?: number }>;
+  bars: Array<{ bar: number; at_seconds: number; x: number; at_beats?: number }>;
   image: { url: string; width: number; height: number; bytes: number };
 }
 
 /** The pixel in the middle of a pitch's row at time t. */
 function where(p: Picture, pitch: number, t: number): [number, number] {
   return [
-    Math.round(p.plot.left + (t - p.from_seconds) / p.seconds_per_pixel),
+    Math.round(p.plot.left + (t - p.start_seconds) / p.seconds_per_pixel),
     Math.round(
       p.plot.top + (p.pitch.highest_midi - pitch) * p.pitch.row_pixels + p.pitch.row_pixels / 2,
     ),
@@ -140,8 +140,8 @@ describe('render.spectrogram and render.notes: arguments and limits', () => {
   it('refuses more than 60 s, naming the limit', async () => {
     const res = await call(c, 'render.spectrogram', {
       media_id: `m_${'a'.repeat(26)}`,
-      from_seconds: 10,
-      until_seconds: 71,
+      start_seconds: 10,
+      end_seconds: 71,
     });
     expect(res.isError).toBe(true);
     expect(res.structured.code).toBe('limit_exceeded');
@@ -158,8 +158,8 @@ describe('render.spectrogram and render.notes: arguments and limits', () => {
     await bad('render.spectrogram', { media_id: `m_${'a'.repeat(26)}`, score_id: SCORE });
     await bad('render.spectrogram', {
       media_id: `m_${'a'.repeat(26)}`,
-      from_seconds: 5,
-      until_seconds: 4,
+      start_seconds: 5,
+      end_seconds: 4,
     });
     await bad('render.spectrogram', { media_id: `m_${'a'.repeat(26)}`, long_edge: 100 });
     const bars = await bad('render.spectrogram', {
@@ -170,7 +170,7 @@ describe('render.spectrogram and render.notes: arguments and limits', () => {
     const tempo = await bad('render.spectrogram', { score_id: SCORE, tempo: 120 });
     expect(String(tempo.structured.message)).toContain('own tempo');
     await bad('render.notes', { score_id: 'nope' });
-    await bad('render.notes', { score_id: SCORE, from_beats: 4, until_beats: 2 });
+    await bad('render.notes', { score_id: SCORE, start_beats: 4, end_beats: 2 });
     const missing = await bad('render.spectrogram', { media_id: `m_${'b'.repeat(26)}` });
     expect(missing.structured.code).toBe('not_found');
   });
@@ -205,11 +205,11 @@ describe('render.notes against a stand-in score store', () => {
       parts: Array<{ part_id: string; name: string; colour: string; notes: number }>;
       notes: number;
       audio_regions: number;
-      until_beats: number;
+      end_beats: number;
     };
-    expect(r.until_beats).toBe(16);
-    expect(r.from_seconds).toBe(0);
-    expect(r.until_seconds).toBe(8);
+    expect(r.end_beats).toBe(16);
+    expect(r.start_seconds).toBe(0);
+    expect(r.end_seconds).toBe(8);
     expect(r.pitch.lowest).toBe('C1');
     expect(r.pitch.highest).toBe('B9');
     // The loop at beats 0 and 8 (its note at beat 6 is outside the region), and the lead.
@@ -219,7 +219,7 @@ describe('render.notes against a stand-in score store', () => {
     ]);
     expect(r.parts[0]?.colour).not.toBe(r.parts[1]?.colour);
     expect(r.audio_regions).toBe(1);
-    expect(r.bars.map((b) => [b.bar, b.beats, b.seconds])).toEqual([
+    expect(r.bars.map((b) => [b.bar, b.at_beats, b.at_seconds])).toEqual([
       [1, 0, 0],
       [2, 4, 2],
       [3, 8, 4],
@@ -235,8 +235,8 @@ describe('render.notes against a stand-in score store', () => {
     const res = await ok<{ parts: Array<{ part_id: string }>; notes: number }>(c, 'render.notes', {
       score_id: SCORE,
       parts: ['p_lead'],
-      from_beats: 0,
-      until_beats: 8,
+      start_beats: 0,
+      end_beats: 8,
     });
     expect(res.parts.map((p) => p.part_id)).toEqual(['p_lead']);
     expect(res.notes).toBe(1);
@@ -363,21 +363,21 @@ describe.skipIf(!engines)('render.spectrogram of media and of a score', () => {
       media_id: string;
     };
     expect(r.media_id).toBe(id);
-    expect(r.from_seconds).toBe(0);
-    expect(r.until_seconds).toBeCloseTo(3, 1);
+    expect(r.start_seconds).toBe(0);
+    expect(r.end_seconds).toBeCloseTo(3, 1);
     expect(r.level).toMatchObject({ black_db: -90, brightest_db: 0 });
     // FFmpeg's sine is amplitude 1/8: -18 dBFS.
     expect(r.level.peak_db).toBeGreaterThan(-20);
     expect(r.level.peak_db).toBeLessThan(-16);
     expect(r.window_seconds.C2).toBeGreaterThan(r.window_seconds.C6 as number);
     // A bar every second from 0.5 s: bars 1–3 at 0.5, 1.5, 2.5 s.
-    expect(r.bars.map((b) => [b.bar, b.seconds])).toEqual([
+    expect(r.bars.map((b) => [b.bar, b.at_seconds])).toEqual([
       [1, 0.5],
       [2, 1.5],
       [3, 2.5],
     ]);
     for (const b of r.bars)
-      expect(b.x).toBe(Math.round(r.plot.left + b.seconds / r.seconds_per_pixel));
+      expect(b.x).toBe(Math.round(r.plot.left + b.at_seconds / r.seconds_per_pixel));
     // Beats at 0.5 s to 2.5 s; 3 s is the end of the file.
     expect(r.beat_lines).toBe(5);
     const png = image(res);
@@ -393,8 +393,8 @@ describe.skipIf(!engines)('render.spectrogram of media and of a score', () => {
     const id = await importMedia('clip.mp4');
     const res = await call(c, 'render.spectrogram', {
       media_id: id,
-      from_seconds: 1,
-      until_seconds: 2,
+      start_seconds: 1,
+      end_seconds: 2,
       long_edge: 640,
     });
     expect(res.isError, JSON.stringify(res.structured)).toBe(false);
@@ -412,8 +412,8 @@ describe.skipIf(!engines)('render.spectrogram of media and of a score', () => {
   }, async () => {
     const res = await call(c, 'render.spectrogram', {
       score_id: SCORE,
-      from_seconds: 0,
-      until_seconds: 4,
+      start_seconds: 0,
+      end_seconds: 4,
     });
     expect(res.isError, JSON.stringify(res.structured)).toBe(false);
     const r = res.structured as unknown as Picture & { score_id: string };
@@ -421,15 +421,15 @@ describe.skipIf(!engines)('render.spectrogram of media and of a score', () => {
     // Read with room either side for the low rows' windows.
     expect(rendered.at(-1)?.from).toBe(0);
     expect(rendered.at(-1)?.until).toBeGreaterThan(4.9);
-    expect(r.bars.map((b) => [b.bar, b.beats, b.seconds])).toEqual([
+    expect(r.bars.map((b) => [b.bar, b.at_beats, b.at_seconds])).toEqual([
       [1, 0, 0],
       [2, 4, 2],
     ]);
     const png = image(res);
     expect(colourLevel(await pixel(env, png, ...where(r, 69, 1)))).toBeGreaterThan(-25);
     expect(colourLevel(await pixel(env, png, ...where(r, 69, 3.25)))).toBeLessThan(-70);
-    // Without until_seconds: the score's music ends at beat 16, 8 s.
-    const whole = await ok<{ until_seconds: number }>(c, 'render.spectrogram', { score_id: SCORE });
-    expect(whole.until_seconds).toBe(8);
+    // Without end_seconds: the score's music ends at beat 16, 8 s.
+    const whole = await ok<{ end_seconds: number }>(c, 'render.spectrogram', { score_id: SCORE });
+    expect(whole.end_seconds).toBe(8);
   });
 });
