@@ -4,6 +4,7 @@ import {
   mayBeTransparent,
   mediaStills,
   notReady,
+  pictureSeconds,
   renderTimelineFrames,
 } from '@cuttingfloor/engine';
 import {
@@ -145,6 +146,7 @@ export function registerSeekTools(server: McpServer, deps: ServerDeps): void {
 
       // What to sample: the media file, or the timeline as it renders.
       let duration: number;
+      let picture: number | undefined;
       let fps: { num: number; den: number } | null;
       let stillsOf: (
         times: number[],
@@ -197,6 +199,7 @@ export function registerSeekTools(server: McpServer, deps: ServerDeps): void {
         if (!p?.video) throw new CfError('bad_request', `Media ${mediaId} has no picture to seek`);
         fps = p.video.fps ?? null;
         duration = p.kind === 'image' ? 0 : (p.duration ?? 0);
+        picture = p.kind === 'image' ? 0 : pictureSeconds(p);
         const file = await rt.media.sourceFile(record, 'export');
         const size = pictureSize(record);
         stillsOf = (times, signal, onFrame) =>
@@ -205,10 +208,16 @@ export function registerSeekTools(server: McpServer, deps: ServerDeps): void {
             signal,
             onFrame,
             checker: mayBeTransparent(p),
+            ...(p.kind === 'image' ? {} : { pictureSeconds: pictureSeconds(p) }),
           });
       }
 
-      const { times, asked } = sampleTimes(duration, args, args.timeline_id ? 'timeline' : 'media');
+      const { times, asked } = sampleTimes(
+        duration,
+        args,
+        args.timeline_id ? 'timeline' : 'media',
+        picture ?? duration,
+      );
       const names = ['frame', 'previous', ...Object.keys(args.state ?? {})];
       const questions = Object.fromEntries(
         Object.entries(args.criteria).map(([id, c]) => [id, seekQuestion(c, names)]),

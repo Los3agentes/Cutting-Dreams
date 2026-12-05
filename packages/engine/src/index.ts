@@ -90,6 +90,7 @@ export {
   mediaRef,
   notReady,
   type Progress,
+  pictureSeconds,
   sourceRef,
 } from './media.ts';
 export { compileMlt, lengthFrames, type MltSource, scaledSize } from './mlt.ts';
