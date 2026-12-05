@@ -213,7 +213,13 @@ export const ClipView = z.object({
     .describe("For nested timelines (compound clips): a key of the view's `nested` map"),
   text: z.string().optional().describe('For titles and captions'),
   words: z
-    .array(z.object({ text: z.string(), start_seconds: z.number(), end_seconds: z.number() }))
+    .array(
+      z.object({
+        text: z.string(),
+        start_seconds: z.number().describe('Seconds from the clip start'),
+        end_seconds: z.number().describe('Seconds from the clip start, exclusive'),
+      }),
+    )
     .optional()
     .describe('Caption word timings, seconds from the clip start'),
   style: settings('text.set style').optional(),
@@ -230,7 +236,7 @@ export const ClipView = z.object({
   link: z.string().nullable().describe('Link group: linked clips move, trim and split together'),
   enabled: z.boolean(),
   speed: settings('clip.set_speed').optional(),
-  gain: z.unknown().optional().describe('dB, as audio.set_gain takes it'),
+  gain_db: z.unknown().optional().describe('As audio.set_gain takes it'),
   pan: z.number().optional().describe('-1 left to 1 right'),
   fade_in_seconds: z.number().optional().describe('Sound fade in, as audio.fade takes it'),
   fade_out_seconds: z.number().optional().describe('Sound fade out'),
@@ -260,8 +266,8 @@ export const TrackView = z.object({
         from_clip_id: z.string(),
         to_clip_id: z.string(),
         kind: TransitionKind,
-        start_seconds: seconds,
-        end_seconds: seconds,
+        start_seconds: seconds.describe('Timeline seconds'),
+        end_seconds: seconds.describe('Timeline seconds, exclusive'),
       }),
     )
     .optional()
@@ -317,7 +323,7 @@ export const TimelineInput = TimelineView.omit({
   .extend({
     timeline_id: z.string().optional(),
     parent: z.string().nullable().optional(),
-    duration_seconds: seconds.optional(),
+    duration_seconds: seconds.optional().describe('Not used: worked out from the clips'),
   })
   .describe('A timeline as returned by timeline.get');
 export type TimelineInput = z.infer<typeof TimelineInput>;

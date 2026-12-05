@@ -510,7 +510,7 @@ __FINAL_COPY__
             source: { in: F(c.source_in_seconds), out: F(c.source_out_seconds) },
             ...(c.fade_in_seconds || c.fade_out_seconds ? { fade: { in_frames: c.fade_in_seconds ? F(c.fade_in_seconds) : 0, out_frames: c.fade_out_seconds ? F(c.fade_out_seconds) : 0 } } : {}),
             ...(c.words ? { words: c.words.map((w) => ({ text: w.text, start: F(w.start_seconds), end: F(w.end_seconds) })) } : {}),
-            ...(c.gain != null ? { gain: keys(c.gain) } : {}),
+            ...(c.gain_db != null ? { gain: keys(c.gain_db) } : {}),
             ...(c.transform ? { transform: Object.fromEntries(Object.entries(c.transform).map(([k, v]) => [k, keys(v)])) } : {}),
             ...(c.speed?.curve ? { speed: { ...c.speed, curve: c.speed.curve.map((p) => ({ ...p, frame: p.at_seconds != null ? F(p.at_seconds) : undefined, source_frame: p.source_seconds != null ? F(p.source_seconds) : undefined })) } } : {}),
           })),

@@ -2079,12 +2079,12 @@ describe('audio', () => {
     );
     const view = toView('tl_x', doc).tracks[1]?.clips[0];
     expect(view).toMatchObject({
-      gain: -6,
+      gain_db: -6,
       pan: 0.5,
       fade_in_seconds: 0.4,
       fade_out_seconds: 0.8,
     });
-    expect(toView('tl_x', doc).tracks[0]?.clips[0]).not.toHaveProperty('gain');
+    expect(toView('tl_x', doc).tracks[0]?.clips[0]).not.toHaveProperty('gain_db');
     expect(outcome.audio).toEqual({ start: 0, end: framesToTicks(100, fps) });
     const reset = edit(doc, { tool: 'audio.set_gain', args: { clip_id: 'c5', gain_db: null } }).doc;
     expect(reset.tracks[1]?.clips[0]).not.toHaveProperty('gain');

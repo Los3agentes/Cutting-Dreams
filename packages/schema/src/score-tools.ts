@@ -43,6 +43,9 @@ const atBeats = z.number().finite().nonnegative();
 const seconds = z.number().finite().nonnegative();
 const lengthBeats = z.number().finite().positive();
 const lengthSeconds = z.number().finite().positive();
+/** A score time in seconds, given in place of its beats key. */
+const scoreSeconds = (beatsKey: string) =>
+  seconds.optional().describe(`In place of ${beatsKey}: seconds from the start of the score`);
 const Bpm = z.number().min(20).max(400).describe('Beats per minute, 20 to 400, decimals allowed');
 const Gain = z.number().min(-60).max(24);
 const Pan = z.number().min(-1).max(1).describe('-1 left to 1 right');
@@ -71,7 +74,9 @@ export function scorePosition<P extends string>(name: P, what?: string): Positio
   const beats = z.number().describe(`${what ? `${what}: b` : 'B'}eats from the start of the score`);
   return {
     [`${name}_beats`]: beats,
-    [`${name}_seconds`]: z.number(),
+    [`${name}_seconds`]: z
+      .number()
+      .describe('The same place in seconds from the start of the score'),
     [`${name}_frames`]: z
       .number()
       .optional()
@@ -98,8 +103,8 @@ const NoteInput = z.object({
   ),
   at_beats: beats.optional().describe("Start, in beats from the region's start"),
   at_seconds: seconds.optional().describe("Start, in seconds from the region's start"),
-  length_beats: lengthBeats.optional(),
-  length_seconds: lengthSeconds.optional(),
+  length_beats: lengthBeats.optional().describe('How long it sounds, in beats'),
+  length_seconds: lengthSeconds.optional().describe('How long it sounds, in seconds'),
   velocity: Velocity,
 });
 
@@ -127,7 +132,7 @@ export const ScoreEditArgs = {
     changes: z
       .array(
         z.object({
-          at_beats: atBeats.optional(),
+          at_beats: atBeats.optional().describe('Beats from the start of the score'),
           at_seconds: seconds
             .optional()
             .describe(
@@ -151,8 +156,8 @@ export const ScoreEditArgs = {
       .array(
         z.object({
           name: z.string().min(1).max(200),
-          at_beats: atBeats.optional(),
-          at_seconds: seconds.optional(),
+          at_beats: atBeats.optional().describe('Beats from the start of the score'),
+          at_seconds: scoreSeconds('at_beats'),
         }),
       )
       .max(SCORE_LIMITS.markers, capped(SCORE_LIMITS.markers, 'markers in a score'))
@@ -224,9 +229,11 @@ export const ScoreEditArgs = {
         at_beats: beats
           .optional()
           .describe('From the start of the region it sounds in, as score.get shows it'),
-        at_seconds: seconds.optional(),
-        length_beats: lengthBeats.optional(),
-        length_seconds: lengthSeconds.optional(),
+        at_seconds: seconds
+          .optional()
+          .describe('In place of at_beats: seconds from the region start'),
+        length_beats: NoteInput.shape.length_beats,
+        length_seconds: NoteInput.shape.length_seconds,
         velocity: Velocity.optional(),
       }),
     ).describe('[{note_id, pitch, at_beats, length_beats, velocity}]'),
@@ -243,7 +250,7 @@ export const ScoreEditArgs = {
       .describe(
         "Its length (or length_seconds). Required for a notes region; default for audio is the source's length",
       ),
-    length_seconds: lengthSeconds.optional(),
+    length_seconds: lengthSeconds.optional().describe('In place of length_beats'),
     notes: notesPerCall(NoteInput)
       .optional()
       .describe('Notes to put in it now, as in score.add_notes'),
@@ -262,24 +269,24 @@ export const ScoreEditArgs = {
   'score.move_region': z.object({
     region_id: RegionId,
     to_beats: atBeats.optional().describe('Its new start'),
-    to_seconds: seconds.optional(),
+    to_seconds: scoreSeconds('to_beats'),
     part_id: z.string().optional().describe('The part to move it to'),
   }),
   'score.trim_region': z.object({
     region_id: RegionId,
     edge: z.enum(['start', 'end']).describe('The edge to move'),
     to_beats: atBeats.optional().describe('Where it goes'),
-    to_seconds: seconds.optional(),
+    to_seconds: scoreSeconds('to_beats'),
   }),
   'score.split_region': z.object({
     region_id: RegionId,
     at_beats: atBeats.optional().describe("Where to cut, in the score's beats"),
-    at_seconds: seconds.optional(),
+    at_seconds: scoreSeconds('at_beats'),
   }),
   'score.alias_region': z.object({
     region_id: z.string().describe('The region to mirror'),
     at_beats: atBeats.optional().describe('Where the copy starts'),
-    at_seconds: seconds.optional(),
+    at_seconds: scoreSeconds('at_beats'),
     part_id: z.string().optional().describe('Another part to put it on. Default the same part'),
   }),
   'score.unique_region': z.object({ region_id: z.string().describe('The mirrored region') }),
@@ -291,8 +298,8 @@ export const ScoreEditArgs = {
     points: z
       .array(
         z.object({
-          at_beats: atBeats.optional(),
-          at_seconds: seconds.optional(),
+          at_beats: atBeats.optional().describe('Beats from the start of the score'),
+          at_seconds: scoreSeconds('at_beats'),
           value: z.number().finite(),
           curve: AutomationCurve.describe('The move from this point to the next'),
         }),
@@ -303,9 +310,9 @@ export const ScoreEditArgs = {
       )
       .describe('[{at_beats, value, curve}]'),
     start_beats: atBeats.optional().describe('Start of the range replaced. Default 0'),
-    start_seconds: seconds.optional(),
+    start_seconds: scoreSeconds('start_beats'),
     end_beats: atBeats.optional().describe("End of the range replaced. Default the score's end"),
-    end_seconds: seconds.optional(),
+    end_seconds: scoreSeconds('end_beats'),
   }),
   'score.add_send': z.object({
     from_part_id: z.string().describe('The part sent from'),

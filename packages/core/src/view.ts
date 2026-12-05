@@ -76,7 +76,7 @@ function propsView(c: StoredClip, tpf: number): Partial<ClipView> {
   const out: Partial<ClipView> = {};
   const effects = effectsView(c.effects, c, tpf);
   if (effects) out.effects = effects;
-  if (c.gain !== undefined) out.gain = toViewAnim(c.gain, c, tpf);
+  if (c.gain !== undefined) out.gain_db = toViewAnim(c.gain, c, tpf);
   if (c.pan !== undefined) out.pan = c.pan;
   if (c.fade?.in) out.fade_in_seconds = sec(c.fade.in, tpf);
   if (c.fade?.out) out.fade_out_seconds = sec(c.fade.out, tpf);
@@ -649,18 +649,18 @@ function replayProps(doc: TimelineDoc, tracks: TimelineInput['tracks'], media: M
       // than replayed (audio.set_gain would reach its linked clips too).
       const stored = doc.tracks.flatMap((t) => t.clips).find((x) => x.id === c.id);
       const fading = c.fade_in_seconds !== undefined || c.fade_out_seconds !== undefined;
-      if (stored && (c.gain !== undefined || c.pan !== undefined || fading)) {
+      if (stored && (c.gain_db !== undefined || c.pan !== undefined || fading)) {
         const g =
-          c.gain === undefined
+          c.gain_db === undefined
             ? undefined
-            : EditArgs['audio.set_gain'].safeParse({ clip_id: c.id, gain_db: c.gain });
+            : EditArgs['audio.set_gain'].safeParse({ clip_id: c.id, gain_db: c.gain_db });
         const p =
           c.pan === undefined
             ? undefined
             : EditArgs['audio.set_pan'].safeParse({ clip_id: c.id, pan: c.pan });
         if ((g && !g.success) || (p && !p.success)) {
-          throw new CfError('bad_request', `Clip ${c.id}: gain or pan is not valid`, {
-            hint: 'gain is dB (-60 to 24), pan -1 to 1, each a number or {keyframes}',
+          throw new CfError('bad_request', `Clip ${c.id}: gain_db or pan is not valid`, {
+            hint: 'gain_db is -60 to 24, pan -1 to 1, each a number or {keyframes}',
           });
         }
         if (g?.success && g.data.gain_db !== undefined && g.data.gain_db !== null)

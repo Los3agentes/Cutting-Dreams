@@ -289,7 +289,10 @@ export const EditArgs = {
       .describe('Trim only one half of a link group (J/L cuts)'),
     other_tracks: OtherTracks,
   }),
-  'clip.split': z.object({ clip_id: z.string(), at_seconds: seconds }),
+  'clip.split': z.object({
+    clip_id: z.string(),
+    at_seconds: seconds.describe('Timeline seconds of the cut'),
+  }),
   'clip.link': z.object({ clip_ids: z.array(z.string()).min(2) }),
   'clip.unlink': z.object({ clip_id: z.string() }),
   'clip.set_enabled': z.object({ clip_id: z.string(), enabled: z.boolean() }),
@@ -298,7 +301,10 @@ export const EditArgs = {
     rate: z.number().min(0.05).max(100).optional().describe('Constant speed: 2 = twice as fast'),
     curve: z
       .array(
-        z.object({ at_fraction: z.number().min(0).max(1), rate: z.number().min(0.05).max(100) }),
+        z.object({
+          at_fraction: z.number().min(0).max(1).describe('0 the clip start, 1 its end'),
+          rate: z.number().min(0.05).max(100),
+        }),
       )
       .min(2)
       .max(32)
@@ -323,7 +329,7 @@ export const EditArgs = {
   'clip.freeze': z.object({
     clip_id: z.string(),
     at_seconds: seconds.describe('Timeline seconds of the picture to hold'),
-    duration_seconds: length(36_000),
+    duration_seconds: length(36_000).describe('How long the hold lasts'),
     other_tracks: OtherTracks,
   }),
   'clip.roll': z.object({
@@ -338,7 +344,10 @@ export const EditArgs = {
       .max(360_000)
       .describe('Media seconds; positive shows later source'),
   }),
-  'clip.slide': z.object({ clip_id: z.string(), to_seconds: seconds }),
+  'clip.slide': z.object({
+    clip_id: z.string(),
+    to_seconds: seconds.describe('Timeline seconds of its new start'),
+  }),
   'clip.replace': z.object({
     clip_id: z.string(),
     media_id: MediaId,
@@ -365,15 +374,15 @@ export const EditArgs = {
     segments: z
       .array(
         z.object({
-          start_seconds: seconds,
-          end_seconds: seconds,
+          start_seconds: seconds.describe('Timeline seconds'),
+          end_seconds: seconds.describe('Timeline seconds, exclusive'),
           text: z.string().min(1).max(2000),
           words: z
             .array(
               z.object({
                 text: z.string().min(1).max(200),
-                start_seconds: seconds,
-                end_seconds: seconds,
+                start_seconds: seconds.describe('Timeline seconds'),
+                end_seconds: seconds.describe('Timeline seconds, exclusive'),
               }),
             )
             .max(500)
@@ -391,15 +400,18 @@ export const EditArgs = {
           .array(
             z.union([
               z.object({
-                start_seconds: z.number().min(0),
-                end_seconds: z.number().min(0),
+                start_seconds: z.number().min(0).describe("Seconds of the clip's media"),
+                end_seconds: z.number().min(0).describe("Seconds of the clip's media, exclusive"),
                 text: z.string().min(1).max(2000),
                 words: z
                   .array(
                     z.object({
                       text: z.string().min(1).max(200),
-                      start_seconds: z.number().min(0),
-                      end_seconds: z.number().min(0),
+                      start_seconds: z.number().min(0).describe("Seconds of the clip's media"),
+                      end_seconds: z
+                        .number()
+                        .min(0)
+                        .describe("Seconds of the clip's media, exclusive"),
                       confidence: z.number().optional(),
                       timing_confidence: z.number().nullable().optional(),
                       speaker: z.number().nullable().optional(),
@@ -460,8 +472,14 @@ export const EditArgs = {
   }),
   'audio.fade': z.object({
     clip_id: z.string(),
-    fade_in_seconds: length(36_000).nullable().optional(),
-    fade_out_seconds: length(36_000).nullable().optional(),
+    fade_in_seconds: length(36_000)
+      .nullable()
+      .optional()
+      .describe('Length of the fade from silence at the clip start; null removes it'),
+    fade_out_seconds: length(36_000)
+      .nullable()
+      .optional()
+      .describe('Length of the fade to silence at the clip end; null removes it'),
   }),
   'audio.set_master': z.object({
     gain_db: z.number().min(-60).max(40).nullable().optional(),
@@ -498,7 +516,7 @@ export const EditArgs = {
   'adjustment.add': z.object({
     track_id: z.string().describe('A video track; the effects reach every track below it'),
     at_seconds: seconds.optional().describe('Default: after the last clip on the track'),
-    duration_seconds: length(360_000),
+    duration_seconds: length(360_000).describe('How long it lasts on the timeline'),
   }),
   'transition.add': z.object({
     clip_id: z.string().describe('The clip before the cut; the clip after it must touch it'),
@@ -536,7 +554,7 @@ export const EditArgs = {
     loop: z
       .object({
         name: LoopAnimation,
-        period_seconds: length(3_600).optional(),
+        period_seconds: length(3_600).optional().describe('Seconds one repeat takes'),
         strength: z.number().min(0).max(5).default(1),
         start_seconds: clipSeconds
           .optional()
@@ -1042,7 +1060,12 @@ export const MediaAnalyzeInput = z
         'transcript: whisper size, on the server CPU. Bigger is more accurate and slower: small takes about 3 times as long as base, tiny about half',
       ),
     language: z.string().min(2).max(8).default('auto').describe("transcript: e.g. 'en', or 'auto'"),
-    region: RegionBox.extend({ at_seconds: z.number().min(0) })
+    region: RegionBox.extend({
+      at_seconds: z
+        .number()
+        .min(0)
+        .describe('Seconds of the media (timeline seconds on a timeline_id) the box is drawn on'),
+    })
       .optional()
       .describe('track: the box to follow (top-left x, y and size) and when'),
     regions: z
@@ -2116,7 +2139,11 @@ export const CreateCutoutInput = z.object({
   smooth: z.number().min(0).max(0.9).default(0.3).describe('Video: steadies the edge'),
   region: z
     .object({
-      at_seconds: z.number().min(0).default(0),
+      at_seconds: z
+        .number()
+        .min(0)
+        .default(0)
+        .describe('Seconds of the video the box and points are drawn on'),
       x: z.number().min(0).max(1).optional(),
       y: z.number().min(0).max(1).optional(),
       w: z.number().min(0.005).max(1).optional(),
