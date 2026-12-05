@@ -5,6 +5,7 @@ import {
   mayBeTransparent,
   mediaStills,
   notReady,
+  pictureSeconds,
   renderTimelineFrames,
 } from '@cuttingfloor/engine';
 import {
@@ -214,7 +215,14 @@ export function registerJudgeTools(server: McpServer, deps: ServerDeps): void {
             await rt.media.sourceFile(record, 'export'),
             pictureSize(record),
             [time],
-            { ...PICTURE, signal, checker: mayBeTransparent(record.probe) },
+            {
+              ...PICTURE,
+              signal,
+              checker: mayBeTransparent(record.probe),
+              ...(record.probe && record.probe.kind !== 'image'
+                ? { pictureSeconds: pictureSeconds(record.probe) }
+                : {}),
+            },
           );
           return { name: (refs[i] as [string, unknown])[0], jpeg: jpeg as Buffer };
         }),

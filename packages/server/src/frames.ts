@@ -18,17 +18,19 @@ export interface Sampling {
 }
 
 /**
- * The sample times over a picture `duration` seconds long (0 for a still), checked before any
- * job exists, and how many of them are judged (with_previous only shows the first).
+ * The sample times over media `duration` seconds long (0 for a still), checked before any job
+ * exists, and how many of them are judged (with_previous only shows the first). Steps stop where
+ * the picture ends (`picture`) unless end_seconds says otherwise.
  */
 export function sampleTimes(
   duration: number,
   args: Sampling,
   unit = 'media',
+  picture = duration,
 ): { times: number[]; asked: number } {
   const step = args.every_seconds ?? 1;
   const from = args.start_seconds ?? 0;
-  const to = Math.min(args.end_seconds ?? duration, duration);
+  const to = Math.min(args.end_seconds ?? picture, duration);
   let times: number[] = [];
   if (!duration) times = [0];
   else if (args.at_seconds) times = [...new Set(args.at_seconds)].sort((a, b) => a - b);

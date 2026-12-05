@@ -19,6 +19,7 @@ import {
   mediaStills,
   noAudio,
   notReady,
+  type Probe,
   pictureSeconds,
   pictureSeries,
   renderMediaFrames,
@@ -1319,6 +1320,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
                 ...PICTURE,
                 signal,
                 checker: mayBeTransparent(record.probe),
+                ...(p && p.kind !== 'image' ? { pictureSeconds: pictureSeconds(p) } : {}),
                 onFrame: (n) =>
                   progress(0.02 + (0.28 * n) / times.length, `look: frame ${n} of ${times.length}`),
               });
@@ -1351,6 +1353,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
                 frames: frames.length,
                 summary: lookDigest(questions, frames),
                 ...inline(mediaId, 'look', run),
+                ...noPictureWarning(times, p),
               }) as never;
             }
             case 'track': {
@@ -1900,4 +1903,17 @@ function placement(offset: number | null, a: string, b: string): string | null {
   const s = Math.abs(offset);
   const way = offset > 0 ? 'later' : 'earlier';
   return `Place b's clip (${b}) ${s} s ${way} than a's (${a}) when both start at the same second of their source; in general, b's start = a's start ${offset > 0 ? '+' : '-'} ${s} s + b's source start - a's source start (seconds)`;
+}
+
+/** Look frames past the end of a video's picture, where its sound runs on, are black stills. */
+function noPictureWarning(times: number[], p: Probe | null | undefined): { warnings?: string[] } {
+  if (!p || p.kind === 'image') return {};
+  const end = pictureSeconds(p);
+  const blank = times.filter((t) => t >= end);
+  if (!blank.length) return {};
+  return {
+    warnings: [
+      `No picture at ${blank.join(', ')} s: the picture ends at ${end} s and the sound runs on, so those frames were black`,
+    ],
+  };
 }
