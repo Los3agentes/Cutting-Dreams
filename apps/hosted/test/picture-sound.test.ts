@@ -126,9 +126,13 @@ describe.skipIf(!engines)('picture and sound', () => {
   }
 
   async function grey(timelineId: string, frame: number, size: 'preview' | 'full' = 'full') {
+    const { sequence } = await ok<{ sequence: { fps: { num: number; den: number } } }>(
+      'timeline.get',
+      { timeline_id: timelineId },
+    );
     const res = await frames({
       timeline_id: timelineId,
-      frames: [frame],
+      at_seconds: [(frame * sequence.fps.den) / sequence.fps.num],
       layout: 'single',
       format: 'png',
       size,
@@ -313,7 +317,7 @@ describe.skipIf(!engines)('picture and sound', () => {
         ...(interpolate ? { interpolate } : {}),
       },
     });
-    const source = { source: { in: 66, out: 114 }, av: 'video' };
+    const source = { source_in_seconds: 2.2, source_out_seconds: 3.8, av: 'video' };
 
     it('says a slowed clip repeats its frames, and repeats them', async () => {
       const t = await timeline(moving, 30, [slow()], source);
@@ -396,15 +400,15 @@ describe.skipIf(!engines)('picture and sound', () => {
     it('shows the right source moment to the last frame of a slowed clip from mid-file', async () => {
       // Source 20 to 21 s (frames 200 to 210 of the clock), so the copy starts well inside the
       // file; the plain clip (frames repeated) is the reference for where each moment sits.
-      const mid = { source: { in: 600, out: 630 }, av: 'video' };
+      const mid = { source_in_seconds: 20, source_out_seconds: 21, av: 'video' };
       const speeds: Array<Record<string, unknown>> = [
         { rate: 0.5 },
         { rate: 0.25 },
         {
           curve: [
-            { at: 0, rate: 1 },
-            { at: 0.5, rate: 0.25 },
-            { at: 1, rate: 0.5 },
+            { at_fraction: 0, rate: 1 },
+            { at_fraction: 0.5, rate: 0.25 },
+            { at_fraction: 1, rate: 0.5 },
           ],
         },
       ];
@@ -426,11 +430,12 @@ describe.skipIf(!engines)('picture and sound', () => {
             mid,
           );
         const plain = await made();
-        const view = await ok<{ tracks: Array<{ clips: Array<{ end: number }> }> }>(
+        const view = await ok<{ tracks: Array<{ clips: Array<{ end_seconds: number }> }> }>(
           'timeline.get',
           { timeline_id: plain.timeline_id },
         );
-        const length = view.tracks[0]?.clips[0]?.end ?? 0;
+        // Frames at the timeline's 30 fps.
+        const length = Math.round((view.tracks[0]?.clips[0]?.end_seconds ?? 0) * 30);
         expect(length).toBeGreaterThan(40);
         const frames = [0, Math.floor(length / 2), length - 3, length - 1];
         const reference = await Promise.all(
@@ -469,12 +474,12 @@ describe.skipIf(!engines)('picture and sound', () => {
             args: { clip_id: { $ref: 'ops[0].clip_id' }, interpolate: 'motion' },
           },
         ],
-        { source: { in: 840, out: 900 }, av: 'video' },
+        { source_in_seconds: 28, source_out_seconds: 30, av: 'video' },
       );
       const alone = box(await grey(t.timeline_id, 59));
       const both = await frames({
         timeline_id: t.timeline_id,
-        frames: [10, 59],
+        at_seconds: [10 / 30, 59 / 30],
         layout: 'single',
         format: 'png',
         long_edge: 320,
@@ -590,8 +595,8 @@ describe.skipIf(!engines)('picture and sound', () => {
           angle: 0,
           radius: {
             keyframes: [
-              { frame: 0, value: 0 },
-              { frame: 20, value: 0.05 },
+              { at_seconds: 0, value: 0 },
+              { at_seconds: 0.8, value: 0.05 },
             ],
           },
         }),

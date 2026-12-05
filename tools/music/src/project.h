@@ -82,9 +82,9 @@ inline std::map<std::string, DeviceDef> deviceDefs (const std::vector<std::strin
     const auto filterType = choice ("type", { "lowpass", "highpass", "bandpass" });
     const auto slope = choice ("slope_db_per_octave", { "12", "24", "48" });
     d["sampler"] = { DeviceKind::sampler, {
-        text ("file"), num ("from_seconds", 0, 1e7, false), optional (num ("until_seconds", 0, 1e7, false)),
+        text ("file"), num ("source_in_seconds", 0, 1e7, false), optional (num ("source_out_seconds", 0, 1e7, false)),
         num ("root_note", 0, 127, false), flag ("one_shot"),
-        optional (list ("slices", { num ("note", 0, 127, false), num ("from_seconds", 0, 1e7, false), num ("until_seconds", 0, 1e7, false) }, 1, 128)),
+        optional (list ("slices", { num ("note", 0, 127, false), num ("source_in_seconds", 0, 1e7, false), num ("source_out_seconds", 0, 1e7, false) }, 1, 128)),
         num ("attack_ms", 0, 60000), num ("release_ms", 0, 60000), flag ("loop"), num ("gain_db", -96, 24) } };
     auto fenv = envelopeFields();
     fenv.push_back (num ("amount_octaves", -10, 10));

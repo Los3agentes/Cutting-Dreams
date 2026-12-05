@@ -101,6 +101,8 @@ export {
   barToBeats,
   beatsToBar,
   beatsToSeconds,
+  type FlatPosition,
+  flatPosition,
   type Position,
   positionAt,
   positionAtSeconds,
@@ -188,11 +190,14 @@ export {
 } from './storage/public-bucket.ts';
 export { type Cue, parseSubtitles } from './subtitles.ts';
 export {
+  frameAt,
+  frameSeconds,
   framesToTicks,
   secondsToTicks,
   ticksPerFrame,
   ticksToFrames,
   ticksToSeconds,
+  ticksToShownSeconds,
 } from './time.ts';
 export {
   type BatchOp,

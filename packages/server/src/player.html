@@ -477,7 +477,7 @@ __FINAL_COPY__
         btnClass: 'act primary',
         icon: icon('down').outerHTML,
         callTool: async (tool, args) => {
-          const r = await request('tools/call', { name: tool, arguments: args });
+          const r = await request('tools/call', { name: tool, arguments: { ...args, contract: '__CONTRACT__' } });
           if (r?.isError) throw new Error(r.structuredContent?.message || r.content?.find((c) => c?.type === 'text')?.text || `${tool} failed`);
           return r?.structuredContent;
         },
@@ -912,7 +912,7 @@ __FINAL_COPY__
       if (mine !== following) return;
       let job;
       try {
-        const r = await request('tools/call', { name: 'job.get', arguments: { job_id: jobId } });
+        const r = await request('tools/call', { name: 'job.get', arguments: { job_id: jobId, contract: '__CONTRACT__' } });
         if (mine !== following) return;
         misses = 0;
         job = r?.structuredContent;
@@ -956,7 +956,7 @@ __FINAL_COPY__
     const mine = ++following;
     wait('Getting the file…');
     try {
-      const r = await request('tools/call', { name: 'media.get', arguments: { media_id: mediaId } });
+      const r = await request('tools/call', { name: 'media.get', arguments: { media_id: mediaId, contract: '__CONTRACT__' } });
       if (mine !== following) return;
       if (r?.isError) return failed((r.structuredContent?.message) || 'The file could not be read.');
       render(r?.structuredContent, true);

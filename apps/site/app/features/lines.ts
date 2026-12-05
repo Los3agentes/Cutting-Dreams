@@ -294,10 +294,6 @@ export const LINES: Record<string, Line> = {
     group: 'review',
     say: 'See sound as a picture: notes by pitch, hits and hiss, with bar lines.',
   },
-  'qa.check': {
-    group: 'review',
-    say: 'Measure the render: gaps, missing media, loudness, true peak, black and silent stretches, cuts mid-word.',
-  },
   'timeline.diff': { group: 'review', say: 'Show what changed between two versions of the edit.' },
   'timeline.history': {
     group: 'review',

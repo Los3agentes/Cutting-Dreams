@@ -1,5 +1,6 @@
 import {
   barsOf,
+  flatPosition,
   fromScoreView,
   markerView,
   newScore,
@@ -144,7 +145,7 @@ const EDIT_DESCRIPTIONS: Record<ScoreEditTool, { title: string; description: str
   'score.set_automation': {
     title: 'Set automation',
     description:
-      "Make a level or a param of a score move over time: a part's gain or pan, a send's level, or any device param (a nested one by its path: filter.cutoff_hz, bands[0].gain_db), as points {at_beats, value} with a curve to the next point (hold, linear or smooth). Replaces that param's points between from_beats and until_beats; an empty list clears them. Returns the new score_id (edit that one next).",
+      "Make a level or a param of a score move over time: a part's gain or pan, a send's level, or any device param (a nested one by its path: filter.cutoff_hz, bands[0].gain_db), as points {at_beats, value} with a curve to the next point (hold, linear or smooth). Replaces that param's points between start_beats and end_beats; an empty list clears them. Returns the new score_id (edit that one next).",
   },
   'score.add_send': {
     title: 'Add send',
@@ -182,7 +183,7 @@ function extraFor(tool: ScoreEditTool, doc: ScoreDoc, o: ScoreOutcome): Record<s
   const region = () => regionPlace(doc, o.region_id as string);
   switch (tool) {
     case 'score.set_tempo':
-      return { length: positionAt(doc, scoreEnd(doc)), ...barsOf(doc) };
+      return { ...flatPosition('end', positionAt(doc, scoreEnd(doc))), ...barsOf(doc) };
     case 'score.set_meter':
       return barsOf(doc);
     case 'score.set_markers':

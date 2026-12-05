@@ -865,12 +865,36 @@ describe('writeInterchange on an edited timeline', () => {
       base,
       'tl_parent',
       [
-        { tool: 'clip.add', args: { track_id: 't1', media_id: AV, source: { in: 0, out: 90 } } },
-        { tool: 'clip.add', args: { track_id: 't1', media_id: AV, source: { in: 300, out: 390 } } },
-        { tool: 'transition.add', args: { clip_id: 'c5', kind: 'dissolve', duration_frames: 10 } },
+        {
+          tool: 'clip.add',
+          args: {
+            track_id: 't1',
+            media_id: AV,
+            source_in_seconds: 0,
+            source_out_seconds: 3.003,
+          },
+        },
+        {
+          tool: 'clip.add',
+          args: {
+            track_id: 't1',
+            media_id: AV,
+            source_in_seconds: 10.01,
+            source_out_seconds: 13.013,
+          },
+        },
+        {
+          tool: 'transition.add',
+          args: { clip_id: 'c5', kind: 'dissolve', duration_seconds: 0.333667 },
+        },
         {
           tool: 'title.add',
-          args: { track_id: 't2', text: 'Lower third', at_frame: 30, duration_frames: 45 },
+          args: {
+            track_id: 't2',
+            text: 'Lower third',
+            at_seconds: 1.001,
+            duration_seconds: 1.5015,
+          },
         },
       ],
       (id) => mediaRefs[id],

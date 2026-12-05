@@ -97,7 +97,7 @@ describe.skipIf(!ffmpeg)('media.seek filters', () => {
   it('leaves out what include leaves out, and runs shorter than min_seconds', async () => {
     const matches = await seek({ include: ['matches'] });
     expect(matches.samples).toBeUndefined();
-    expect(matches.matches?.grey?.[0]).toMatchObject({ start: 0, end: 3 });
+    expect(matches.matches?.grey?.[0]).toMatchObject({ start_seconds: 0, end_seconds: 3 });
     const samples = await seek({ include: ['samples'] });
     expect(samples.matches).toBeUndefined();
     expect(samples.samples).toHaveLength(4);
@@ -151,7 +151,7 @@ describe.skipIf(!ffmpeg || !listenModels)('media.listen filters', () => {
     expect(peaks.peaks).toEqual(all.peaks);
     const long = await listen({ min_probability: 0.3, min_seconds: 1 });
     for (const [name, runs] of Object.entries(long.matches ?? {})) {
-      for (const r of runs) expect(r.end - r.start).toBeGreaterThanOrEqual(1);
+      for (const r of runs) expect(r.end_seconds - r.start_seconds).toBeGreaterThanOrEqual(1);
       expect(runs.length).toBeLessThanOrEqual(all.matches?.[name]?.length ?? 0);
     }
   }, 600_000);

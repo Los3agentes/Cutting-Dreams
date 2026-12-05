@@ -12,6 +12,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { actLikeHost } from './host-client.ts';
+
+// Calls carry the contract key from the tool list, as a host's model sends it.
+actLikeHost();
 
 const image = process.argv[2] ?? 'ghcr.io/mvp2o-ai/cuttingfloor:latest';
 const project = `cfmotion${process.pid}`;
@@ -73,7 +77,7 @@ async function create(tool: string, args: Record<string, unknown>): Promise<Outc
 async function columns(mediaId: string, n: number): Promise<string[]> {
   const res = (await client.callTool({
     name: 'render.frames',
-    arguments: { media_id: mediaId, frames: [0], layout: 'single', format: 'png' },
+    arguments: { media_id: mediaId, at_seconds: [0], layout: 'single', format: 'png' },
   })) as { content: Array<{ type: string; data?: string }> };
   const png = Buffer.from(res.content.find((c) => c.type === 'image')?.data ?? '', 'base64');
   const raw = execFileSync(

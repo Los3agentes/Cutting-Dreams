@@ -371,7 +371,7 @@ export async function exportTimeline(
     );
     if (!twoPass) {
       return {
-        frames: spec.audioOnly ? 0 : total,
+        frames: spec.audioOnly ? 0 : await countFrames(dest),
         width: spec.audioOnly ? null : width,
         height: spec.audioOnly ? null : height,
       };
@@ -402,14 +402,13 @@ export async function exportTimeline(
       },
     );
     options.onProgress?.(1);
-    const seconds = (total * doc.sequence.fps.den) / doc.sequence.fps.num;
-    return { frames: Math.round(seconds * rate), width, height };
+    return { frames: await countFrames(dest), width, height };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 }
 
-/** Probe-free frame count of a rendered file (for QA). */
+/** The video frames a rendered file holds, counted (packets, not the container's claim). */
 export async function countFrames(file: string): Promise<number> {
   const { stdout } = await run(BIN.ffprobe, [
     '-v',

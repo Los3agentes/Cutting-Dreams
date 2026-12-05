@@ -9,10 +9,8 @@ import {
   createServer,
   ONBOARDING,
 } from '@cuttingfloor/server';
-import { Client } from '@modelcontextprotocol/client';
-import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { call, connect, settled, type TestEnv, testRuntime } from './helpers.ts';
+import { call, connect, connectTo, settled, type TestEnv, testRuntime } from './helpers.ts';
 
 // credits.claim: the first call records the claim and the use case; every later call says the
 // credits are already claimed; no call changes a balance, and none fails.
@@ -41,11 +39,7 @@ async function connectWithAccount(owner: string, account: () => Promise<AccountG
     owner: () => owner,
     account,
   });
-  const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverSide);
-  const client = new Client({ name: 'test', version: '0.0.0' });
-  await client.connect(clientSide);
-  return client;
+  return connectTo(server);
 }
 
 const stored = (owner: string) =>
@@ -162,7 +156,7 @@ describe('credits.claim', () => {
     const hosted = await connect(env.runtime);
     const { tools } = await hosted.listTools();
     const tool = tools.find((t) => t.name === 'credits.claim');
-    expect(tool?.inputSchema.required).toEqual(['use_case']);
+    expect(tool?.inputSchema.required).toEqual(['use_case', 'contract']);
     expect(hosted.getInstructions()).not.toContain('credits.claim');
 
     const local = await connect((await testRuntime()).runtime);
@@ -223,10 +217,7 @@ describe('the claim gate', () => {
       account: async () => ACCOUNT,
       claimGate: false,
     });
-    const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
-    await server.connect(serverSide);
-    const rest = new Client({ name: 'test', version: '0.0.0' });
-    await rest.connect(clientSide);
+    const rest = await connectTo(server);
     expect((await call(rest, 'media.list', {})).isError).toBe(false);
   });
 });

@@ -154,7 +154,7 @@ export const GROUPS: Group[] = [
       },
       {
         say: 'Loudness measured and shown: every audio edit previews as a waveform with its loudness; checks give integrated loudness (LUFS), true peak (dBTP) and loudness range.',
-        tools: ['audio.set_gain', 'qa.check', 'media.analyze'],
+        tools: ['audio.set_gain', 'media.analyze'],
       },
       {
         say: 'Listen for sounds you describe in plain words: laughter, applause, a cough, a door, music starting. Or find 447 named sounds as data.',
@@ -305,8 +305,8 @@ export const GROUPS: Group[] = [
         tools: ['export.video'],
       },
       {
-        say: 'QA checks on the render: gaps, missing media, frame count, loudness and true peak, black and silent stretches, and, cut by cut, whether it lands while someone is speaking or clips a word.',
-        tools: ['qa.check'],
+        say: 'The edit measured as it plays: loudness and true peak, silent and black stretches, speech through every cut, and the frames an export holds, counted.',
+        tools: ['media.analyze'],
       },
       {
         say: 'What changed between two versions, and the full history of edits to step back through.',

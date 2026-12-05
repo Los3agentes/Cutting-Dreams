@@ -10,6 +10,7 @@ import {
   type ToolError,
 } from '@cuttingfloor/schema';
 import {
+  CONTRACT_ARG,
   type RecordDeps,
   type RenderScoreDoc,
   type Runtime,
@@ -45,6 +46,8 @@ type ToolInfo = {
   inputSchema: Record<string, unknown>;
   outputSchema?: Record<string, unknown>;
   annotations?: Record<string, unknown>;
+  /** The contract key the server requires on every call (CONTRACT_ARG): REST sends it itself. */
+  contract?: string;
 };
 
 /** How long one call may run; long work answers at once with a job_id (job.get waits on it). */
@@ -77,6 +80,7 @@ const STATUS: Record<ErrorCode, number> = {
   email_unverified: 403,
   service_unavailable: 503,
   server_busy: 503,
+  tools_outdated: 409,
 };
 
 // Code in a browser page (a sandbox, a notebook) calls with a bearer key and no cookies.
@@ -211,7 +215,10 @@ export class RestApi {
     const result = await this.#call(
       await this.#serverFor(caller.owner, caller.via, headers),
       name,
-      args as Record<string, unknown>,
+      {
+        ...(args as Record<string, unknown>),
+        ...(tool.contract ? { [CONTRACT_ARG]: tool.contract } : {}),
+      },
     );
     if (!result.isError) return send(res, 200, result.structuredContent ?? result);
     const error = (result.structuredContent as ToolError | undefined) ?? {
@@ -453,7 +460,7 @@ export class RestApi {
           let cursor: string | undefined;
           do {
             const page = await client.listTools(cursor ? { cursor } : {});
-            tools.push(...(page.tools as ToolInfo[]));
+            tools.push(...(page.tools as ToolInfo[]).map(withoutContract));
             cursor = page.nextCursor;
           } while (cursor);
           return tools;
@@ -494,6 +501,26 @@ export class RestApi {
     await client.connect(clientSide);
     return client;
   }
+}
+
+/**
+ * REST is versioned by its OpenAPI document, not a cached tool list, so the contract key stays out
+ * of the schemas it publishes and goes on each call from the server's own list.
+ */
+function withoutContract(tool: ToolInfo): ToolInfo {
+  const input = tool.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
+  const key = (input.properties?.[CONTRACT_ARG] as { const?: unknown } | undefined)?.const;
+  if (typeof key !== 'string') return tool;
+  const { [CONTRACT_ARG]: _, ...properties } = input.properties ?? {};
+  return {
+    ...tool,
+    inputSchema: {
+      ...input,
+      properties,
+      required: (input.required ?? []).filter((r) => r !== CONTRACT_ARG),
+    },
+    contract: key,
+  };
 }
 
 class TooLarge extends Error {}

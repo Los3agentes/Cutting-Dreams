@@ -11,29 +11,31 @@ export const LIPSYNC_PROVIDERS = ['sync'] as const;
 export const LIPSYNC_MODELS = ['lipsync-2', 'lipsync-2-pro', 'sync-3'] as const;
 export const SYNC_MODES = ['remap', 'cut_off', 'silence', 'loop', 'bounce'] as const;
 
-const SecondsRange = z
-  .object({
-    start_seconds: z.number().min(0),
-    end_seconds: z.number().positive(),
-  })
-  .refine((r) => r.end_seconds > r.start_seconds, {
-    message: 'end_seconds must be after start_seconds',
-  })
-  .refine((r) => r.end_seconds - r.start_seconds <= LIPSYNC_LIMITS.maxSeconds, {
-    message: `A range is up to ${LIPSYNC_LIMITS.maxSeconds} s`,
-  });
-
 export const CreateLipsyncInput = z.object({
   video: MediaId.describe('The video of the person speaking, whose mouth is redrawn'),
   audio: MediaId.describe(
     'The speech they should say: audio media, or a video whose sound is used (e.g. create.voiceover, a re-recorded line)',
   ),
-  range: SecondsRange.optional().describe(
-    "Only this span of the video, in the video's seconds (e.g. the sentence or word being replaced). The result is that span alone, re-synced; place it over the same span on the timeline. Default: the whole video",
-  ),
-  audio_range: SecondsRange.optional().describe(
-    "Only this span of the audio, in the audio's seconds. Default: all of it",
-  ),
+  start_seconds: z
+    .number()
+    .min(0)
+    .optional()
+    .describe(
+      "Only this span of the video, in the video's seconds (e.g. the sentence or word being replaced), with end_seconds. The result is that span alone, re-synced; place it over the same span on the timeline. Default: the whole video",
+    ),
+  end_seconds: z.number().positive().optional().describe('Where the video span ends, exclusive'),
+  audio_start_seconds: z
+    .number()
+    .min(0)
+    .optional()
+    .describe(
+      "Only this span of the audio, in the audio's seconds, with audio_end_seconds. Default: all of it",
+    ),
+  audio_end_seconds: z
+    .number()
+    .positive()
+    .optional()
+    .describe('Where the audio span ends, exclusive'),
   sync_mode: z
     .enum(SYNC_MODES)
     .default('remap')

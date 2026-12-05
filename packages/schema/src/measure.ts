@@ -25,13 +25,13 @@ export const SpeakersAnalysis = z.object({
   speakers_asked: z.number().nullable().describe('The count you gave, or null'),
   cluster_threshold: z.number().nullable().describe('The cut-off you gave, or null'),
   speakers: z.number().describe('How many speakers were found'),
-  from: z.number().optional().describe('The stretch diarised, when not the whole media'),
-  until: z.number().nullable().optional(),
+  start_seconds: z.number().optional().describe('The stretch diarised, when not the whole media'),
+  end_seconds: z.number().nullable().optional(),
   turns: z
     .array(
       z.object({
-        start: z.number(),
-        end: z.number(),
+        start_seconds: z.number(),
+        end_seconds: z.number(),
         speaker: z.number().describe('0 is the first voice heard, 1 the next new one, …'),
         confidence: z
           .number()
@@ -64,7 +64,7 @@ export const ColourAnalysis = z.object({
   percentiles: z.array(z.number()),
   frames: z.array(
     z.object({
-      time: z.number(),
+      at_seconds: z.number(),
       regions: z
         .record(z.string(), ColourStatsSchema)
         .describe('frame: the whole picture; and each region you named'),
@@ -75,9 +75,9 @@ export const ColourAnalysis = z.object({
 export const VoiceAnalysis = z.object({
   method: z.string(),
   frame_seconds: z.number(),
-  from: z.number(),
+  start_seconds: z.number(),
   summary: z.object({
-    seconds: z.number(),
+    duration_seconds: z.number(),
     voiced_seconds: z.number().describe('Time with a clear pitch: voice, not noise or silence'),
     pitch_hz: z
       .object({ median: z.number(), p10: z.number(), p90: z.number() })
@@ -94,7 +94,7 @@ export const VoiceAnalysis = z.object({
   }),
   frames: z.array(
     z.object({
-      time: z.number(),
+      at_seconds: z.number(),
       pitch_hz: z.number().nullable().describe('Median of its voiced 10 ms steps; null: none'),
       voiced: z.number().describe('Share of it with a clear pitch, 0–1'),
       level_db: z.number().nullable().describe('RMS, dBFS; null: digital silence'),
@@ -104,11 +104,11 @@ export const VoiceAnalysis = z.object({
 
 export const PictureAnalysis = z.object({
   method: z.string(),
-  from: z.number(),
+  start_seconds: z.number(),
   columns: z
     .record(z.string(), z.array(z.number()))
     .describe(
-      "One number per frame in each, in order: time, then FFmpeg signalstats in the picture's own bit depth (0–255 for 8-bit): ymin, ylow (10th percentile), yavg, yhigh (90th), ymax, the same for u and v, satmin…satmax, huemed, hueavg, ydif, udif, vdif (mean change from the frame before), and the bits each plane uses (ybitdepth…)",
+      "One number per frame in each, in order: at_seconds, then FFmpeg signalstats in the picture's own bit depth (0–255 for 8-bit): ymin, ylow (10th percentile), yavg, yhigh (90th), ymax, the same for u and v, satmin…satmax, huemed, hueavg, ydif, udif, vdif (mean change from the frame before), and the bits each plane uses (ybitdepth…)",
     ),
 });
 
@@ -117,7 +117,7 @@ export const ClipPlacementSchema = z.object({
   clip_id: z.string(),
   frames: z.array(
     z.object({
-      frame: z.number().describe('From the clip start'),
+      at_seconds: z.number().describe('From the clip start'),
       picture: PixelBox.describe(
         'The whole picture, before crop and mask and rotation; for a corner pin, the box around its corners',
       ),

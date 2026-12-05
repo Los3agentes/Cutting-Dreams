@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
-import { type BlobKey, randomId } from '@cuttingfloor/core';
+import { type BlobKey, frameAt, frameSeconds, randomId } from '@cuttingfloor/core';
 import {
   analyseBeats,
   detectFaces,
@@ -132,7 +132,11 @@ async function writeTranscript(
   owner: string,
   jobId: string,
   mediaName: string,
-  transcript: { text: string; from?: number | undefined; until?: number | null | undefined },
+  transcript: {
+    text: string;
+    start_seconds?: number | undefined;
+    end_seconds?: number | null | undefined;
+  },
 ): Promise<{ name: string; url: string; page_url: string; expires_at: string; expiry: string }> {
   const base =
     mediaName
@@ -140,8 +144,8 @@ async function writeTranscript(
       .replace(/[^\w.-]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'media';
   const stretch =
-    transcript.from !== undefined || (transcript.until ?? null) !== null
-      ? `-${(transcript.from ?? 0).toFixed(1)}-${transcript.until == null ? 'end' : transcript.until.toFixed(1)}s`
+    transcript.start_seconds !== undefined || (transcript.end_seconds ?? null) !== null
+      ? `-${(transcript.start_seconds ?? 0).toFixed(1)}-${transcript.end_seconds == null ? 'end' : transcript.end_seconds.toFixed(1)}s`
       : '';
   const name = `${base}-transcript${stretch}.txt`;
   await rt.outputs.write(owner, jobId, name, `${transcript.text.trim()}\n`, 'transcript');
@@ -161,7 +165,7 @@ function inline(mediaId: string, kind: string, data: unknown): Record<string, un
   const chars = JSON.stringify(data).length;
   if (chars <= INLINE_CHARS) return { [kind]: data };
   return {
-    note: `The ${kind} is ${chars} characters, too long to return here. It is stored with the media: read it in pieces with media.get {media_id: '${mediaId}', include: ['${kind}'], from_seconds, to_seconds} for a stretch of the media, or offset and limit for a page; pages says where each piece sits in the whole list and where the next one starts.`,
+    note: `The ${kind} is ${chars} characters, too long to return here. It is stored with the media: read it in pieces with media.get {media_id: '${mediaId}', include: ['${kind}'], start_seconds, end_seconds} for a stretch of the media, or offset and limit for a page; pages says where each piece sits in the whole list and where the next one starts.`,
   };
 }
 
@@ -203,12 +207,12 @@ function paged(info: MediaGetResult, w: Window): Partial<MediaGetResult> {
   const out: Partial<MediaGetResult> = {};
   const pages: NonNullable<MediaGetResult['pages']> = {};
   if (info.transcript) {
-    const { kept, page } = cut(info.transcript.words, (x) => [x.start, x.end], w);
+    const { kept, page } = cut(info.transcript.words, (x) => [x.start_seconds, x.end_seconds], w);
     out.transcript = { ...info.transcript, text: kept.map((x) => x.text).join(' '), words: kept };
     pages.transcript = page('transcript.words');
   }
   if (info.beats) {
-    const all = info.beats.beats;
+    const all = info.beats.beat_seconds;
     const { kept: at, page } = cut(
       all.map((_, i) => i),
       (i) => [all[i] as number, all[i] as number],
@@ -220,47 +224,47 @@ function paged(info: MediaGetResult, w: Window): Partial<MediaGetResult> {
     const strengths = info.beats.strengths;
     out.beats = {
       ...info.beats,
-      beats: kept,
-      downbeats: info.beats.downbeats.filter((t) => t >= lo && t <= hi),
+      beat_seconds: kept,
+      downbeat_seconds: info.beats.downbeat_seconds.filter((t) => t >= lo && t <= hi),
       ...(strengths ? { strengths: at.map((i) => strengths[i] ?? 0) } : {}),
     };
-    pages.beats = page('beats.beats');
+    pages.beats = page('beats.beat_seconds');
   }
   if (info.faces) {
-    const { kept, page } = cut(info.faces.frames, (f) => [f.time, f.time], w);
+    const { kept, page } = cut(info.faces.frames, (f) => [f.at_seconds, f.at_seconds], w);
     out.faces = { ...info.faces, frames: kept };
     pages.faces = page('faces.frames');
   }
   if (info.speech) {
-    const { from, frame_seconds: step } = info.speech;
+    const { start_seconds: from, frame_seconds: step } = info.speech;
     const frames = info.speech.probabilities.map((_, i) => i);
     const { kept, page } = cut(frames, (i) => [from + i * step, from + (i + 1) * step], w);
     const first = kept[0] ?? 0;
     out.speech = {
       ...info.speech,
-      from: from + first * step,
+      start_seconds: from + first * step,
       probabilities: kept.map((i) => info.speech?.probabilities[i] ?? 0),
     };
     pages.speech = page('speech.probabilities');
   }
   if (info.speakers) {
-    const { kept, page } = cut(info.speakers.turns, (t) => [t.start, t.end], w);
+    const { kept, page } = cut(info.speakers.turns, (t) => [t.start_seconds, t.end_seconds], w);
     out.speakers = { ...info.speakers, turns: kept };
     pages.speakers = page('speakers.turns');
   }
   if (info.voice) {
     const step = info.voice.frame_seconds;
-    const { kept, page } = cut(info.voice.frames, (f) => [f.time, f.time + step], w);
+    const { kept, page } = cut(info.voice.frames, (f) => [f.at_seconds, f.at_seconds + step], w);
     out.voice = { ...info.voice, frames: kept };
     pages.voice = page('voice.frames');
   }
   if (info.colour) {
-    const { kept, page } = cut(info.colour.frames, (f) => [f.time, f.time], w);
+    const { kept, page } = cut(info.colour.frames, (f) => [f.at_seconds, f.at_seconds], w);
     out.colour = { ...info.colour, frames: kept };
     pages.colour = page('colour.frames');
   }
   if (info.picture) {
-    const times = info.picture.columns.time ?? [];
+    const times = info.picture.columns.at_seconds ?? [];
     const { kept, page } = cut(
       times.map((_, i) => i),
       (i) => [times[i] as number, times[i] as number],
@@ -277,7 +281,7 @@ function paged(info: MediaGetResult, w: Window): Partial<MediaGetResult> {
   if (info.look) {
     const runs = info.look.runs.map((r) => ({
       run: r,
-      ...cut(r.frames, (f) => [f.time, f.time], w),
+      ...cut(r.frames, (f) => [f.at_seconds, f.at_seconds], w),
     }));
     out.look = { runs: runs.map(({ run, kept }) => ({ ...run, frames: kept })) };
     const latest = runs.at(-1);
@@ -331,8 +335,8 @@ type AnalyzeArgs = {
   min_probability?: number | undefined;
   threshold_db?: number | undefined;
   min_seconds?: number | undefined;
-  from_seconds?: number | undefined;
-  until_seconds?: number | undefined;
+  start_seconds?: number | undefined;
+  end_seconds?: number | undefined;
   file?: string | undefined;
 };
 
@@ -355,11 +359,11 @@ function checkSoundArgs(args: AnalyzeArgs): void {
     });
   }
   if (
-    args.from_seconds !== undefined &&
-    args.until_seconds !== undefined &&
-    args.until_seconds <= args.from_seconds
+    args.start_seconds !== undefined &&
+    args.end_seconds !== undefined &&
+    args.end_seconds <= args.start_seconds
   ) {
-    throw new CfError('bad_request', 'until_seconds must be after from_seconds');
+    throw new CfError('bad_request', 'end_seconds must be after start_seconds');
   }
 }
 
@@ -367,14 +371,17 @@ const r3 = (x: number) => Math.round(x * 1000) / 1000;
 
 /** The part of stored speech probabilities inside a range. */
 function sliceSpeech(p: SpeechProbabilities, from?: number, until?: number): SpeechProbabilities {
-  const a = Math.max(0, Math.floor(((from ?? p.from) - p.from) / p.frame_seconds));
+  const a = Math.max(
+    0,
+    Math.floor(((from ?? p.start_seconds) - p.start_seconds) / p.frame_seconds),
+  );
   const b =
     until === undefined
       ? p.probabilities.length
-      : Math.min(p.probabilities.length, Math.ceil((until - p.from) / p.frame_seconds));
+      : Math.min(p.probabilities.length, Math.ceil((until - p.start_seconds) / p.frame_seconds));
   return {
     ...p,
-    from: r3(p.from + a * p.frame_seconds),
+    start_seconds: r3(p.start_seconds + a * p.frame_seconds),
     probabilities: p.probabilities.slice(a, b),
   };
 }
@@ -405,7 +412,7 @@ async function measureSound(
     const probs = stored
       ? sliceSpeech(stored, sound.from, sound.until)
       : (fresh as SpeechProbabilities);
-    const onClock = { ...probs, from: shift(probs.from) };
+    const onClock = { ...probs, start_seconds: shift(probs.start_seconds) };
     const min = args.min_probability as number;
     return {
       result: {
@@ -414,7 +421,7 @@ async function measureSound(
           min_probability: min,
           spans: speechSpans(onClock, min),
           frame_seconds: probs.frame_seconds,
-          from: onClock.from,
+          start_seconds: onClock.start_seconds,
           probabilities: probs.probabilities,
         },
       },
@@ -432,16 +439,16 @@ async function measureSound(
       result: {
         loudness: {
           ...facts,
-          from: args.from_seconds ?? 0,
-          until: args.until_seconds ?? null,
+          start_seconds: args.start_seconds ?? 0,
+          end_seconds: args.end_seconds ?? null,
           ...(steps ? { steps } : {}),
         },
       },
     };
   }
   progress(0.1, 'silence: listening');
-  const lo = args.from_seconds ?? 0;
-  const hi = args.until_seconds ?? Number.POSITIVE_INFINITY;
+  const lo = args.start_seconds ?? 0;
+  const hi = args.end_seconds ?? Number.POSITIVE_INFINITY;
   const heard = await detectSilences(sound.file, {
     thresholdDb: args.threshold_db as number,
     minSeconds: args.min_seconds as number,
@@ -449,24 +456,35 @@ async function measureSound(
     signal,
   });
   const silences = heard.silences
-    .map((x) => ({ start: shift(x.start), end: shift(x.end) }))
-    .filter((x) => x.end > lo && x.start < hi)
-    .map((x) => ({ start: Math.max(lo, x.start), end: Math.min(hi, x.end) }));
+    .map((x) => ({ start_seconds: shift(x.start_seconds), end_seconds: shift(x.end_seconds) }))
+    .filter((x) => x.end_seconds > lo && x.start_seconds < hi)
+    .map((x) => ({
+      start_seconds: Math.max(lo, x.start_seconds),
+      end_seconds: Math.min(hi, x.end_seconds),
+    }));
   return {
-    result: { silences, ...(heard.ends !== null ? { sound_ends: shift(heard.ends) } : {}) },
+    result: {
+      silences,
+      ...(heard.ends !== null ? { sound_end_seconds: shift(heard.ends) } : {}),
+    },
   };
 }
 
 /** Per question, where its answers sit: yes spans, choice spans, score range. */
 function lookDigest(questions: Record<string, { type: string }>, frames: LookFrame[]) {
   const spans = (pick: (f: LookFrame) => string | null) => {
-    const out: Array<{ value: string; from: number; to: number }> = [];
+    const out: Array<{ value: string; start_seconds: number; end_seconds: number }> = [];
     for (const f of frames) {
       const v = pick(f);
       const last = out.at(-1);
-      if (v !== null && last?.value === v && last.to === frames[frames.indexOf(f) - 1]?.time)
-        last.to = f.time;
-      else if (v !== null) out.push({ value: v, from: f.time, to: f.time });
+      if (
+        v !== null &&
+        last?.value === v &&
+        last.end_seconds === frames[frames.indexOf(f) - 1]?.at_seconds
+      )
+        last.end_seconds = f.at_seconds;
+      else if (v !== null)
+        out.push({ value: v, start_seconds: f.at_seconds, end_seconds: f.at_seconds });
     }
     return out;
   };
@@ -475,24 +493,32 @@ function lookDigest(questions: Record<string, { type: string }>, frames: LookFra
       const a = (f: LookFrame) => f.answers[id] as Record<string, number & string> | undefined;
       if (q.type === 'noul') {
         const yes = spans((f) => ((a(f)?.noul ?? 0) >= 0.5 ? 'yes' : null));
-        return [id, { yes_at: yes.map(({ from, to }) => ({ from, to })) }];
+        return [
+          id,
+          {
+            yes_at: yes.map(({ start_seconds, end_seconds }) => ({ start_seconds, end_seconds })),
+          },
+        ];
       }
       if (q.type === 'choice') {
         return [
           id,
           {
-            spans: spans((f) => a(f)?.choice ?? null).map(({ value, from, to }) => ({
-              choice: value,
-              from,
-              to,
-            })),
+            spans: spans((f) => a(f)?.choice ?? null).map(
+              ({ value, start_seconds, end_seconds }) => ({
+                choice: value,
+                start_seconds,
+                end_seconds,
+              }),
+            ),
           },
         ];
       }
       if (q.type === 'score') {
-        const s = frames.map((f) => ({ time: f.time, score: a(f)?.score ?? 0 }));
-        const lo = s.reduce((m, x) => (x.score < m.score ? x : m), s[0] ?? { time: 0, score: 0 });
-        const hi = s.reduce((m, x) => (x.score > m.score ? x : m), s[0] ?? { time: 0, score: 0 });
+        const s = frames.map((f) => ({ at_seconds: f.at_seconds, score: a(f)?.score ?? 0 }));
+        const none = { at_seconds: 0, score: 0 };
+        const lo = s.reduce((m, x) => (x.score < m.score ? x : m), s[0] ?? none);
+        const hi = s.reduce((m, x) => (x.score > m.score ? x : m), s[0] ?? none);
         return [id, { lowest: lo, highest: hi }];
       }
       const sure = frames.filter((f) => (a(f)?.confidence ?? 0) >= 0.6).length;
@@ -512,8 +538,8 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
       meta.preset ??
       ((job?.result as { structuredContent?: { preset?: string } } | undefined)?.structuredContent
         ?.preset as string | undefined);
-    const start = Number(meta.range_start);
-    const end = Number(meta.range_end);
+    const start = Number(meta.range_start_seconds);
+    const end = Number(meta.range_end_seconds);
     let sources: unknown;
     try {
       sources = meta.sources ? JSON.parse(meta.sources) : undefined;
@@ -524,7 +550,9 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
       ...(Array.isArray(sources) ? { sources: sources as SourceSpan[] } : {}),
       ...(meta.timeline_id ? { timeline_id: meta.timeline_id } : {}),
       ...(preset ? { preset } : {}),
-      ...(meta.range_start && meta.range_end ? { range: { start, end } } : {}),
+      ...(meta.range_start_seconds && meta.range_end_seconds
+        ? { range: { start_seconds: start, end_seconds: end } }
+        : {}),
     };
   };
 
@@ -565,24 +593,25 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
   /** One frame of a video or an edit as a PNG at full size, for a still media. */
   const stillImage = async (
     owner: string,
-    s: { media_id?: string | undefined; timeline_id?: string | undefined; frame: number },
+    s: { media_id?: string | undefined; timeline_id?: string | undefined; at_seconds: number },
     signal: AbortSignal | undefined,
   ): Promise<Buffer> => {
     if (Boolean(s.media_id) === Boolean(s.timeline_id)) {
       throw new CfError('bad_request', 'A still takes media_id or timeline_id, not both', {
-        hint: 'media.import {source: {still: {timeline_id, frame}}} for a frame of an edit',
+        hint: 'media.import {source: {still: {timeline_id, at_seconds}}} for a frame of an edit',
       });
     }
     if (s.timeline_id) {
       const doc = await rt.timelines.get(owner, s.timeline_id);
       const length = lengthFrames(doc);
-      if (s.frame >= length) {
+      const frame = frameAt(s.at_seconds, doc.sequence.fps);
+      if (frame >= length) {
         throw new CfError(
           'bad_request',
-          `Frame ${s.frame} is past the end of timeline ${s.timeline_id} (${length} frames, 0 to ${length - 1})`,
+          `${s.at_seconds} s is past the end of timeline ${s.timeline_id} (${frameSeconds(length, doc.sequence.fps)} s)`,
         );
       }
-      return timelineImage(rt, owner, s.timeline_id, doc, [s.frame], {
+      return timelineImage(rt, owner, s.timeline_id, doc, [frame], {
         full: true,
         format: 'png',
         ...(signal ? { signal } : {}),
@@ -596,7 +625,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
     const [image] = await renderMediaFrames(
       await rt.media.sourceFile(record, 'export'),
       fps,
-      [s.frame],
+      [frameAt(s.at_seconds, fps)],
       {
         longEdge: Math.max(v.width ?? 0, v.height ?? 0) || 1920,
         format: 'png',
@@ -651,7 +680,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
       const still =
         'still' in given
           ? {
-              still: given.still.frame,
+              still_seconds: given.still.at_seconds,
               ...(given.still.media_id ? { media_id: given.still.media_id } : {}),
               ...(given.still.timeline_id ? { timeline_id: given.still.timeline_id } : {}),
             }
@@ -671,7 +700,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
                 upload_id: await rt.uploads.put(
                   owner,
                   args.name ??
-                    `${given.still.timeline_id ?? given.still.media_id}-frame-${given.still.frame}.png`,
+                    `${given.still.timeline_id ?? given.still.media_id}-${given.still.at_seconds}s.png`,
                   await stillImage(owner, given.still, signal),
                 ),
               }
@@ -952,8 +981,8 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
     {
       title: 'Analyze media',
       description: [
-        "Find what is in imported media, or in the sound of an edit, as data for edits. transcript: every word with its time (whisper.cpp on the CPU; the model downloads once). For English the word edges are then aligned to the sound (wav2vec2 forced alignment): a word starts and ends within about 0.05 s of where its letters sound, and an end on a soft consonant (s, t, k, f) or a breath can ring on up to about 0.1 s more; timing_confidence says how clearly each word was heard. Other languages keep whisper's own times, up to about a second off. Short ums and uhs are often missing from the words, while kind speech still detects them as voice. from_seconds and until_seconds transcribe just that stretch: the words come back in the result and are not stored, so the stored transcript (which edits and captions read) stays the whole media's. file: txt also writes the transcript as a file on the cutting floor, with a download url. On a timeline_id, the words of the edit's mix. beats: tempo, beat and downbeat times, and strengths: each beat's onset strength, 0–1 of the strongest (the hardest hits, the drop); also tempo candidates (half and double time show there), a fitted tempo and bar candidates. faces: face boxes over time, e.g. to reframe to 9:16 with clip.set_transform keyframes. track: follow a region you give from a moment on, a box for each sampled time (found false where the subject was lost), as clip.set_transform or clip.set_mask keyframes for a title, sticker or mask to follow. look: your own typed questions about what is on screen, answered on every sampled frame (to find where something happens from plain words, media.seek). silence: stretches quieter than threshold_db for at least min_seconds. scenes: times the picture changes by more than threshold (0–100; hard cuts between ordinary shots score about 10 to 30, see threshold), with each cut's score. speech: the probability that someone is speaking, every 32 ms (Silero VAD), and the spans where it is at least your min_probability; it hears speech, not noise or music, so a cough or a door is not speech. loudness: integrated loudness (LUFS), true peak (dBTP), loudness range (LU), RMS level and noise floor (dBFS) over the whole media or from_seconds to until_seconds; with every_seconds, the level on steps too. To line up two recordings, media.correlate. sounds (going on 2026-12-13; use media.listen, which finds any sound you describe in words): 447 named sounds (video://catalog/sounds), their spans and probabilities every 40 ms. speakers: who speaks when (pyannote and ERes2Net on the CPU, about 10 to 20 s a minute): turns numbered in the order voices are first heard; give speakers (how many) or cluster_threshold. Transcript words then carry their speaker. voice: pitch (YIN, Hz) and level (RMS dBFS) every 0.1 s, and a summary (pitch median and range, level, voiced seconds, words per second from the transcript), e.g. as judge.ask state. colour: per-channel mean and percentiles, luma, white point estimate and clipping (RGB 0–255) of the frame and regions you name, at sampled times. picture: FFmpeg signalstats of every frame over a stretch: luma, chroma, saturation, hue, and ydif, the change from the frame before (a flash or frozen frame shows there). onsets: where the level of any sound jumps (a hit, a clap, a note). notes: the notes one voice or instrument plays or sings (a hum, a bass line). key: a score for each of the 24 keys. spectrum: the level in third-octave bands.",
-        `With timeline_id instead of media_id, ${TIMELINE_SOUND_ANALYSES.join(', ')} measure the edit's mix and ${TIMELINE_PICTURE_ANALYSES.join(', ')} its picture as it renders (titles, effects and grades included), over from_seconds to until_seconds (timeline seconds); they come back in the result. A source or range with no sound fails with no_audio, naming it.`,
+        "Find what is in imported media, or in the sound of an edit, as data for edits. transcript: every word with its time (whisper.cpp on the CPU; the model downloads once). For English the word edges are then aligned to the sound (wav2vec2 forced alignment): a word starts and ends within about 0.05 s of where its letters sound, and an end on a soft consonant (s, t, k, f) or a breath can ring on up to about 0.1 s more; timing_confidence says how clearly each word was heard. Other languages keep whisper's own times, up to about a second off. Short ums and uhs are often missing from the words, while kind speech still detects them as voice. start_seconds and end_seconds transcribe just that stretch: the words come back in the result and are not stored, so the stored transcript (which edits and captions read) stays the whole media's. file: txt also writes the transcript as a file on the cutting floor, with a download url. On a timeline_id, the words of the edit's mix. beats: tempo, beat and downbeat times, and strengths: each beat's onset strength, 0–1 of the strongest (the hardest hits, the drop); also tempo candidates (half and double time show there), a fitted tempo and bar candidates. faces: face boxes over time, e.g. to reframe to 9:16 with clip.set_transform keyframes. track: follow a region you give from a moment on, a box for each sampled time (found false where the subject was lost), as clip.set_transform or clip.set_mask keyframes for a title, sticker or mask to follow. look: your own typed questions about what is on screen, answered on every sampled frame (to find where something happens from plain words, media.seek). silence: stretches quieter than threshold_db for at least min_seconds. scenes: times the picture changes by more than threshold (0–100; hard cuts between ordinary shots score about 10 to 30, see threshold), with each cut's score. speech: the probability that someone is speaking, every 32 ms (Silero VAD), and the spans where it is at least your min_probability; it hears speech, not noise or music, so a cough or a door is not speech. loudness: integrated loudness (LUFS), true peak (dBTP), loudness range (LU), RMS level and noise floor (dBFS) over the whole media or start_seconds to end_seconds; with every_seconds, the level on steps too. To line up two recordings, media.correlate. sounds (going on 2026-12-13; use media.listen, which finds any sound you describe in words): 447 named sounds (video://catalog/sounds), their spans and probabilities every 40 ms. speakers: who speaks when (pyannote and ERes2Net on the CPU, about 10 to 20 s a minute): turns numbered in the order voices are first heard; give speakers (how many) or cluster_threshold. Transcript words then carry their speaker. voice: pitch (YIN, Hz) and level (RMS dBFS) every 0.1 s, and a summary (pitch median and range, level, voiced seconds, words per second from the transcript), e.g. as judge.ask state. colour: per-channel mean and percentiles, luma, white point estimate and clipping (RGB 0–255) of the frame and regions you name, at sampled times. picture: FFmpeg signalstats of every frame over a stretch: luma, chroma, saturation, hue, and ydif, the change from the frame before (a flash or frozen frame shows there). onsets: where the level of any sound jumps (a hit, a clap, a note). notes: the notes one voice or instrument plays or sings (a hum, a bass line). key: a score for each of the 24 keys. spectrum: the level in third-octave bands.",
+        `With timeline_id instead of media_id, ${TIMELINE_SOUND_ANALYSES.join(', ')} measure the edit's mix and ${TIMELINE_PICTURE_ANALYSES.join(', ')} its picture as it renders (titles, effects and grades included), over start_seconds to end_seconds (timeline seconds); they come back in the result. A source or range with no sound fails with no_audio, naming it.`,
         'Times are media seconds (timeline seconds for a timeline); boxes are fractions of the picture, and a box you give takes units "pixels" too (picture_size gives the size). Results stay with the media (media.get include; the latest run of each kind) except track, silence, scenes, loudness, onsets, notes, key and spectrum, which come back in the result; speech over the whole media is kept (media.get include speech), so asking again with another min_probability or range answers from it. A result too long to return (a long transcript) comes back as its summary and a note: read it in pieces with media.get include and a time range or page.',
         'Long-running: returns a task, or a job_id for job.get.',
         '',
@@ -1020,9 +1049,13 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
           const shift = (t: number) => r3(t + sound.shift);
           const transcript = {
             ...heard,
-            from: args.from_seconds ?? 0,
-            until: args.until_seconds ?? null,
-            words: heard.words.map((w) => ({ ...w, start: shift(w.start), end: shift(w.end) })),
+            start_seconds: args.start_seconds ?? 0,
+            end_seconds: args.end_seconds ?? null,
+            words: heard.words.map((w) => ({
+              ...w,
+              start_seconds: shift(w.start_seconds),
+              end_seconds: shift(w.end_seconds),
+            })),
           };
           const written = args.file
             ? await writeTranscript(rt, owner, jobId, `timeline-${timelineId}`, transcript)
@@ -1032,7 +1065,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
             ...(chars <= INLINE_CHARS
               ? { transcript }
               : {
-                  note: `The edit's transcript is ${chars} characters, too long to return here, and it is not stored: ask again over a shorter from_seconds to until_seconds${written ? ', or read the file' : ''}.`,
+                  note: `The edit's transcript is ${chars} characters, too long to return here, and it is not stored: ask again over a shorter start_seconds to end_seconds${written ? ', or read the file' : ''}.`,
                 }),
             ...(written ? { file: written } : {}),
           };
@@ -1050,8 +1083,8 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
         checkSoundArgs(args);
         const { seconds } = await checkSound(rt, owner, {
           timeline_id: timelineId,
-          from_seconds: args.from_seconds,
-          until_seconds: args.until_seconds,
+          start_seconds: args.start_seconds,
+          end_seconds: args.end_seconds,
         });
         checkHearingSize(args, seconds);
         const admit = await admitJob(deps.limits);
@@ -1071,8 +1104,8 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
               owner,
               {
                 timeline_id: timelineId,
-                from_seconds: args.from_seconds,
-                until_seconds: args.until_seconds,
+                start_seconds: args.start_seconds,
+                end_seconds: args.end_seconds,
               },
               { signal },
               async (sound) => {
@@ -1140,8 +1173,8 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
       ) {
         const { seconds } = await checkSound(rt, owner, {
           media_id: mediaId,
-          from_seconds: args.from_seconds,
-          until_seconds: args.until_seconds,
+          start_seconds: args.start_seconds,
+          end_seconds: args.end_seconds,
         });
         checkHearingSize(args, seconds);
       }
@@ -1179,7 +1212,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
       const span =
         whole === undefined
           ? undefined
-          : Math.max(0, Math.min(args.until_seconds ?? whole, whole) - (args.from_seconds ?? 0));
+          : Math.max(0, Math.min(args.end_seconds ?? whole, whole) - (args.start_seconds ?? 0));
       const admit = await admitJob(deps.limits);
       const job = await store.create({
         owner,
@@ -1213,12 +1246,12 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
                 modelsDir: rt.modelsDir,
                 language: args.language,
                 ...(p?.duration ? { duration: p.duration } : {}),
-                ...(args.from_seconds !== undefined ? { from: args.from_seconds } : {}),
-                ...(args.until_seconds !== undefined ? { until: args.until_seconds } : {}),
+                ...(args.start_seconds !== undefined ? { from: args.start_seconds } : {}),
+                ...(args.end_seconds !== undefined ? { until: args.end_seconds } : {}),
                 signal,
                 onProgress: (f, m) => progress(f, `transcript: ${m}`),
               });
-              const part = args.from_seconds !== undefined || args.until_seconds !== undefined;
+              const part = args.start_seconds !== undefined || args.end_seconds !== undefined;
               const written = args.file
                 ? await writeTranscript(rt, owner, job.id, record.name, transcript)
                 : undefined;
@@ -1320,7 +1353,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
               const points = await trackRegion(file, size, {
                 start: region.at_seconds,
                 box: trackBox as NonNullable<typeof trackBox>,
-                ...(args.until_seconds !== undefined ? { until: args.until_seconds } : {}),
+                ...(args.end_seconds !== undefined ? { until: args.end_seconds } : {}),
                 rate: fps,
                 signal,
               });
@@ -1339,8 +1372,8 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
                 owner,
                 {
                   media_id: mediaId,
-                  from_seconds: args.from_seconds,
-                  until_seconds: args.until_seconds,
+                  start_seconds: args.start_seconds,
+                  end_seconds: args.end_seconds,
                 },
                 { signal },
                 (sound) => measureVoices(sound, args, signal, progress, words),
@@ -1376,8 +1409,8 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
             case 'picture': {
               progress(0.05, 'picture: measuring every frame');
               const picture = await pictureSeries(file, {
-                ...(args.from_seconds !== undefined ? { from: args.from_seconds } : {}),
-                ...(args.until_seconds !== undefined ? { until: args.until_seconds } : {}),
+                ...(args.start_seconds !== undefined ? { from: args.start_seconds } : {}),
+                ...(args.end_seconds !== undefined ? { until: args.end_seconds } : {}),
                 signal,
               });
               const latest = await keep('picture', picture);
@@ -1395,14 +1428,14 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
               const kept = record.analyses?.speech;
               const stored =
                 args.kind === 'speech' && kept?.model === SPEECH_MODELS.vad.name ? kept : undefined;
-              const whole = args.from_seconds === undefined && args.until_seconds === undefined;
+              const whole = args.start_seconds === undefined && args.end_seconds === undefined;
               const { result, speech } = await withSound(
                 rt,
                 owner,
                 {
                   media_id: mediaId,
-                  from_seconds: args.from_seconds,
-                  until_seconds: args.until_seconds,
+                  start_seconds: args.start_seconds,
+                  end_seconds: args.end_seconds,
                 },
                 { signal },
                 (sound) => measureSound(sound, args, signal, progress, stored),
@@ -1420,15 +1453,15 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
                 owner,
                 {
                   media_id: mediaId,
-                  from_seconds: args.from_seconds,
-                  until_seconds: args.until_seconds,
+                  start_seconds: args.start_seconds,
+                  end_seconds: args.end_seconds,
                 },
                 { signal },
                 (sound) =>
                   hearSounds(sound, args.min_probability as number, soundColumns, signal, progress),
               );
               // Kept with the media when it covers the whole sound; a range comes back only.
-              const whole = args.from_seconds === undefined && args.until_seconds === undefined;
+              const whole = args.start_seconds === undefined && args.end_seconds === undefined;
               const latest = whole
                 ? await rt.media.saveAnalysis(owner, mediaId, 'sounds', stored)
                 : undefined;
@@ -1449,8 +1482,8 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
                 owner,
                 {
                   media_id: mediaId,
-                  from_seconds: args.from_seconds,
-                  until_seconds: args.until_seconds,
+                  start_seconds: args.start_seconds,
+                  end_seconds: args.end_seconds,
                 },
                 { signal },
                 (sound) => measureHearing(sound, args, signal, progress),
@@ -1466,7 +1499,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
               return ok({
                 media_id: mediaId,
                 kind: args.kind,
-                scenes: cuts.map((c) => c.time),
+                scene_seconds: cuts.map((c) => c.time),
                 scene_scores: cuts.map((c) => c.score),
               }) as never;
             }
@@ -1488,7 +1521,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
     {
       title: 'Sync offset',
       description: [
-        "Find how far one recording sits from another: the sync offset of b against a, by cross-correlating their sound, with how strongly they match. Use it to line up a camera with a separate microphone, two cameras of the same moment, or a re-recorded line against the original. Each side is imported media or an edit's mix (timeline_id), over its own from_seconds to until_seconds, so you can match a short stretch of b against a longer stretch of a.",
+        "Find how far one recording sits from another: the sync offset of b against a, by cross-correlating their sound, with how strongly they match. Use it to line up a camera with a separate microphone, two cameras of the same moment, or a re-recorded line against the original. Each side is imported media or an edit's mix (timeline_id), over its own start_seconds to end_seconds, so you can match a short stretch of b against a longer stretch of a.",
         `offset_seconds: b's moment t lines up with a's moment t + offset_seconds, each in its own seconds. To line them up on a timeline, place b's clip so it starts offset_seconds later than a's (earlier when negative), source starts being equal. strength is the correlation of the overlapping sound at that offset, -1 to 1: near 1 the same sound, near 0 unrelated; next_best is the best offset outside the winning peak, and a strength close to it means the match is unclear (repetitive sound, or not the same moment). Offsets are searched up to max_offset_seconds either way, where at least half of the shorter sound overlaps the other. Up to ${CORRELATE_LIMITS.maxSeconds} s read from each side.`,
         'A side with no sound in its range (no audio stream, a range past its end, or digital silence) fails with no_audio, naming which side. Short reads answer at once; longer ones return a task or job.',
       ].join('\n'),
@@ -1518,7 +1551,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
           throw new CfError(
             'limit_exceeded',
             `${name} reads ${Math.round(seconds)} s of sound; media.correlate reads up to ${CORRELATE_LIMITS.maxSeconds} s a side`,
-            { hint: `Give ${name} a from_seconds and until_seconds around the moment to match` },
+            { hint: `Give ${name} a start_seconds and end_seconds around the moment to match` },
           );
         }
         longest = Math.max(longest, seconds);
@@ -1584,7 +1617,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
       title: 'Get media',
       description: [
         `Status, where it came from (origin: the import source, the export of which timeline_id and preset, or the create.* tool and the media it was made from), a signed download url for the file (media is kept ${span(KEEP_MS.media)} after last use, as kept_until and expiry say: save the file from it to keep it, and media.import it again later) and a page_url that plays or shows it in any browser (to give a person), its format (extension and mime_type, read from the file, not its name), everything the probe read (probe: the format and every stream, e.g. pix_fmt, colour space, primaries, transfer), duration, frame rate, conform reasons, integrated loudness and summaries of media.analyze results under analyses (counts only: analyses.transcript.words is how many words). While it is importing or being made, job names the job doing it and its progress.`,
-        'include returns those results at the top level, e.g. include ["transcript"] gives transcript.words, the list of words with times. For long media, read them in pieces: from_seconds and to_seconds keep what overlaps that stretch of the media, offset and limit page through what is left, and pages says, per analysis, the index of the first item returned in the whole list (for transcript words, the index clip.add source {words} takes), how many matched and next_offset for the next page (null at the end).',
+        'include returns those results at the top level, e.g. include ["transcript"] gives transcript.words, the list of words with times. For long media, read them in pieces: start_seconds and end_seconds keep what overlaps that stretch of the media, offset and limit page through what is left, and pages says, per analysis, the index of the first item returned in the whole list (for transcript words, the index clip.add source {words} takes), how many matched and next_offset for the next page (null at the end).',
       ].join(' '),
       inputSchema: MediaRefInput,
       outputSchema: MediaGetResult,
@@ -1600,11 +1633,11 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
     guard(async (args) => {
       const owner = deps.owner();
       if (
-        args.from_seconds !== undefined &&
-        args.to_seconds !== undefined &&
-        args.to_seconds <= args.from_seconds
+        args.start_seconds !== undefined &&
+        args.end_seconds !== undefined &&
+        args.end_seconds <= args.start_seconds
       ) {
-        throw new CfError('bad_request', 'to_seconds must be after from_seconds');
+        throw new CfError('bad_request', 'end_seconds must be after start_seconds');
       }
       const record = await rt.media.get(owner, args.media_id);
       const link = await rt.signMedia(owner, record);
@@ -1618,7 +1651,7 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
           ...(info.warnings ?? []),
           ...missing.map(
             (k) =>
-              `include ${k}: none stored for this media, so nothing came back. media.analyze {media_id: '${record.media_id}', kind: '${k}'}${k === 'speech' || k === 'sounds' ? ' over the whole media (no from_seconds or until_seconds)' : ''} makes it`,
+              `include ${k}: none stored for this media, so nothing came back. media.analyze {media_id: '${record.media_id}', kind: '${k}'}${k === 'speech' || k === 'sounds' ? ' over the whole media (no start_seconds or end_seconds)' : ''} makes it`,
           ),
         ];
       }
@@ -1640,8 +1673,8 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
             }
           : {};
       const windowed =
-        args.from_seconds !== undefined ||
-        args.to_seconds !== undefined ||
+        args.start_seconds !== undefined ||
+        args.end_seconds !== undefined ||
         args.offset > 0 ||
         args.limit !== undefined;
       const mark = rt.gate
@@ -1652,8 +1685,8 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
         ...(windowed
           ? paged(info, {
               offset: args.offset,
-              ...(args.from_seconds !== undefined ? { from: args.from_seconds } : {}),
-              ...(args.to_seconds !== undefined ? { to: args.to_seconds } : {}),
+              ...(args.start_seconds !== undefined ? { from: args.start_seconds } : {}),
+              ...(args.end_seconds !== undefined ? { to: args.end_seconds } : {}),
               ...(args.limit !== undefined ? { limit: args.limit } : {}),
             })
           : {}),

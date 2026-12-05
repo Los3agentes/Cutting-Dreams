@@ -275,7 +275,7 @@ export function buildAss(clip: TextClip, o: AssOptions): string {
   const paged = pages.length > 1 || Boolean(style.max_lines);
 
   // The reveal: when each token (or letter) appears, in milliseconds from the event start.
-  const revealFrames = style.reveal_frames ?? Math.max(1, Math.round(fps * 0.8));
+  const revealFrames = Math.max(1, Math.round((style.reveal_seconds ?? 0.8) * fps));
   /**
    * One page's text with its tags. The shadow layer runs this without highlights or colours,
    * and its reveal fades the fill towards `shown` (the shadow's alpha) rather than to opaque.

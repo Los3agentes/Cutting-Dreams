@@ -9,6 +9,10 @@
 // record.take). Everything it makes is deleted at the end.
 import { readFile } from 'node:fs/promises';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { actLikeHost } from './host-client.ts';
+
+// Calls carry the contract key from the tool list, as a host's model sends it.
+actLikeHost();
 
 const base = (process.argv[2] ?? 'https://api.cuttingfloor.ai').replace(/\/$/, '');
 const local = /^http:\/\/(127\.0\.0\.1|localhost)/.test(base);
@@ -158,8 +162,8 @@ try {
   const jobId = opened.job_id as string;
   expect(
     (opened.native_view as Rec | undefined)?.component === 'record' &&
-      (opened.native_view as Rec | undefined)?.version === 1,
-    'native_view {component: record, version: 1}',
+      (opened.native_view as Rec | undefined)?.version === 2,
+    'native_view {component: record, version: 2}',
   );
   const session = await rest('record.session', { job_id: jobId });
   expect(session.status === 200, `record.session 200 (got ${session.status})`);
@@ -196,7 +200,7 @@ try {
   const hats = (((view.parts as Rec[])[0]?.regions as Rec[] | undefined) ?? [])
     .flatMap((r) => (r.notes as Rec[] | undefined) ?? [])
     .filter((n) => n.pitch === 42)
-    .map((n) => (n.at as Rec).beats);
+    .map((n) => n.score_at_beats);
   expect(
     JSON.stringify(hats.sort()) === JSON.stringify([0.5, 1.5]),
     `the taps landed on the beats they were played on (${JSON.stringify(hats)})`,

@@ -269,8 +269,8 @@ function instruments(): DeviceDef[] {
         "Plays an audio file, or a range of it, at each note's pitch from its start for the note's length, then release_ms. With slices, each pitch plays its own range at its own pitch (as a drum kit does); a pitch with no slice is silent",
       params: {
         file: { kind: 'file', description: 'Absolute path of the audio (any file FFmpeg reads)' },
-        from_seconds: fixed('Start of the range in the file', 0, 1e7, 's', 0),
-        until_seconds: {
+        source_in_seconds: fixed('Start of the range in the file', 0, 1e7, 's', 0),
+        source_out_seconds: {
           ...fixed('End of the range in the file (left out: its end)', 0, 1e7, 's'),
           optional: true,
         },
@@ -288,8 +288,8 @@ function instruments(): DeviceDef[] {
           description: 'Ranges of the file, one per pitch',
           fields: {
             note: fixed('The pitch that plays this slice', 0, 127, 'pitch'),
-            from_seconds: fixed('Start of the slice in the file', 0, 1e7, 's'),
-            until_seconds: fixed('End of the slice in the file', 0, 1e7, 's'),
+            source_in_seconds: fixed('Start of the slice in the file', 0, 1e7, 's'),
+            source_out_seconds: fixed('End of the slice in the file', 0, 1e7, 's'),
           },
         },
         attack_ms: attack(0),

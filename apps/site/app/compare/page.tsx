@@ -166,10 +166,10 @@ export default function Compare() {
                 cuttingfloor is not the only one whose agent can look. Frapea makes contact sheets,
                 Tella checks frames of the edited video, and the Resolve and Premiere bridges export
                 stills. What cuttingfloor adds: a preview comes back with every edit without asking
-                (frames, or a waveform with the loudness measured for sound), <code>qa.check</code>{' '}
-                measures gaps, black frames, silences, loudness and cuts through words, and{' '}
-                <code>media.seek</code> finds a moment from plain words like “where the demo
-                starts”.
+                (frames, or a waveform with the loudness measured for sound),{' '}
+                <code>media.analyze</code> measures the edit as it plays (black frames, silences,
+                loudness, speech through every cut), and <code>media.seek</code> finds a moment from
+                plain words like “where the demo starts”.
               </p>
             </section>
           </div>

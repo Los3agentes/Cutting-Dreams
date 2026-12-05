@@ -1,3 +1,4 @@
+import { newScore, SCORES } from '@cuttingfloor/core';
 import {
   deviceParamsText,
   ScoreBatchResult,
@@ -179,14 +180,20 @@ describe('score tools', () => {
     expect(marked.markers[0]).toMatchObject({
       name: 'cut',
       given: 'seconds',
-      at: { beats: 10, seconds: 5, frames: 125 },
+      at_beats: 10,
+      at_seconds: 5,
+      at_frames: 125,
     });
     const slower = await edit(client, 'score.set_tempo', {
       score_id: marked.score_id,
       changes: [{ at_beats: 8, tempo: 90 }],
     });
-    expect(slower.length).toEqual({ beats: 16, seconds: 9.333333333, frames: 233.333333 });
-    expect(slower.bars.map((b) => [b.bar, b.seconds])).toEqual([
+    expect(slower).toMatchObject({
+      end_beats: 16,
+      end_seconds: 9.333333333,
+      end_frames: 233.333333,
+    });
+    expect(slower.bars.map((b) => [b.bar, b.at_seconds])).toEqual([
       [1, 0],
       [2, 2],
       [3, 4],
@@ -224,14 +231,20 @@ describe('score tools', () => {
       fit_beats: 16,
       gain_db: -6,
     });
-    expect(bed.region).toMatchObject({ at: { beats: 0, seconds: 0, frames: 0 }, length_beats: 16 });
+    expect(bed.region).toMatchObject({
+      at_beats: 0,
+      at_seconds: 0,
+      at_frames: 0,
+      length_beats: 16,
+    });
 
     const view = ScoreView.parse(await ok(client, 'score.get', { score_id: bed.score_id }));
     // 4 s to the change at beat 8, then 1 s at 90: beat 9.5.
-    expect(view.markers?.[0]).toMatchObject({ name: 'cut', at: { beats: 9.5, seconds: 5 } });
+    expect(view.markers?.[0]).toMatchObject({ name: 'cut', at_beats: 9.5, at_seconds: 5 });
     expect(view.markers?.[1]).toMatchObject({
       name: 'drop',
-      at: { beats: 12, seconds: 6.666666667 },
+      at_beats: 12,
+      at_seconds: 6.666666667,
     });
     const drumRegions = view.parts?.find((p) => p.part_id === drums?.part_id)?.regions ?? [];
     expect(drumRegions.map((r) => (r.type === 'notes' ? r.mirrors.length : null))).toEqual([
@@ -326,7 +339,7 @@ describe('score tools', () => {
       return r;
     };
     expect(
-      (await step('score.set_meter', { meter: { beats: 3, unit: 4 }, from_bar: 2 })).bars_total,
+      (await step('score.set_meter', { meter: { beats: 3, unit: 4 }, at_bar: 2 })).bars_total,
     ).toBe(1);
     const a = await step('score.add_part', { name: 'A' });
     const b = await step('score.add_part', { name: 'B' });
@@ -356,7 +369,7 @@ describe('score tools', () => {
       at_seconds: 1,
       length_seconds: 2,
     });
-    expect(region.region).toMatchObject({ at: { beats: 2, seconds: 1 }, length_beats: 4 });
+    expect(region.region).toMatchObject({ at_beats: 2, at_seconds: 1, length_beats: 4 });
     const added = await step('score.add_notes', {
       region_id: region.region_id,
       notes: [
@@ -373,19 +386,20 @@ describe('score tools', () => {
           part_id: b.part_id,
         })
       ).region,
-    ).toMatchObject({ part_id: b.part_id, at: { beats: 4 } });
+    ).toMatchObject({ part_id: b.part_id, at_beats: 4 });
     expect(
       (await step('score.trim_region', { region_id: region.region_id, edge: 'end', to_beats: 6 }))
         .region.length_beats,
     ).toBe(2);
     const split = await step('score.split_region', { region_id: region.region_id, at_beats: 5 });
-    expect([split.left.end.beats, split.right.at.beats]).toEqual([5, 5]);
+    expect([split.left.end_beats, split.right.at_beats]).toEqual([5, 5]);
     await step('score.remove_region', { region_id: split.region_id });
     const audio = await step('score.add_region', {
       part_id: a.part_id,
       at_beats: 0,
       media_id: loop,
-      source: { from_seconds: 2, until_seconds: 6 },
+      source_in_seconds: 2,
+      source_out_seconds: 6,
     });
     expect(audio.region.length_seconds).toBe(4);
     const copy = await step('score.alias_region', {
@@ -393,7 +407,7 @@ describe('score tools', () => {
       at_beats: 16,
       part_id: b.part_id,
     });
-    expect(copy.region.at.beats).toBe(16);
+    expect(copy.region.at_beats).toBe(16);
     const send = await step('score.add_send', {
       from_part_id: a.part_id,
       to_part_id: b.part_id,
@@ -535,6 +549,97 @@ describe('score tools', () => {
       ops: [{ tool: 'score.trim_region', args: { region_id: 'r3', edge: 'middle', to_beats: 1 } }],
     });
     expect(shape.hint).toMatch(/score.trim_region args: \{region_id: string, edge: "start"\|"end"/);
+  });
+
+  it('take and give positions as flat keys, and refuse the old wrappers naming the new keys', async () => {
+    const owner = 'flat';
+    const loop = await seed(env.runtime, owner, 'loop.wav', true, 8);
+    const client = await connect(env.runtime, owner);
+    const part = await edit(client, 'score.add_part', { score_id: await create(client) });
+    const wrapped = await refusal(client, 'score.add_region', {
+      score_id: part.score_id,
+      part_id: part.part_id,
+      at_beats: 0,
+      media_id: loop,
+      source: { from_seconds: 1, until_seconds: 3 },
+    });
+    expect(wrapped.message).toContain('takes no source');
+    expect(wrapped.hint).toContain('source_in_seconds');
+    expect(wrapped.hint).toContain('source_out_seconds');
+    const audio = await edit(client, 'score.add_region', {
+      score_id: part.score_id,
+      part_id: part.part_id,
+      at_beats: 0,
+      media_id: loop,
+      source_in_seconds: 1,
+      source_out_seconds: 3,
+    });
+    expect(audio.region).toMatchObject({
+      at_beats: 0,
+      at_seconds: 0,
+      end_beats: 4,
+      end_seconds: 2,
+    });
+    const old = await refusal(client, 'score.render', { score_id: audio.score_id, from_beats: 0 });
+    expect(old.hint).toContain('start_beats');
+    // What score.get gives goes back into score.load as it is.
+    const view = ScoreView.parse(await ok(client, 'score.get', { score_id: audio.score_id }));
+    const region = view.parts?.[0]?.regions?.[0];
+    expect(region).toMatchObject({ source_in_seconds: 1, source_out_seconds: 3, at_beats: 0 });
+    expect(view).toMatchObject({ end_beats: 4, end_seconds: 2 });
+    const loaded = ScoreIdResult.parse(await ok(client, 'score.load', { score: view }));
+    const again = ScoreView.parse(await ok(client, 'score.get', { score_id: loaded.score_id }));
+    expect({ ...again, score_id: null, parent: null }).toEqual({
+      ...view,
+      score_id: null,
+      parent: null,
+    });
+  });
+
+  it('reads a score kept before sampler ranges were source_in/out_seconds', async () => {
+    const owner = 'kept';
+    const loop = await seed(env.runtime, owner, 'loop.wav', true);
+    const client = await connect(env.runtime, owner);
+    const doc = newScore({
+      name: 'Kept',
+      tempo: 120,
+      meter: { beats: 4, unit: 4 },
+      sample_rate: 48_000,
+    });
+    doc.media[loop] = { name: 'loop.wav', duration: 4 };
+    doc.parts.push({
+      id: 'p1',
+      name: 'Kit',
+      gain_db: 0,
+      pan: 0,
+      mute: false,
+      solo: false,
+      output: 'master',
+      sends: [],
+      regions: [],
+      devices: [
+        {
+          id: 'd2',
+          name: 'sampler',
+          params: {
+            media_id: loop,
+            from_seconds: 0.5,
+            slices: [{ note: 36, from_seconds: 0, until_seconds: 1 }],
+          },
+        },
+      ],
+    });
+    doc.next_id = 3;
+    const id = `sc_${'e'.repeat(32)}`;
+    await env.runtime.ws.records.collection(SCORES, { owner }).put(id, doc);
+    const got = await call(client, 'score.get', { score_id: id });
+    expect(got.isError, JSON.stringify(got.content)).toBe(false);
+    const view = ScoreView.parse(got.structured);
+    expect(view.parts?.[0]?.devices?.[0]?.params).toEqual({
+      media_id: loop,
+      source_in_seconds: 0.5,
+      slices: [{ note: 36, source_in_seconds: 0, source_out_seconds: 1 }],
+    });
   });
 
   it('serve the device catalogue', async () => {

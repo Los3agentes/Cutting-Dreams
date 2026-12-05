@@ -296,7 +296,7 @@ describe.skipIf(!browserFound)('the play-along view', () => {
         velocity: 100,
         length_beats: 0.25,
         pads: ['C2', 'D2', 'D#2', 'F#2'],
-        until_beats: 8,
+        end_beats: 8,
         count_in_beats: 2,
         click: true,
       }),
@@ -368,7 +368,8 @@ describe.skipIf(!browserFound)('the play-along view', () => {
     });
     // Each tap's error, in ms: where it landed less where it was played (beats at 120 bpm).
     const errors = (result.taps ?? []).map(
-      (tap, i) => (tap.at.beats - ((targets[i]?.pass ?? 0) * 8 + (targets[i]?.at ?? 0) * 2)) * 500,
+      (tap, i) =>
+        (tap.score_at_beats - ((targets[i]?.pass ?? 0) * 8 + (targets[i]?.at ?? 0) * 2)) * 500,
     );
     process.stdout.write(
       `taps: output delay as reported ${Math.round(R * 1e4) / 10} ms; errors ms ${errors.map((e) => e.toFixed(3)).join(', ')}\n`,
@@ -392,7 +393,7 @@ describe.skipIf(!browserFound)('the play-along view', () => {
         velocity: 100,
         length_beats: 0.25,
         pads: ['C2', 'D2', 'D#2', 'F#2'],
-        until_beats: 8,
+        end_beats: 8,
       }),
     );
     const { page, view, cdp } = await open(opened);
@@ -449,7 +450,7 @@ describe.skipIf(!browserFound)('the play-along view', () => {
     // on top of it; before it did, a run where the reported delay had moved between the measure
     // and the take put all three taps 0.956, 0.953 and 0.954 ms out.)
     const landed = (result.taps ?? []).map(
-      (tap, i) => (tap.at.seconds - ((targets[i] as number) - (recovered - injected))) * 1000,
+      (tap, i) => (tap.score_at_seconds - ((targets[i] as number) - (recovered - injected))) * 1000,
     );
     process.stdout.write(
       `measure: taps placed with it, errors ms ${landed.map((e) => e.toFixed(3)).join(', ')}\n`,
@@ -468,7 +469,7 @@ describe.skipIf(!browserFound)('the play-along view', () => {
         score_id,
         part_id,
         input: 'microphone',
-        until_beats: 8,
+        end_beats: 8,
         count_in_beats: 2,
       }),
     );
@@ -548,7 +549,7 @@ describe.skipIf(!browserFound)('the play-along view', () => {
     // That distance is the media stream's own delay, which the browser does not report.
     expect(Math.abs(errors[0] as number)).toBeLessThan(MIC_PIPELINE_MS);
     // In the score: the first sample on the beat that was heard.
-    expect(result.recording?.at.seconds).toBeCloseTo(starts, 6);
+    expect(result.recording?.at_seconds).toBeCloseTo(starts, 6);
     await page.close();
   }, 90_000);
 
@@ -556,7 +557,7 @@ describe.skipIf(!browserFound)('the play-along view', () => {
     if (!ffmpegFound) return;
     const { score_id, part_id } = await drums();
     const opened = ScoreRecordResult.parse(
-      await call('score.record', { score_id, part_id, input: 'microphone', until_beats: 8 }),
+      await call('score.record', { score_id, part_id, input: 'microphone', end_beats: 8 }),
     );
     const { page, view } = await open(opened, { browser: mic });
     await ready(view);
@@ -600,7 +601,7 @@ describe.skipIf(!browserFound)('the play-along view', () => {
     const { score_id, part_id } = await drums();
     // A short loop, so the 64 passes a take may span go by in seconds.
     const opened = ScoreRecordResult.parse(
-      await call('score.record', { score_id, part_id, input: 'microphone', until_beats: 0.25 }),
+      await call('score.record', { score_id, part_id, input: 'microphone', end_beats: 0.25 }),
     );
     const { page, view } = await open(opened, { browser: mic });
     await ready(view);
@@ -649,7 +650,7 @@ describe.skipIf(!browserFound)('the play-along view', () => {
         velocity: 100,
         length_beats: 0.25,
         pads: ['C2'],
-        until_beats: 8,
+        end_beats: 8,
       }),
     );
     const { page, view } = await open(opened);
@@ -678,7 +679,7 @@ describe.skipIf(!browserFound)('the play-along view', () => {
         velocity: 100,
         length_beats: 0.25,
         pads: ['C2'],
-        until_beats: 8,
+        end_beats: 8,
       }),
     );
     const { page, view } = await open(opened);
@@ -726,7 +727,7 @@ describe.skipIf(!browserFound)('the play-along view', () => {
         velocity: 100,
         length_beats: 0.25,
         pads: ['C2', 'D2', 'D#2', 'F#2'],
-        until_beats: 8,
+        end_beats: 8,
       }),
     );
     const tab = await browser.newPage();
@@ -771,7 +772,7 @@ describe.skipIf(!browserFound)('the play-along view', () => {
   it('where the host keeps the microphone from the view, it says so and offers the page', async () => {
     const { score_id, part_id } = await drums();
     const opened = ScoreRecordResult.parse(
-      await call('score.record', { score_id, part_id, input: 'microphone', until_beats: 8 }),
+      await call('score.record', { score_id, part_id, input: 'microphone', end_beats: 8 }),
     );
     const { page, view } = await open(opened);
     await ready(view);

@@ -17,6 +17,33 @@ import { applyScoreEdit, type ScoreMediaResolver, type ScoreOutcome } from './ed
 export const SCORE_TTL_MS = KEEP_MS.score;
 
 const GONE_DAYS = GONE_TTL_MS / 86_400_000;
+
+/** A range of a file in a sampler's params, as kept before it was source_in/out_seconds. */
+function upgradeRange(p: Record<string, unknown>): Record<string, unknown> {
+  if (!('from_seconds' in p) && !('until_seconds' in p)) return p;
+  const { from_seconds, until_seconds, ...rest } = p;
+  return {
+    ...rest,
+    ...(from_seconds !== undefined ? { source_in_seconds: from_seconds } : {}),
+    ...(until_seconds !== undefined ? { source_out_seconds: until_seconds } : {}),
+  };
+}
+
+/** A score kept before sampler params named their range source_in/out_seconds, as now. */
+export function upgradeScore(doc: ScoreDoc): ScoreDoc {
+  const devices = (list: ScoreDoc['master']['devices']) =>
+    list.map((d) => {
+      if (d.name !== 'sampler') return d;
+      const params = upgradeRange(d.params);
+      const slices = params.slices as Array<Record<string, unknown>> | undefined;
+      return { ...d, params: slices ? { ...params, slices: slices.map(upgradeRange) } : params };
+    });
+  return {
+    ...doc,
+    master: { ...doc.master, devices: devices(doc.master.devices) },
+    parts: doc.parts.map((p) => ({ ...p, devices: devices(p.devices) })),
+  };
+}
 const ID = /^sc_[0-9a-f]{32}$/;
 
 /** Immutable, content-addressed scores with a sliding TTL, as timelines are kept. */
@@ -65,7 +92,8 @@ export class ScoreStore {
   }
 
   async find(owner: string, id: string): Promise<ScoreDoc | undefined> {
-    return this.#of(owner).get(this.#id(id), { touch: true });
+    const doc = await this.#of(owner).get(this.#id(id), { touch: true });
+    return doc && upgradeScore(doc);
   }
 
   async sweep(ttlMs = SCORE_TTL_MS): Promise<number> {

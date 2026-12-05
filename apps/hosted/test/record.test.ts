@@ -177,13 +177,13 @@ describe('score.record over HTTP', () => {
         score_id,
         part_id,
         ...pads,
-        from_beats: 0,
-        until_beats: 8,
+        start_beats: 0,
+        end_beats: 8,
         click: true,
         count_in_beats: 4,
       }),
     );
-    expect(opened.native_view).toEqual({ component: 'record', version: 1 });
+    expect(opened.native_view).toEqual({ component: 'record', version: 2 });
     expect(opened.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/record\/user_\w+\/j_\w+\?exp=\d+&sig=/);
     expect(opened.pads?.map((p) => [p.pitch, p.plays])).toEqual([
       [36, 'kick (C2)'],
@@ -278,9 +278,9 @@ describe('score.record over HTTP', () => {
       delay,
       velocities: { measured: 1, given: 3 },
     });
-    expect(result.region).toMatchObject({ at: { beats: 0 }, end: { beats: 8 }, length_beats: 8 });
+    expect(result.region).toMatchObject({ at_beats: 0, end_beats: 8, length_beats: 8 });
     // 60 bpm in the rendition: a second is a beat. Pass 1 lands 8 beats on.
-    expect(result.taps?.map((t) => t.at.beats)).toEqual([-1, 1.0137, 10.5, 1e-9]);
+    expect(result.taps?.map((t) => t.score_at_beats)).toEqual([-1, 1.0137, 10.5, 1e-9]);
     expect(result.taps?.map((t) => t.sounds)).toEqual([false, true, false, true]);
     expect(result.taps?.map((t) => [t.velocity, t.velocity_measured])).toEqual([
       [100, false],
@@ -288,7 +288,7 @@ describe('score.record over HTTP', () => {
       [30, true],
       [100, false],
     ]);
-    expect(result.outside?.map((t) => [t.pass, t.at_seconds, t.at.beats])).toEqual([
+    expect(result.outside?.map((t) => [t.pass, t.at_seconds, t.score_at_beats])).toEqual([
       [0, -1, -1],
       [1, 2.5, 10.5],
     ]);
@@ -318,8 +318,8 @@ describe('score.record over HTTP', () => {
         score_id,
         part_id,
         input: 'microphone',
-        from_beats: 0,
-        until_beats: 8,
+        start_beats: 0,
+        end_beats: 8,
         count_in_beats: 2,
       }),
     );
@@ -371,11 +371,11 @@ describe('score.record over HTTP', () => {
       starts_at_seconds: 0.31,
     });
     expect(result.media_id).toMatch(/^m_/);
-    expect(result.region.at.beats).toBeCloseTo(0.62, 9);
-    expect(result.region.end.beats).toBeCloseTo(8, 9);
-    expect(result.recording?.seconds).toBeCloseTo(6, 6);
-    expect(result.recording?.outside_seconds.before).toBe(0);
-    expect(result.recording?.outside_seconds.after).toBeCloseTo(6 - (4 - 0.31), 6);
+    expect(result.region.at_beats).toBeCloseTo(0.62, 9);
+    expect(result.region.end_beats).toBeCloseTo(8, 9);
+    expect(result.recording?.duration_seconds).toBeCloseTo(6, 6);
+    expect(result.recording?.outside_before_seconds).toBe(0);
+    expect(result.recording?.outside_after_seconds).toBeCloseTo(6 - (4 - 0.31), 6);
     // The loop heard in the recording puts its first sample at 0.3 s, not the device's 0.31.
     expect(result.correlation?.starts_at_seconds).toBeCloseTo(0.3, 3);
     expect(result.correlation?.strength).toBeGreaterThan(0.9);
@@ -390,8 +390,8 @@ describe('score.record over HTTP', () => {
         score_id,
         part_id,
         input: 'microphone',
-        from_beats: 0,
-        until_beats: 8,
+        start_beats: 0,
+        end_beats: 8,
       }),
     );
     const session = RecordSessionResult.parse(
@@ -458,8 +458,8 @@ describe('score.record over HTTP', () => {
         score_id,
         part_id,
         input: 'microphone',
-        from_beats: 0,
-        until_beats: 8,
+        start_beats: 0,
+        end_beats: 8,
       }),
     );
     const link = { link: opened.url };
@@ -519,7 +519,7 @@ describe('score.record over HTTP', () => {
     const result = ScoreRecordTake.parse((await waitJob(opened.job_id)).result);
     // B is what is in the score: 3 s long, where B was played.
     expect(result.starts_at_seconds).toBe(1.25);
-    expect(result.recording?.seconds).toBeCloseTo(3, 6);
+    expect(result.recording?.duration_seconds).toBeCloseTo(3, 6);
     // The passes are counted from the recording: 1.25 s + 3 s is into the second pass of 4 s.
     expect(result.passes).toBe(2);
   }, 120_000);
@@ -566,26 +566,26 @@ describe('score.record over HTTP', () => {
     };
     // All of it in the count-in: stopped before the loop began. Answered ok, it could only
     // fail in placing, with the session spent.
-    const early = await open({ from_beats: 0, until_beats: 8, count_in_beats: 4 });
+    const early = await open({ start_beats: 0, end_beats: 8, count_in_beats: 4 });
     const none = await send(early, silence(1), -2);
     expect(none).toMatchObject({ status: 400, body: { code: 'bad_request' } });
     expect((none.body as { message: string }).message).toMatch(/ends before the loop starts/);
     // The session is still open: a recording that reaches into the loop is taken.
     expect((await send(early, silence(1), -0.5)).status).toBe(200);
     // Past the last pass: 0.5 s of loop, 33 s of recording, said to be one pass.
-    const short = await open({ from_beats: 0, until_beats: 1 });
+    const short = await open({ start_beats: 0, end_beats: 1 });
     const over = await send(short, silence(33), 0);
     expect(over).toMatchObject({
       status: 422,
       body: { code: 'limit_exceeded', detail: { limit: RECORD_LIMITS.passes } },
     });
     // Another upload of the same account is not this session's recording.
-    const other = await open({ from_beats: 0, until_beats: 8 });
+    const other = await open({ start_beats: 0, end_beats: 8 });
     const stray = (await tool('media.upload', { name: 'stray.wav' })) as { upload_id: string };
     const wrong = await send(other, silence(2), 0, stray.upload_id);
     expect(wrong).toMatchObject({ status: 400, body: { code: 'bad_request' } });
     // A header cut short is a refused file, not a server error.
-    const cut = await open({ from_beats: 0, until_beats: 8 });
+    const cut = await open({ start_beats: 0, end_beats: 8 });
     const broken = await send(cut, silence(1).subarray(0, 30), 0);
     expect(broken).toMatchObject({ status: 400, body: { code: 'bad_request' } });
     // The sessions left open go, so the next test finds none waiting.
@@ -601,7 +601,7 @@ describe('score.record over HTTP', () => {
     };
     // Pads need the strength and the length of a tap: nothing is assumed.
     expect(
-      (await refused('score.record', { score_id, part_id, input: 'pads', until_beats: 8 })).message,
+      (await refused('score.record', { score_id, part_id, input: 'pads', end_beats: 8 })).message,
     ).toMatch(/Pads need velocity and length_beats/);
     // Pad arguments on a microphone take.
     expect(
@@ -631,7 +631,7 @@ describe('score.record over HTTP', () => {
           pads: [60],
         })
       ).message,
-    ).toMatch(/until_beats is required/);
+    ).toMatch(/end_beats is required/);
     expect((await refused('score.record', { score_id, part_id: 'p99', ...pads })).code).toBe(
       'not_found',
     );
@@ -650,7 +650,7 @@ describe('score.record over HTTP', () => {
       score_id,
       part_id,
       ...pads,
-      until_beats: 241 * 2,
+      end_beats: 241 * 2,
     });
     expect(long).toMatchObject({
       code: 'limit_exceeded',
@@ -658,7 +658,7 @@ describe('score.record over HTTP', () => {
     });
 
     const opened = ScoreRecordResult.parse(
-      await tool('score.record', { score_id, part_id, ...pads, until_beats: 4, count_in_beats: 1 }),
+      await tool('score.record', { score_id, part_id, ...pads, end_beats: 4, count_in_beats: 1 }),
     );
     const job_id = opened.job_id;
     // The speed range, and a speed that takes the tempo past what scores play.
@@ -669,7 +669,7 @@ describe('score.record over HTTP', () => {
     const forged = opened.url.replace(/sig=[^&]+/, 'sig=AAAA');
     expect((await post('record.session', { job_id }, { link: forged })).status).toBe(403);
     const two = ScoreRecordResult.parse(
-      await tool('score.record', { score_id, part_id, ...pads, until_beats: 4 }),
+      await tool('score.record', { score_id, part_id, ...pads, end_beats: 4 }),
     );
     expect(
       (await post('record.session', { job_id: two.job_id }, { link: opened.url })).status,
@@ -740,7 +740,7 @@ describe('score.record over HTTP', () => {
   it('a microphone take longer than the limit is refused before anything is placed', async () => {
     const { score_id, part_id } = await drums();
     const opened = ScoreRecordResult.parse(
-      await tool('score.record', { score_id, part_id, input: 'microphone', until_beats: 4 }),
+      await tool('score.record', { score_id, part_id, input: 'microphone', end_beats: 4 }),
     );
     await post('record.session', { job_id: opened.job_id });
     const rate = 8000;
@@ -766,7 +766,7 @@ describe('score.record over HTTP', () => {
     expect(r).toMatchObject({ status: 422, body: { code: 'limit_exceeded' } });
     // Not a WAV at all: refused with what is needed.
     const job2 = ScoreRecordResult.parse(
-      await tool('score.record', { score_id, part_id, input: 'microphone', until_beats: 4 }),
+      await tool('score.record', { score_id, part_id, input: 'microphone', end_beats: 4 }),
     );
     await post('record.session', { job_id: job2.job_id });
     const aac = Buffer.from('not a wav, an encoder made this');
@@ -791,20 +791,20 @@ describe('score.record over HTTP', () => {
     for (let i = 0; i < RECORD_LIMITS.sessionsOpen; i++) {
       open.push(
         ScoreRecordResult.parse(
-          await tool('score.record', { score_id, part_id, ...pads, until_beats: 4 }),
+          await tool('score.record', { score_id, part_id, ...pads, end_beats: 4 }),
         ).job_id,
       );
     }
-    const over = await post('score.record', { score_id, part_id, ...pads, until_beats: 4 });
+    const over = await post('score.record', { score_id, part_id, ...pads, end_beats: 4 });
     expect(over.status).toBe(422);
     expect(over.body).toMatchObject({
       code: 'limit_exceeded',
       detail: { limit: RECORD_LIMITS.sessionsOpen },
     });
     for (const id of open) await cancel(id);
-    expect(
-      (await post('score.record', { score_id, part_id, ...pads, until_beats: 4 })).status,
-    ).toBe(200);
+    expect((await post('score.record', { score_id, part_id, ...pads, end_beats: 4 })).status).toBe(
+      200,
+    );
   }, 60_000);
 
   it('describes the two calls in the OpenAPI document, and serves the page behind the url', async () => {
@@ -819,7 +819,7 @@ describe('score.record over HTTP', () => {
     expect(spec.paths['/v1/score.record']?.post.operationId).toBe('score_record');
     const { score_id, part_id } = await drums();
     const opened = ScoreRecordResult.parse(
-      await tool('score.record', { score_id, part_id, ...pads, until_beats: 4 }),
+      await tool('score.record', { score_id, part_id, ...pads, end_beats: 4 }),
     );
     const page = await fetch(opened.url, { headers: { accept: 'text/html' } });
     expect(page.status).toBe(200);
@@ -835,7 +835,7 @@ describe('score.record over HTTP', () => {
     async () => {
       const { score_id, part_id } = await drums();
       const opened = ScoreRecordResult.parse(
-        await tool('score.record', { score_id, part_id, ...pads, until_beats: 8 }),
+        await tool('score.record', { score_id, part_id, ...pads, end_beats: 8 }),
       );
       const at = { at: engineBase };
       const got = await post('record.session', { job_id: opened.job_id }, at);

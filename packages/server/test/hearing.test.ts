@@ -159,10 +159,10 @@ describe.skipIf(!ffmpeg)('sound facts', () => {
     const o = res.structured.onsets as {
       every_seconds: number;
       threshold_db: number;
-      onsets: Array<{ time: number; rise_db: number; level_db: number; mid: number }>;
+      onsets: Array<{ at_seconds: number; rise_db: number; level_db: number; mid: number }>;
     };
     expect(o.every_seconds).toBe(0.01);
-    expect(o.onsets.map((x) => x.time)).toEqual([0.5, 1.2, 1.9]);
+    expect(o.onsets.map((x) => x.at_seconds)).toEqual([0.5, 1.2, 1.9]);
     expect(o.onsets[0]?.level_db).toBeCloseTo(dbOfAmp(0.5), 0);
     expect(o.onsets[0]?.rise_db).toBeGreaterThan(50);
     expect(o.onsets[0]?.mid).toBeGreaterThan(0.95);
@@ -183,11 +183,11 @@ describe.skipIf(!ffmpeg)('sound facts', () => {
       kind: 'onsets',
       every_seconds: 0.01,
       threshold_db: 10,
-      from_seconds: 1.2,
-      until_seconds: 2.5,
+      start_seconds: 1.2,
+      end_seconds: 2.5,
     });
-    const times = (ranged.structured.onsets as { onsets: Array<{ time: number }> }).onsets;
-    expect(times.map((x) => x.time)).toEqual([1.2, 1.9]);
+    const times = (ranged.structured.onsets as { onsets: Array<{ at_seconds: number }> }).onsets;
+    expect(times.map((x) => x.at_seconds)).toEqual([1.2, 1.9]);
   });
 
   it('notes: pitch, name, cents and beats of a tune', async () => {
@@ -202,13 +202,19 @@ describe.skipIf(!ffmpeg)('sound facts', () => {
     expect(res.isError).toBe(false);
     const n = res.structured.notes as {
       method: string;
-      notes: Array<{ start: number; note: string; cents: number; hz: number; start_beats: number }>;
+      notes: Array<{
+        start_seconds: number;
+        note: string;
+        cents: number;
+        hz: number;
+        start_beats: number;
+      }>;
     };
     expect(n.method).toMatch(/yin/);
     expect(n.notes.map((x) => x.note)).toEqual(['A3', 'C#4', 'E4', 'A4']);
     expect(n.notes[3]?.cents).toBeGreaterThanOrEqual(38);
     expect(n.notes[3]?.cents).toBeLessThanOrEqual(42);
-    expect(n.notes[1]?.start).toBeCloseTo(0.6, 1);
+    expect(n.notes[1]?.start_seconds).toBeCloseTo(0.6, 1);
     expect(n.notes[1]?.start_beats).toBeCloseTo(1, 1);
     expect(n.notes[3]?.start_beats).toBeCloseTo(3, 1);
   });
@@ -217,7 +223,7 @@ describe.skipIf(!ffmpeg)('sound facts', () => {
     const key = await analyze({
       media_id: ids.scale,
       kind: 'key',
-      until_seconds: 4,
+      end_seconds: 4,
       every_seconds: 0.5,
     });
     const k = key.structured.key as {
@@ -242,7 +248,7 @@ describe.skipIf(!ffmpeg)('sound facts', () => {
       'B',
     ]);
     expect(k.steps.notes).toHaveLength(8);
-    const spectrum = await analyze({ media_id: ids.scale, kind: 'spectrum', from_seconds: 4 });
+    const spectrum = await analyze({ media_id: ids.scale, kind: 'spectrum', start_seconds: 4 });
     const s = spectrum.structured.spectrum as { bands_hz: number[]; level_db: number[] };
     expect(s.bands_hz).toHaveLength(31);
     expect(s.level_db[s.bands_hz.indexOf(1000)]).toBeCloseTo(dbOfAmp(0.5), 0);
@@ -267,14 +273,15 @@ describe.skipIf(!ffmpeg)('sound facts', () => {
         'rms_dbfs',
         'noise_floor_dbfs',
         'channels',
-        'from',
-        'until',
+        'start_seconds',
+        'end_seconds',
       ].sort(),
     );
     const stepped = await analyze({ media_id: ids.scale, kind: 'loudness', every_seconds: 0.5 });
-    const steps = (stepped.structured.loudness as { steps: { level_db: number[]; start: number } })
-      .steps;
-    expect(steps.start).toBe(0);
+    const steps = (
+      stepped.structured.loudness as { steps: { level_db: number[]; start_seconds: number } }
+    ).steps;
+    expect(steps.start_seconds).toBe(0);
     expect(steps.level_db).toHaveLength(10);
     expect(steps.level_db[0]).toBeCloseTo(dbOfAmp(0.3), 0);
     expect(steps.level_db[9]).toBeCloseTo(dbOfAmp(0.5), 0);
@@ -293,21 +300,21 @@ describe.skipIf(!ffmpeg)('sound facts', () => {
           ).beats
     ) as {
       bpm: number;
-      beats: number[];
-      downbeats: number[];
+      beat_seconds: number[];
+      downbeat_seconds: number[];
       strengths: number[];
       tempo_candidates: Array<{ bpm: number; strength: number }>;
       fitted_bpm: number;
-      bar_candidates: Array<{ beats_in_bar: number; seconds: number; accent: number }>;
+      bar_candidates: Array<{ beats_in_bar: number; at_seconds: number; accent: number }>;
     };
     expect(b.bpm).toBeCloseTo(120, 0);
-    expect(b.strengths.length).toBe(b.beats.length);
-    expect(b.downbeats.length).toBeGreaterThan(0);
+    expect(b.strengths.length).toBe(b.beat_seconds.length);
+    expect(b.downbeat_seconds.length).toBeGreaterThan(0);
     expect(b.fitted_bpm).toBeCloseTo(120, 0);
     expect(b.tempo_candidates.some((c) => Math.abs(c.bpm - 60) < 1.5)).toBe(true);
     const four = b.bar_candidates.filter((c) => c.beats_in_bar === 4);
     const top = four.reduce((a, c) => (c.accent > a.accent ? c : a));
-    expect(((top.seconds - 0.25) / 2) % 1).toBeCloseTo(0, 1);
+    expect(((top.at_seconds - 0.25) / 2) % 1).toBeCloseTo(0, 1);
   });
 
   it('refuses a missing argument, a step under a kind’s least, and a wrong threshold sign', async () => {
@@ -367,7 +374,7 @@ describe.skipIf(!ffmpeg)('sound facts', () => {
       media_id: ids.long,
       kind: 'loudness',
       every_seconds: 0.05,
-      until_seconds: 100,
+      end_seconds: 100,
     });
     const level = (fits.structured.loudness as { steps: { level_db: unknown[] } }).steps.level_db;
     expect(level).toHaveLength(2000);
@@ -396,7 +403,7 @@ describe.skipIf(!ffmpeg)('sound facts', () => {
       kind: 'onsets',
       every_seconds: 0.01,
       threshold_db: 6,
-      until_seconds: 10,
+      end_seconds: 10,
     });
     const found = (fewer.structured.onsets as { onsets: unknown[] }).onsets.length;
     expect(found).toBeGreaterThan(450);
@@ -413,7 +420,7 @@ describe.skipIf(!ffmpeg)('sound facts', () => {
         timeline_id,
         track_id: 't2',
         media_id: ids.clicks,
-        at_frame: 50,
+        at_seconds: 2,
         preview: 'none',
       });
       const res = await analyze({
@@ -424,9 +431,10 @@ describe.skipIf(!ffmpeg)('sound facts', () => {
       });
       expect(res.isError).toBe(false);
       // The clip starts at 2 s, after digital silence: its first step rises from nothing.
-      const found = (res.structured.onsets as { onsets: Array<{ time: number; rise_db: null }> })
-        .onsets;
-      expect(found.map((x) => x.time)).toEqual([2, 2.5, 3.2]);
+      const found = (
+        res.structured.onsets as { onsets: Array<{ at_seconds: number; rise_db: null }> }
+      ).onsets;
+      expect(found.map((x) => x.at_seconds)).toEqual([2, 2.5, 3.2]);
       expect(found[0]?.rise_db).toBeNull();
     });
   });

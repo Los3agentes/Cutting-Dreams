@@ -1,5 +1,11 @@
 import { join } from 'node:path';
-import { barsBetween, positionAt, scoreEnd, secondsToBeats } from '@cuttingfloor/core';
+import {
+  barsBetween,
+  flatPosition,
+  positionAt,
+  scoreEnd,
+  secondsToBeats,
+} from '@cuttingfloor/core';
 import { type MediaRecord, MUSIC_LIMITS, mediaInfo } from '@cuttingfloor/engine';
 import {
   CfError,
@@ -25,6 +31,24 @@ const SCORE_QA_NOTE = `This cannot be heard from here, but it can be read back w
 /** Where a render's facts are kept with the media it made, so a repeat of the same render has them. */
 const FACTS = 'score-render.json';
 
+type OldPosition = { beats: number; seconds: number; frames?: number };
+
+/** Render facts kept before positions were flat keys ({from, until}, bars' {beats, seconds}). */
+function upgradeFacts(v: Record<string, unknown>): Record<string, unknown> {
+  if (!('from' in v)) return v;
+  const { from, until, bars, ...rest } = v as {
+    from: OldPosition;
+    until: OldPosition;
+    bars: Array<OldPosition & { bar: number }>;
+  };
+  return {
+    ...rest,
+    ...flatPosition('start', from),
+    ...flatPosition('end', until),
+    bars: bars.map(({ bar, ...p }) => ({ bar, ...flatPosition('at', p) })),
+  };
+}
+
 export function registerScoreRenderTools(server: McpServer, deps: ServerDeps): void {
   const rt = deps.runtime;
   const create = mediaCreator(deps);
@@ -33,7 +57,7 @@ export function registerScoreRenderTools(server: McpServer, deps: ServerDeps): v
     'score.render',
     {
       title: 'Render score',
-      description: `Hear a score: render it, or a range of it, to audio media. parts renders only those (the rest silent), to hear one layer or a few on their own. Returns a media_id (usable once complete: for clip.add, media.analyze and media.listen; media.get has its download url) and render: the loudness (integrated LUFS and true peak dBTP), clipped_samples (samples over full scale, cut off in the file for good: above 0 the parts are too loud together, and turning the render down afterwards does not undo it), the part_ids that sounded (after mute, solo and parts), and bars: where each bar starts in beats, seconds and frames. The render stops at until_beats; with tail_db it runs on until the sound falls under that level (notes and reverb ring on after the last beat; up to ${MUSIC_LIMITS.tailSeconds} s more) and returns ends_seconds, when it did. Rendered at the score's sample_rate, stereo, as 24-bit WAV (default) or MP3; never watermarked. The same score and range give the same audio. Long-running: a task, or {job_id, media_id} for job.get.`,
+      description: `Hear a score: render it, or a range of it, to audio media. parts renders only those (the rest silent), to hear one layer or a few on their own. Returns a media_id (usable once complete: for clip.add, media.analyze and media.listen; media.get has its download url) and render: the loudness (integrated LUFS and true peak dBTP), clipped_samples (samples over full scale, cut off in the file for good: above 0 the parts are too loud together, and turning the render down afterwards does not undo it), the part_ids that sounded (after mute, solo and parts), and bars: where each bar starts in beats, seconds and frames. The render stops at end_beats; with tail_db it runs on until the sound falls under that level (notes and reverb ring on after the last beat; up to ${MUSIC_LIMITS.tailSeconds} s more) and returns ends_seconds, when it did. Rendered at the score's sample_rate, stereo, as 24-bit WAV (default) or MP3; never watermarked. The same score and range give the same audio. Long-running: a task, or {job_id, media_id} for job.get.`,
       inputSchema: ScoreRenderInput,
       outputSchema: withJob(ScoreRenderResult),
       annotations: {
@@ -48,20 +72,20 @@ export function registerScoreRenderTools(server: McpServer, deps: ServerDeps): v
       const owner = deps.owner();
       const doc = await rt.scores.get(owner, args.score_id);
       const from =
-        args.from_seconds !== undefined
-          ? secondsToBeats(doc.tempo, args.from_seconds)
-          : (args.from_beats ?? 0);
+        args.start_seconds !== undefined
+          ? secondsToBeats(doc.tempo, args.start_seconds)
+          : (args.start_beats ?? 0);
       const end = scoreEnd(doc);
       const until =
-        args.until_seconds !== undefined
-          ? secondsToBeats(doc.tempo, args.until_seconds)
-          : (args.until_beats ?? end);
-      if (args.until_beats === undefined && args.until_seconds === undefined && end <= 0) {
+        args.end_seconds !== undefined
+          ? secondsToBeats(doc.tempo, args.end_seconds)
+          : (args.end_beats ?? end);
+      if (args.end_beats === undefined && args.end_seconds === undefined && end <= 0) {
         throw new CfError(
           'bad_request',
           'This score has no regions, so it has no end to render to',
           {
-            hint: 'Give until_beats, or place a region with score.add_region first',
+            hint: 'Give end_beats, or place a region with score.add_region first',
           },
         );
       }
@@ -88,7 +112,7 @@ export function registerScoreRenderTools(server: McpServer, deps: ServerDeps): v
             `Media ${record.media_id} has no render facts kept with it`,
           );
         }
-        return ScoreRenderFacts.parse(JSON.parse(text));
+        return ScoreRenderFacts.parse(upgradeFacts(JSON.parse(text)));
       };
       return create(
         ctx,
@@ -109,8 +133,8 @@ export function registerScoreRenderTools(server: McpServer, deps: ServerDeps): v
           const bars = barsBetween(doc, from, until, SCORE_RENDER_BARS + 1);
           facts = {
             score_id: args.score_id,
-            from: positionAt(doc, from),
-            until: positionAt(doc, until),
+            ...flatPosition('start', positionAt(doc, from)),
+            ...flatPosition('end', positionAt(doc, until)),
             length_seconds: sound.render.length_seconds,
             loudness: {
               integrated_lufs: sound.render.loudness.integrated_lufs,
@@ -124,7 +148,9 @@ export function registerScoreRenderTools(server: McpServer, deps: ServerDeps): v
             ...(sound.render.tail_capped !== undefined
               ? { tail_capped: sound.render.tail_capped }
               : {}),
-            bars: bars.slice(0, SCORE_RENDER_BARS),
+            bars: bars
+              .slice(0, SCORE_RENDER_BARS)
+              .map(({ bar, ...p }) => ({ bar, ...flatPosition('at', p) })),
             ...(bars.length > SCORE_RENDER_BARS ? { bars_truncated: true } : {}),
           };
           return sound.file;

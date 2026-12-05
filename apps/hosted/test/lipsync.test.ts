@@ -326,8 +326,10 @@ describe.skipIf(!ffmpeg)('create.lipsync with a stand-in sync. labs', () => {
     const r = await callTool(c, 'create.lipsync', {
       video,
       audio,
-      range: { start_seconds: 1, end_seconds: 3 },
-      audio_range: { start_seconds: 0, end_seconds: 1.5 },
+      start_seconds: 1,
+      end_seconds: 3,
+      audio_start_seconds: 0,
+      audio_end_seconds: 1.5,
     });
     expect(r.isError, JSON.stringify(r)).toBeFalsy();
     const started = r.structuredContent as { job_id: string; media_id: string };
@@ -372,8 +374,10 @@ describe.skipIf(!ffmpeg)('create.lipsync with a stand-in sync. labs', () => {
     const again = await callTool(c, 'create.lipsync', {
       video,
       audio,
-      range: { start_seconds: 1, end_seconds: 3 },
-      audio_range: { start_seconds: 0, end_seconds: 1.5 },
+      start_seconds: 1,
+      end_seconds: 3,
+      audio_start_seconds: 0,
+      audio_end_seconds: 1.5,
     });
     // Made before: the job is already completed, the media in its result.
     const twice = again.structuredContent as {
@@ -406,13 +410,14 @@ describe.skipIf(!ffmpeg)('create.lipsync with a stand-in sync. labs', () => {
       error_code: 'generation_plan_duration_exceeded',
     });
     expect(error.hint).toMatch(/Shorten the input media/);
-    expect(error.hint).toMatch(/range/);
+    expect(error.hint).toMatch(/start_seconds/);
 
     const wrong = await connect({ 'X-Cuttingfloor-Key-Sync': 'sk-wrong' });
     const w = await callTool(wrong, 'create.lipsync', {
       video,
       audio,
-      range: { start_seconds: 0, end_seconds: 1 },
+      start_seconds: 0,
+      end_seconds: 1,
     });
     const refused = await settle(wrong, (w.structuredContent as { job_id: string }).job_id);
     expect(refused.status).toBe('failed');
@@ -432,7 +437,8 @@ describe.skipIf(!ffmpeg)('create.lipsync with a stand-in sync. labs', () => {
     const late = await callTool(c, 'create.lipsync', {
       video: await importUrl(c, 'talk.mp4'),
       audio,
-      range: { start_seconds: 9, end_seconds: 10 },
+      start_seconds: 9,
+      end_seconds: 10,
     });
     expect((late.structuredContent as { code: string; hint: string }).hint).toMatch(/up to 4/);
   }, 60_000);
@@ -449,7 +455,8 @@ describe.skipIf(!ffmpeg)('create.lipsync with a stand-in sync. labs', () => {
     const r = await callTool(c, 'create.lipsync', {
       video,
       audio,
-      range: { start_seconds: 0, end_seconds: 2 },
+      start_seconds: 0,
+      end_seconds: 2,
     });
     expect(r.isError, JSON.stringify(r)).toBeFalsy();
     const done = await settle(c, (r.structuredContent as { job_id: string }).job_id);

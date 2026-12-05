@@ -24,6 +24,7 @@ export const ErrorCode = z.enum([
   'email_unverified',
   'service_unavailable',
   'server_busy',
+  'tools_outdated',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

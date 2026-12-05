@@ -18,6 +18,10 @@ import {
   UnauthorizedError,
 } from '@modelcontextprotocol/client';
 import puppeteer from 'puppeteer-core';
+import { actLikeHost } from './host-client.ts';
+
+// Calls carry the contract key from the tool list, as a host's model sends it.
+actLikeHost();
 
 const base = (process.argv[2] ?? 'https://api.cuttingfloor.ai').replace(/\/$/, '');
 const workosKey = process.env.WORKOS_API_KEY;

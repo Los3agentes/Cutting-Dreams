@@ -32,12 +32,15 @@ import {
   barToBeats,
   beatsToBar,
   beatsToSeconds,
+  type FlatPosition,
+  flatPosition,
   positionAt,
   positionAtSeconds,
 } from './time.ts';
 
 // What tools show of a score (score.get, edit results), the document score.load takes back,
-// and what differs between two scores. Every position is in beats, seconds and (with fps) frames.
+// and what differs between two scores. Every position is in beats, seconds and (with fps) frames,
+// as flat keys under one name (at_beats, at_seconds, at_frames).
 
 type Include = (typeof SCORE_INCLUDES)[number];
 
@@ -55,28 +58,31 @@ export function regionPlace(doc: ScoreDoc, regionId: string): RegionPlace {
   return {
     region_id: region.id,
     part_id: part.id,
-    at: positionAt(doc, region.start),
-    end: positionAt(doc, region.start + length),
+    ...flatPosition('at', positionAt(doc, region.start)),
+    ...flatPosition('end', positionAt(doc, region.start + length)),
     length_beats: tidy(length),
     length_seconds: secondsBetween(doc, region.start, region.start + length),
   };
 }
 
 export function markerView(doc: ScoreDoc, m: StoredMarker): ScoreMarkerView {
-  return 'at_beats' in m
-    ? { marker_id: m.id, name: m.name, given: 'beats', at: positionAt(doc, m.at_beats) }
-    : { marker_id: m.id, name: m.name, given: 'seconds', at: positionAtSeconds(doc, m.at_seconds) };
+  const given = 'at_beats' in m ? 'beats' : 'seconds';
+  const at = 'at_beats' in m ? positionAt(doc, m.at_beats) : positionAtSeconds(doc, m.at_seconds);
+  return { marker_id: m.id, name: m.name, given, ...flatPosition('at', at) };
 }
 
 /** Where each bar starts up to the end of the score (at least bar 1), and how many there are. */
 export function barsOf(doc: ScoreDoc): {
-  bars: ReturnType<typeof barsBetween>;
+  bars: Array<FlatPosition<'at'> & { bar: number }>;
   bars_total: number;
 } {
   const end = Math.max(scoreEnd(doc), 1e-9);
   const last = beatsToBar(doc.meter, end);
   return {
-    bars: barsBetween(doc, 0, end, BARS_LISTED),
+    bars: barsBetween(doc, 0, end, BARS_LISTED).map(({ bar, ...p }) => ({
+      bar,
+      ...flatPosition('at', p),
+    })),
     bars_total: Math.max(1, last.into > 1e-9 ? last.bar : last.bar - 1),
   };
 }
@@ -94,7 +100,7 @@ function pitchesOf(
     }));
   }
   const slices = d.params.slices as
-    | Array<{ note: string | number; from_seconds: number; until_seconds: number }>
+    | Array<{ note: string | number; source_in_seconds: number; source_out_seconds: number }>
     | undefined;
   if (d.name === 'sampler' && slices) {
     return slices
@@ -103,7 +109,7 @@ function pitchesOf(
         return {
           pitch,
           name: pitchName(pitch).name,
-          plays: `${String(d.params.media_id)} from ${s.from_seconds} s until ${s.until_seconds} s`,
+          plays: `${String(d.params.media_id)} from ${s.source_in_seconds} s to ${s.source_out_seconds} s`,
         };
       })
       .sort((a, b) => a.pitch - b.pitch);
@@ -136,8 +142,8 @@ function regionView(doc: ScoreDoc, r: StoredRegion, notes: boolean) {
   const length = regionLength(doc, r);
   const common = {
     region_id: r.id,
-    at: positionAt(doc, r.start),
-    end: positionAt(doc, r.start + length),
+    ...flatPosition('at', positionAt(doc, r.start)),
+    ...flatPosition('end', positionAt(doc, r.start + length)),
     length_beats: tidy(length),
     length_seconds: secondsBetween(doc, r.start, r.start + length),
   };
@@ -146,7 +152,8 @@ function regionView(doc: ScoreDoc, r: StoredRegion, notes: boolean) {
       ...common,
       type: 'audio' as const,
       media_id: r.media_id,
-      source: { from_seconds: r.from, until_seconds: r.until },
+      source_in_seconds: r.from,
+      source_out_seconds: r.until,
       ...(r.fit_beats !== undefined ? { fit_beats: r.fit_beats } : {}),
       gain_db: r.gain_db,
     };
@@ -171,7 +178,7 @@ function regionView(doc: ScoreDoc, r: StoredRegion, notes: boolean) {
               length_seconds: secondsBetween(doc, at, at + n.length),
               velocity: n.velocity,
               sounds: soundsIn(r, n.at),
-              at: positionAt(doc, at),
+              ...flatPosition('score_at', positionAt(doc, at)),
             };
           }),
         }
@@ -196,9 +203,9 @@ export function toScoreView(
     name: doc.name,
     sample_rate: doc.sample_rate,
     ...(doc.fps ? { fps: doc.fps } : {}),
-    length: positionAt(doc, scoreEnd(doc)),
+    ...flatPosition('end', positionAt(doc, scoreEnd(doc))),
     tempo: doc.tempo.map((t) => ({
-      at: positionAt(doc, t.at),
+      ...flatPosition('at', positionAt(doc, t.at)),
       tempo: t.bpm,
       ramp: Boolean(t.ramp),
     })),
@@ -206,7 +213,7 @@ export function toScoreView(
       bar: m.bar,
       beats: m.beats,
       unit: m.unit,
-      at: positionAt(doc, barToBeats(doc.meter, m.bar)),
+      ...flatPosition('at', positionAt(doc, barToBeats(doc.meter, m.bar))),
     })),
     ...(has.has('markers') ? { markers: doc.markers.map((m) => markerView(doc, m)) } : {}),
     ...(partsShown
@@ -238,7 +245,7 @@ export function toScoreView(
           automation: doc.automation.map((l) => ({
             target: l.target,
             points: l.points.map((p) => ({
-              at: positionAt(doc, p.at),
+              ...flatPosition('at', positionAt(doc, p.at)),
               value: p.value,
               curve: p.curve,
             })),
@@ -267,15 +274,15 @@ export function fromScoreView(view: ScoreLoadDoc, resolve: ScoreMediaResolver): 
     sample_rate: view.sample_rate,
     ...(view.fps ? { fps: view.fps } : {}),
     tempo: view.tempo
-      .map((t) => ({ at: t.at.beats, bpm: t.tempo, ...(t.ramp ? { ramp: true } : {}) }))
+      .map((t) => ({ at: t.at_beats, bpm: t.tempo, ...(t.ramp ? { ramp: true } : {}) }))
       .sort((a, b) => a.at - b.at),
     meter: view.meter
       .map((m) => ({ bar: m.bar, beats: m.beats, unit: m.unit }))
       .sort((a, b) => a.bar - b.bar),
     markers: (view.markers ?? []).map((m) =>
       m.given === 'beats'
-        ? { id: m.marker_id, name: m.name, at_beats: m.at.beats }
-        : { id: m.marker_id, name: m.name, at_seconds: m.at.seconds },
+        ? { id: m.marker_id, name: m.name, at_beats: m.at_beats }
+        : { id: m.marker_id, name: m.name, at_seconds: m.at_seconds },
     ),
     parts: [],
     master: {
@@ -289,7 +296,7 @@ export function fromScoreView(view: ScoreLoadDoc, resolve: ScoreMediaResolver): 
     sources: {},
     automation: (view.automation ?? []).map((l) => ({
       target: l.target,
-      points: l.points.map((p) => ({ at: p.at.beats, value: p.value, curve: p.curve })),
+      points: l.points.map((p) => ({ at: p.at_beats, value: p.value, curve: p.curve })),
     })),
     media: {},
     next_id: 1,
@@ -307,10 +314,10 @@ export function fromScoreView(view: ScoreLoadDoc, resolve: ScoreMediaResolver): 
         regions.push({
           id: r.region_id,
           type: 'audio',
-          start: r.at.beats,
+          start: r.at_beats,
           media_id: r.media_id,
-          from: r.source.from_seconds,
-          until: r.source.until_seconds,
+          from: r.source_in_seconds,
+          until: r.source_out_seconds,
           ...(r.fit_beats !== undefined ? { fit_beats: r.fit_beats } : {}),
           gain_db: r.gain_db,
         });
@@ -334,7 +341,7 @@ export function fromScoreView(view: ScoreLoadDoc, resolve: ScoreMediaResolver): 
       regions.push({
         id: r.region_id,
         type: 'notes',
-        start: r.at.beats,
+        start: r.at_beats,
         length: r.length_beats,
         source,
         offset: r.offset_beats,
@@ -461,7 +468,10 @@ export function scoreDiff(a: ScoreDoc, b: ScoreDoc): ScoreChange[] {
     regions(a),
     regions(b),
     (r) => keyed.get(r) ?? json(r),
-    (r) => ({ at: positionAt(b, r.start), end: positionAt(b, r.start + regionLength(b, r)) }),
+    (r) => ({
+      ...flatPosition('at', positionAt(b, r.start)),
+      ...flatPosition('end', positionAt(b, r.start + regionLength(b, r))),
+    }),
   );
   const notes = (d: ScoreDoc) =>
     new Map(

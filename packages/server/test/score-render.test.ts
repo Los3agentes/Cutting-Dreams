@@ -185,18 +185,18 @@ describe('score.render refusals that need no engine', () => {
     const none = await call(client, 'score.render', { score_id: empty.score_id });
     expect(none.isError).toBe(true);
     expect(none.structured).toMatchObject({ code: 'bad_request' });
-    expect(String(none.structured.hint)).toContain('until_beats');
+    expect(String(none.structured.hint)).toContain('end_beats');
     const p = await piece();
     const back = await call(client, 'score.render', {
       score_id: p.score_id,
-      from_beats: 6,
-      until_beats: 2,
+      start_beats: 6,
+      end_beats: 2,
     });
     expect(back.structured).toMatchObject({ code: 'bad_request' });
     const both = await call(client, 'score.render', {
       score_id: p.score_id,
-      from_beats: 0,
-      from_seconds: 0,
+      start_beats: 0,
+      start_seconds: 0,
     });
     expect(both.isError).toBe(true);
   });
@@ -221,8 +221,8 @@ describe.skipIf(!engine)('score.render through the engine', () => {
     expect(full.render.clipped_samples).toBe(0);
     expect(full.render.parts_sounded.sort()).toEqual([p.bass, p.drums].sort());
     expect(full.render.bars).toEqual([
-      { bar: 1, beats: 0, seconds: 0, frames: 0 },
-      { bar: 2, beats: 4, seconds: 2, frames: 60 },
+      { bar: 1, at_beats: 0, at_seconds: 0, at_frames: 0 },
+      { bar: 2, at_beats: 4, at_seconds: 2, at_frames: 60 },
     ]);
     expect(full.render.ends_seconds).toBeUndefined();
     const again = await render({ score_id: p.score_id });
@@ -241,8 +241,8 @@ describe.skipIf(!engine)('score.render through the engine', () => {
     expect(tail.render.ends_seconds).toBeGreaterThan(4);
     expect(tail.render.length_seconds).toBeGreaterThan(4);
     expect(tail.render.length_seconds).toBeCloseTo(tail.render.ends_seconds as number, 1);
-    const mp3 = await render({ score_id: p.score_id, format: 'mp3', from_seconds: 2 });
-    expect(mp3.render.from).toMatchObject({ beats: 4, seconds: 2, frames: 60 });
+    const mp3 = await render({ score_id: p.score_id, format: 'mp3', start_seconds: 2 });
+    expect(mp3.render).toMatchObject({ start_beats: 4, start_seconds: 2, start_frames: 60 });
     expect(mp3.render.length_seconds).toBeCloseTo(2, 1);
     const info = await ok<{ probe?: { format?: string } }>(client, 'media.get', {
       media_id: mp3.media_id,

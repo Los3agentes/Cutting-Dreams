@@ -2,7 +2,7 @@ import * as z from 'zod/v4';
 import { JobId, ScoreId } from './ids.ts';
 import { NativeView } from './native-view.ts';
 import { PitchInput } from './score.ts';
-import { RegionPlace, ScorePosition } from './score-tools.ts';
+import { RegionPlace, scorePosition } from './score-tools.ts';
 
 // score.record and the two calls a view or a phone app plays a take through (POST
 // /v1/record.session, POST /v1/record.take: contract v1.1, plans/music/mobile-native-record.md).
@@ -47,8 +47,8 @@ export const ScoreRecordInput = z.object({
   score_id: ScoreId.describe('The score to play under them'),
   part_id: z.string().describe('The part the take goes on; its instrument is what the pads play'),
   input: RecordInputKind.describe('What they perform with'),
-  from_beats: atBeats.default(0).describe('Start of the loop. Default 0'),
-  until_beats: atBeats
+  start_beats: atBeats.default(0).describe('Start of the loop. Default 0'),
+  end_beats: atBeats
     .optional()
     .describe("End of the loop. Default the score's end; required in a score with no regions"),
   click: z.boolean().default(false).describe('true plays a click on each beat under them'),
@@ -92,8 +92,8 @@ const Pad = z.object({
 });
 
 const LoopRange = z.object({
-  from: ScorePosition.describe('Where the loop starts in the score'),
-  until: ScorePosition.describe('Where it ends'),
+  ...scorePosition('start', 'Where the loop starts'),
+  ...scorePosition('end', 'Where it ends'),
   length_beats: z.number(),
   length_seconds: z.number().describe('At the score’s tempo (speed 1)'),
 });
@@ -229,7 +229,7 @@ const TakeTap = z.object({
   pitch: z.number(),
   pass: z.number().int(),
   at_seconds: z.number().describe('As sent: seconds into that pass of the loop at speed'),
-  at: ScorePosition.describe('Where it sits in the score'),
+  ...scorePosition('score_at', 'Where it sits in the score'),
   velocity: z.number().int(),
   velocity_measured: z
     .boolean()
@@ -249,7 +249,16 @@ export const ScoreRecordTake = z.object({
   note_ids: z.array(z.string()).optional().describe('Pads: one note per tap, in the order sent'),
   taps: z.array(TakeTap).optional().describe('Pads: every tap, where it was played'),
   outside: z
-    .array(TakeTap.pick({ note_id: true, pass: true, at_seconds: true, at: true }))
+    .array(
+      TakeTap.pick({
+        note_id: true,
+        pass: true,
+        at_seconds: true,
+        score_at_beats: true,
+        score_at_seconds: true,
+        score_at_frames: true,
+      }),
+    )
     .optional()
     .describe(
       'Pads: taps outside the region (on a later pass, or before the loop starts), where each was played',
@@ -271,12 +280,13 @@ export const ScoreRecordTake = z.object({
     ),
   recording: z
     .object({
-      at: ScorePosition.describe('Where its first sample sits in the score'),
-      end: ScorePosition.describe('Where its last sample ends'),
-      seconds: z.number(),
-      outside_seconds: z
-        .object({ before: z.number(), after: z.number() })
-        .describe('Seconds of it outside the region, before and after: kept, silent until widened'),
+      ...scorePosition('at', 'Where its first sample sits'),
+      ...scorePosition('end', 'Where its last sample ends'),
+      duration_seconds: z.number(),
+      outside_before_seconds: z
+        .number()
+        .describe('Seconds of it before the region: kept, silent until widened'),
+      outside_after_seconds: z.number().describe('Seconds of it after the region'),
     })
     .optional(),
   fit_beats: z

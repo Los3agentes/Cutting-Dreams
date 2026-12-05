@@ -2,7 +2,13 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { copyFile, link, mkdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type OutputRecord, ticksPerFrame, toView } from '@cuttingfloor/core';
+import {
+  frameAt,
+  frameSeconds,
+  type OutputRecord,
+  ticksPerFrame,
+  toView,
+} from '@cuttingfloor/core';
 import {
   exportTimeline,
   fingerprint,
@@ -10,7 +16,6 @@ import {
   lengthFrames,
   mayBeTransparent,
   notReady,
-  qaCheck,
   renderMediaFrames,
   resolvePreset,
 } from '@cuttingfloor/engine';
@@ -32,8 +37,6 @@ import {
   JobView,
   KEEP_MS,
   KEEP_THEN,
-  QaCheckInput,
-  QaCheckResult,
   RenderFramesInput,
   RenderFramesResult,
   span,
@@ -48,6 +51,7 @@ import {
   addPasses,
   assertOnline,
   framesUri,
+  pairedSpan,
   sourceMap,
   sourcesFor,
   timelineImage,
@@ -67,7 +71,6 @@ import type { ServerDeps } from '../server.ts';
 import { QA_SKILL, QA_SKILL_NOTE } from './skills.ts';
 
 /** QA on a timeline this short answers inline; longer ones become a job. */
-const QA_INLINE_SECONDS = 20;
 
 export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
   const rt = deps.runtime;
@@ -83,7 +86,7 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
     {
       title: 'Render frames',
       description:
-        'Look at a timeline (or a media file): up to 16 frames as one contact-sheet image (layout grid) or one image each (single). Media frames are numbered at the media frame rate; a picture that can be see-through (alpha or a palette) is shown over a light checkerboard, so transparency shows as checks and a background baked into the file as itself. size full: up to 4 frames at the sequence (or media) size from the original media, for thumbnails and stills to keep. format webp (default), png or jpeg, with quality for webp and jpeg. Each image comes inline and with a signed download url.',
+        'Look at a timeline (or a media file): up to 16 frames as one contact-sheet image (layout grid) or one image each (single). Times are timeline seconds, or media seconds for a media, each showing the nearest frame (the result gives its time); a picture that can be see-through (alpha or a palette) is shown over a light checkerboard, so transparency shows as checks and a background baked into the file as itself. size full: up to 4 frames at the sequence (or media) size from the original media, for thumbnails and stills to keep. format webp (default), png or jpeg, with quality for webp and jpeg. Each image comes inline and with a signed download url.',
       inputSchema: RenderFramesInput,
       outputSchema: RenderFramesResult,
       annotations: { ...readOnly, title: 'Render frames' },
@@ -92,12 +95,18 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
       const owner = deps.owner();
       const signal = (ctx as { mcpReq?: { signal?: AbortSignal } }).mcpReq?.signal;
       const mime = `image/${args.format}`;
-      const groups = args.layout === 'grid' ? [args.frames] : args.frames.map((f) => [f]);
+      const groupsOf = (frames: number[]) =>
+        args.layout === 'grid' ? [frames] : frames.map((f) => [f]);
       const images: z.infer<typeof RenderFramesResult>['images'] = [];
       const content: CallToolResult['content'] = [];
       const quality = args.format === 'png' ? undefined : args.quality;
       /** The image inline, and kept under outputs/ for its signed link. */
-      const add = async (uri: string, frames: number[], data: Buffer) => {
+      const add = async (
+        uri: string,
+        frames: number[],
+        data: Buffer,
+        fps: { num: number; den: number },
+      ) => {
         content.push({ type: 'image', data: data.toString('base64'), mimeType: mime });
         const key = `${uri}\0${args.size}\0${args.long_edge}\0${quality ?? ''}`;
         const dir = `f_${createHash('sha256').update(key).digest('hex').slice(0, 26)}`;
@@ -106,7 +115,7 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
         const { url, expiresAt } = await rt.signOutput(owner, dir, name);
         images.push({
           uri,
-          frames,
+          at_seconds: frames.map((f) => frameSeconds(f, fps)),
           url,
           expires_at: expiresAt,
           mime_type: mime,
@@ -115,7 +124,8 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
       };
       if (args.timeline_id) {
         const doc = await rt.timelines.get(owner, args.timeline_id);
-        for (const frames of groups) {
+        const fps = doc.sequence.fps;
+        for (const frames of groupsOf(args.at_seconds.map((s) => frameAt(s, fps)))) {
           const data = await timelineImage(rt, owner, args.timeline_id, doc, frames, {
             longEdge: args.long_edge,
             full: args.size === 'full',
@@ -123,7 +133,12 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
             ...(quality ? { quality } : {}),
             ...(signal ? { signal } : {}),
           });
-          await add(framesUri('timeline', args.timeline_id, frames, args.format), frames, data);
+          await add(
+            framesUri('timeline', args.timeline_id, frames, args.format),
+            frames,
+            data,
+            fps,
+          );
         }
       } else if (args.media_id) {
         const record = await rt.media.get(owner, args.media_id);
@@ -136,7 +151,9 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
         const full = args.size === 'full';
         const file = await rt.media.sourceFile(record, full ? 'export' : 'preview');
         const v = record.probe.video;
-        const rendered = await renderMediaFrames(file, fps, args.frames, {
+        const asked = args.at_seconds.map((s) => frameAt(s, fps));
+        const groups = groupsOf(asked);
+        const rendered = await renderMediaFrames(file, fps, asked, {
           longEdge: full ? Math.max(v.width ?? 0, v.height ?? 0) || args.long_edge : args.long_edge,
           format: args.format,
           ...(quality ? { quality } : {}),
@@ -146,7 +163,7 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
         });
         for (const [i, data] of rendered.entries()) {
           const frames = groups[i] ?? [];
-          await add(framesUri('media', args.media_id, frames, args.format), frames, data);
+          await add(framesUri('media', args.media_id, frames, args.format), frames, data, fps);
         }
       }
       return ok({ images }, content);
@@ -166,7 +183,7 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
             ]
           : []),
         'The server keeps the file 7 days, as a working copy: when the user has a finished piece to keep, offer to save it from the url where they keep their files, and media.import it to use it again.',
-        `Before a copy goes to the user to review, check it against their request with the QA skill (skills.get {slug: "${QA_SKILL}"}); qa.check measures the timeline (gaps, frames, loudness) before you export. sha256 and fingerprint tell two renders apart without downloading them (fingerprint matches media.get of the file once imported).`,
+        `Before a copy goes to the user to review, check it against their request with the QA skill (skills.get {slug: "${QA_SKILL}"}); media.analyze on the timeline measures the edit as it plays before you export. frames are counted in the file. sha256 and fingerprint tell two renders apart without downloading them (fingerprint matches media.get of the file once imported).`,
       ].join(' '),
       inputSchema: ExportVideoInput,
       outputSchema: withJob(ExportResult),
@@ -194,6 +211,8 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
         throw new CfError('bad_request', 'The timeline is empty', {
           hint: 'Add clips with clip.add first',
         });
+      const span = pairedSpan(args.start_seconds, args.end_seconds);
+      const range = framesOf(span, doc.sequence.fps);
       // Copies some clips play (cleaned sound, in-between frames) are made inside the job.
       const { sources, offline } = await sourcesFor(rt, owner, doc, 'export', true, false);
       assertOnline(offline);
@@ -232,11 +251,14 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
         meta: {
           timeline_id: args.timeline_id,
           preset: args.preset,
-          ...(args.range
-            ? { range_start: String(args.range.start), range_end: String(args.range.end) }
+          ...(span
+            ? {
+                range_start_seconds: String(span.start_seconds),
+                range_end_seconds: String(span.end_seconds),
+              }
             : {}),
           // Kept with the job, so it outlives the timeline (24 h) for as long as the file lives.
-          sources: JSON.stringify(sourceMap(toView(args.timeline_id, doc), args.range)),
+          sources: JSON.stringify(sourceMap(toView(args.timeline_id, doc), span)),
         },
         statusMessage: 'starting',
         ...(args.idempotency_key ? { idempotencyKey: args.idempotency_key } : {}),
@@ -259,7 +281,7 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
           });
           const started = Date.now();
           const { frames, width, height } = await exportTimeline(doc, args.preset, sources, out, {
-            ...(args.range ? { range: args.range } : {}),
+            ...(range ? { range } : {}),
             ...(args.overrides ? { overrides: args.overrides } : {}),
             signal,
             onProgress: (f) => {
@@ -272,7 +294,7 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
             },
           });
           const rate = doc.sequence.fps.num / doc.sequence.fps.den;
-          const span = args.range ? args.range.end - args.range.start : lengthFrames(doc);
+          const span = range ? range.end - range.start : lengthFrames(doc);
           // The file's identity: its SHA-256, and the fingerprint media.import gives it.
           const sha256 = await new Promise<string>((resolve, reject) => {
             const hash = createHash('sha256');
@@ -320,96 +342,12 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
         {
           ...admit,
           work:
-            ((args.range ? args.range.end - args.range.start : lengthFrames(doc)) *
-              doc.sequence.fps.den) /
+            ((range ? range.end - range.start : lengthFrames(doc)) * doc.sequence.fps.den) /
             doc.sequence.fps.num,
           kept: 'Copies of clips it had finished making (cleaned sound, in-between frames, fills) are kept and reused, so the new job starts from them',
         },
       );
       return withWarning(jobReply(job, ctx), renamed);
-    }),
-  );
-
-  server.registerTool(
-    'qa.check',
-    {
-      title: 'QA check',
-      description: `Measure the rendered timeline: gaps in the picture, offline media, rendered against expected frame count, integrated loudness (LUFS) and true peak (dBTP), plus black and silent stretches when you give their settings. With speech {min_probability}, every cut is listed with speech facts: the speech probability of the mix just before and after it (Silero VAD), the seconds without speech each side, and, per clip edge, the transcript word it cuts through and how much of that word is lost (from the media's transcript, when it has one). Facts only, no verdicts. A timeline up to ${QA_INLINE_SECONDS} s is checked within the call (which waits its turn for a render when the server is busy) and answers as a completed job, the report in result; longer ones return a task or job.`,
-      inputSchema: QaCheckInput,
-      outputSchema: withJob(QaCheckResult),
-      // A long timeline queues a job, which counts as a write.
-      annotations: { ...readOnly, readOnlyHint: false, title: 'QA check' },
-    },
-    guard(async (args, ctx) => {
-      const owner = deps.owner();
-      const doc = await rt.timelines.get(owner, args.timeline_id);
-      const run = async ({ signal, progress }: JobContext) => {
-        const { sources, offline } = await sourcesFor(rt, owner, doc, 'preview');
-        // Cut facts name the transcript words clip edges cut through, from each media's own.
-        const words = new Map<
-          string,
-          Array<{ text: string; start: number; end: number; confidence: number }>
-        >();
-        if (args.speech) {
-          const ids = new Set(
-            doc.tracks.flatMap((t) =>
-              t.clips.flatMap((c) => (c.type === 'media' ? [c.media_id] : [])),
-            ),
-          );
-          for (const id of ids) {
-            const record = await rt.media.find(owner, id).catch(() => undefined);
-            const list = record?.analyses?.transcript?.words;
-            if (list?.length) words.set(id, list);
-          }
-        }
-        const report = await qaCheck(doc, sources, offline, {
-          ...(args.speech
-            ? { speech: { minProbability: args.speech.min_probability, words } }
-            : {}),
-          ...(args.range ? { range: args.range } : {}),
-          ...(args.black
-            ? {
-                black: {
-                  pixelThreshold: args.black.pixel_threshold,
-                  pictureShare: args.black.picture_share,
-                  minSeconds: args.black.min_seconds,
-                },
-              }
-            : {}),
-          ...(args.silence
-            ? {
-                silence: {
-                  thresholdDb: args.silence.threshold_db,
-                  minSeconds: args.silence.min_seconds,
-                },
-              }
-            : {}),
-          signal,
-          onProgress: (f) => progress(f, `checking ${Math.round(f * 100)}%`),
-        });
-        return ok(report, [{ type: 'text', text: QA_SKILL_NOTE }]);
-      };
-      const seconds = (lengthFrames(doc) * ticksPerFrame(doc.sequence.fps)) / 705_600_000;
-      if (seconds <= QA_INLINE_SECONDS) {
-        const signal =
-          (ctx as { mcpReq?: { signal?: AbortSignal } }).mcpReq?.signal ??
-          new AbortController().signal;
-        return doneReply(
-          rt.jobs.store,
-          { owner, tool: 'qa.check', meta: { timeline_id: args.timeline_id } },
-          await run(inlineJobContext(signal)),
-          ctx,
-        );
-      }
-      const admit = await admitJob(deps.limits);
-      const job = await rt.jobs.store.create({
-        owner,
-        tool: 'qa.check',
-        meta: { timeline_id: args.timeline_id },
-        statusMessage: 'starting',
-      });
-      rt.jobs.start(job, run as never, { ...admit, work: seconds });
-      return jobReply(job, ctx);
     }),
   );
 
@@ -468,7 +406,7 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
     {
       title: 'Get job',
       description:
-        'Status, progress and, once completed, the result of long-running calls (media.import, media.analyze, create.*, export.video, qa.check). Same record as tasks/get. status_message says what it is doing, or where it stands in the queue; for names the media or timeline. wait_seconds (up to 50) answers when any job asked for finishes, fails or is cancelled, or when the wait runs out (then with its progress), so one call waits instead of many polls. seconds_left and starts_in_seconds come only when progress so far allows. job_ids reads many and answers {jobs, not_found}, each result in brief (result_summary: lists cut to their first items, with what was cut) unless result is full; result summary does the same for one job. A job whose progress stops for minutes ends with a stalled error, freeing its slot.',
+        'Status, progress and, once completed, the result of long-running calls (media.import, media.analyze, create.*, export.video). Same record as tasks/get. status_message says what it is doing, or where it stands in the queue; for names the media or timeline. wait_seconds (up to 50) answers when any job asked for finishes, fails or is cancelled, or when the wait runs out (then with its progress), so one call waits instead of many polls. seconds_left and starts_in_seconds come only when progress so far allows. job_ids reads many and answers {jobs, not_found}, each result in brief (result_summary: lists cut to their first items, with what was cut) unless result is full; result summary does the same for one job. A job whose progress stops for minutes ends with a stalled error, freeing its slot.',
       inputSchema: JobGetInput,
       outputSchema: JobGetResult,
       annotations: { ...readOnly, title: 'Get job' },
@@ -714,4 +652,21 @@ function withWarning(reply: CallToolResult, renamed: OldPreset | undefined): Cal
       c.type === 'text' && c.text === text ? { type: 'text', text: JSON.stringify(next) } : c,
     ),
   };
+}
+
+/** A range in timeline seconds as the sequence's frames; refused when it holds no frame. */
+function framesOf(
+  range: { start_seconds: number; end_seconds: number } | undefined,
+  fps: { num: number; den: number },
+): { start: number; end: number } | undefined {
+  if (!range) return undefined;
+  const start = frameAt(range.start_seconds, fps);
+  const end = frameAt(range.end_seconds, fps);
+  if (end <= start) {
+    throw new CfError(
+      'bad_request',
+      `${range.start_seconds}–${range.end_seconds} s holds no frame of this sequence (one is ${frameSeconds(1, fps)} s)`,
+    );
+  }
+  return { start, end };
 }

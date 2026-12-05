@@ -1,4 +1,4 @@
-import { ticksPerFrame } from '@cuttingfloor/core';
+import { ticksPerFrame, ticksToShownSeconds } from '@cuttingfloor/core';
 import { clipPlacements, type MediaLibrary } from '@cuttingfloor/engine';
 import type { StoredClip, TimelineDoc } from '@cuttingfloor/schema';
 import type { Runtime } from './runtime.ts';
@@ -44,7 +44,16 @@ export async function placementsFor(
         src = { width: p.width, height: p.height, alpha: p.alpha };
       }
       const n = Math.max(1, Math.round(c.duration / tpf));
-      out.push({ clip_id: c.id, ...clipPlacements(c, tpf, n, src, frame) });
+      const { frames, complete } = clipPlacements(c, tpf, n, src, frame);
+      // The engine counts frames from the clip start; the result gives their time.
+      out.push({
+        clip_id: c.id,
+        frames: frames.map(({ frame: f, ...at }) => ({
+          at_seconds: ticksToShownSeconds(f * tpf),
+          ...at,
+        })),
+        complete,
+      });
     }
   }
   return out;

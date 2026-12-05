@@ -80,8 +80,8 @@ export const HOME_SESSION: SessionData = {
     },
     {
       kind: 'call',
-      fn: 'qa.check',
-      args: '{ timeline_id: "tl_06" }',
+      fn: 'media.analyze',
+      args: '{ timeline_id: "tl_06", kind: "picture" }',
       ret: 'no gaps, no black frames, sync ok',
       effect: { type: 'qa', checks: ['no gaps', 'no black frames', 'sync ok'] },
     },

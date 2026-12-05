@@ -19,8 +19,8 @@ describe('sound frames', () => {
   it('turns runs of frames at or above the cut-off into spans with their peak', () => {
     const s = scores([[0.1], [0.6], [0.9], [0.55], [0.2], [0.7]], 10);
     expect(soundSpans(s, 0, 0.5)).toEqual([
-      { start: 10.04, end: 10.16, peak_seconds: 10.1, peak_probability: 0.9 },
-      { start: 10.2, end: 10.24, peak_seconds: 10.22, peak_probability: 0.7 },
+      { start_seconds: 10.04, end_seconds: 10.16, peak_seconds: 10.1, peak_probability: 0.9 },
+      { start_seconds: 10.2, end_seconds: 10.24, peak_seconds: 10.22, peak_probability: 0.7 },
     ]);
     expect(soundSpans(s, 0, 0.95)).toEqual([]);
     expect(peakOf(s, 0)).toBeCloseTo(0.9, 2);

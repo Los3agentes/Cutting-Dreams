@@ -54,11 +54,14 @@ export interface MediaRecord {
         job: string;
         timeline_id?: string;
         preset?: string;
-        range?: { start: number; end: number };
+        /** Timeline seconds exported; a record from before seconds has {start, end} frames. */
+        range?: { start_seconds: number; end_seconds: number } | { start: number; end: number };
         /** Where each stretch of the render comes from (see MediaOrigin.sources). */
         sources?: NonNullable<MediaOrigin['sources']>;
       }
     | { created: string; recipe: string; job_id?: string; from?: string[] }
+    | { still_seconds: number; media_id?: string; timeline_id?: string }
+    /** A still recorded before seconds: the frame number. */
     | { still: number; media_id?: string; timeline_id?: string };
   /**
    * The original: the blob the server holds (a downloaded, sent or created file), or, for a path
@@ -478,7 +481,7 @@ export class MediaLibrary {
     const analyses: NonNullable<MediaRecord['analyses']> = {};
     const runs: LookRun[] = [];
     for (const name of names) {
-      const value = (await kept.get(name)) as never;
+      const value = upgradeAnalysis(name, await kept.get(name)) as never;
       if (!value) continue;
       if (name.startsWith('look-')) runs.push(value);
       else analyses[name as Exclude<StoredAnalysis, 'look'>] = value;
@@ -648,9 +651,11 @@ export class MediaLibrary {
               ? source.job
               : 'upload' in source
                 ? source.upload
-                : 'still' in source
-                  ? `${source.timeline_id ?? source.media_id}-frame-${source.still}.png`
-                  : source.created),
+                : 'still_seconds' in source
+                  ? `${source.timeline_id ?? source.media_id}-${source.still_seconds}s.png`
+                  : 'still' in source
+                    ? `${source.timeline_id ?? source.media_id}-frame-${source.still}.png`
+                    : source.created),
       status: 'importing',
       source,
       file: null,
@@ -1072,14 +1077,17 @@ export function mediaOrigin(record: MediaRecord): MediaOrigin {
       job_id: s.job,
       ...(s.timeline_id ? { timeline_id: s.timeline_id } : {}),
       ...(s.preset ? { preset: s.preset } : {}),
-      ...(s.range ? { range: s.range } : {}),
-      ...(s.sources ? { sources: s.sources } : {}),
+      // Records made before times were seconds keep frame numbers, which are left out.
+      ...(s.range && 'start_seconds' in s.range
+        ? { start_seconds: s.range.start_seconds, end_seconds: s.range.end_seconds }
+        : {}),
+      ...(s.sources?.every((x) => 'start_seconds' in x) ? { sources: s.sources } : {}),
     };
   }
-  if ('still' in s) {
+  if ('still_seconds' in s || 'still' in s) {
     return {
       from: 'still',
-      frame: s.still,
+      ...('still_seconds' in s ? { at_seconds: s.still_seconds } : {}),
       ...(s.media_id ? { media_id: s.media_id } : {}),
       ...(s.timeline_id ? { timeline_id: s.timeline_id } : {}),
     };
@@ -1139,7 +1147,7 @@ export function mediaInfo(
               },
             }
           : {}),
-        ...(a.beats ? { beats: { bpm: a.beats.bpm, beats: a.beats.beats.length } } : {}),
+        ...(a.beats ? { beats: { bpm: a.beats.bpm, beats: a.beats.beat_seconds.length } } : {}),
         ...(a.faces
           ? {
               faces: {
@@ -1187,8 +1195,8 @@ export function mediaInfo(
         ...(a.picture
           ? {
               picture: {
-                frames: a.picture.columns.time?.length ?? 0,
-                from: a.picture.from,
+                frames: a.picture.columns.at_seconds?.length ?? 0,
+                start_seconds: a.picture.start_seconds,
               },
             }
           : {}),
@@ -1553,6 +1561,53 @@ async function analyse(
     loudness_lufs: loudness !== null && loudness >= -70 ? loudness : null,
     channels: parseChannelLevels(stderr),
   };
+}
+
+/** Moves `from` keys to their new names in each object, where the new name is not taken. */
+function renameKeys(list: unknown, names: Record<string, string>): void {
+  for (const o of Array.isArray(list) ? list : [list]) {
+    if (!o || typeof o !== 'object') continue;
+    const rec = o as Record<string, unknown>;
+    for (const [from, to] of Object.entries(names)) {
+      if (from in rec && !(to in rec)) {
+        rec[to] = rec[from];
+        delete rec[from];
+      }
+    }
+  }
+}
+
+/**
+ * An analysis as stored before every time key carried its unit (start, end, from, until, time),
+ * with today's names. Analyses are kept 7 days after last use, so this goes once none are left.
+ */
+export function upgradeAnalysis(name: string, value: unknown): unknown {
+  if (!value || typeof value !== 'object') return value;
+  const v = value as Record<string, unknown>;
+  const span = { start: 'start_seconds', end: 'end_seconds' };
+  const range = { from: 'start_seconds', until: 'end_seconds' };
+  const at = { time: 'at_seconds' };
+  const frames = (o: Record<string, unknown>) => renameKeys(o.frames, at);
+  if (name.startsWith('look-')) frames(v);
+  else if (name === 'transcript' || name === 'speakers') {
+    renameKeys(v, range);
+    renameKeys(v.words ?? v.turns, span);
+  } else if (name === 'beats') {
+    renameKeys(v, { beats: 'beat_seconds', downbeats: 'downbeat_seconds' });
+    renameKeys(v.bar_candidates, { seconds: 'at_seconds' });
+  } else if (name === 'faces' || name === 'colour') frames(v);
+  else if (name === 'speech') renameKeys(v, range);
+  else if (name === 'sounds' && v.spans && typeof v.spans === 'object') {
+    for (const list of Object.values(v.spans)) renameKeys(list, span);
+  } else if (name === 'voice') {
+    renameKeys(v, range);
+    renameKeys(v.summary, { seconds: 'duration_seconds' });
+    frames(v);
+  } else if (name === 'picture') {
+    renameKeys(v, range);
+    renameKeys(v.columns, at);
+  }
+  return value;
 }
 
 /** The name a URL import starts with: the last part of its path. */

@@ -10,6 +10,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { actLikeHost } from './host-client.ts';
+
+// Calls carry the contract key from the tool list, as a host's model sends it.
+actLikeHost();
 
 const image = process.argv[2] ?? 'ghcr.io/mvp2o-ai/cuttingfloor:latest';
 const name = `cuttingfloor-smoke-${process.pid}`;
@@ -149,8 +153,9 @@ try {
           track_id: { $ref: 'ops[0].track_id' },
           media_id: sample.media_id,
           av: 'video',
-          at_frame: 0,
-          source: { in: 0, out: 100 },
+          at_seconds: 0,
+          source_in_seconds: 0,
+          source_out_seconds: 4,
         },
       },
       {
@@ -166,7 +171,7 @@ try {
       },
       {
         tool: 'clip.set_animation',
-        args: { clip_id: { $ref: 'ops[1].clip_id' }, in: { name: 'pop', duration_frames: 12 } },
+        args: { clip_id: { $ref: 'ops[1].clip_id' }, in: { name: 'pop', duration_seconds: 0.5 } },
       },
     ],
   });

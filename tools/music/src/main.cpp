@@ -480,13 +480,13 @@ struct Loader
                 const auto file = d.str ("file");
                 auto a = files.load (file, d.path + ".params.file");
                 const double length = (double) a->frames() / a->rate;
-                const double from = d.numbers.at ("from_seconds").value;
-                if (from >= length) fail (d.path + ".params.from_seconds", fmt (from) + " s is past the end of the file (" + fmt (length) + " s)");
-                if (d.numbers.count ("until_seconds"))
+                const double from = d.numbers.at ("source_in_seconds").value;
+                if (from >= length) fail (d.path + ".params.source_in_seconds", fmt (from) + " s is past the end of the file (" + fmt (length) + " s)");
+                if (d.numbers.count ("source_out_seconds"))
                 {
-                    const double until = d.numbers.at ("until_seconds").value;
-                    if (until <= from) fail (d.path + ".params.until_seconds", "must be after from_seconds");
-                    if (until > length + 1.0 / a->rate) fail (d.path + ".params.until_seconds", fmt (until) + " s is past the end of the file (" + fmt (length) + " s)");
+                    const double until = d.numbers.at ("source_out_seconds").value;
+                    if (until <= from) fail (d.path + ".params.source_out_seconds", "must be after source_in_seconds");
+                    if (until > length + 1.0 / a->rate) fail (d.path + ".params.source_out_seconds", fmt (until) + " s is past the end of the file (" + fmt (length) + " s)");
                 }
                 if ((bool) d.params["loop"] && (bool) d.params["one_shot"]) fail (d.path + ".params", "loop and one_shot cannot both be true");
                 const auto& slices = d.params["slices"];
@@ -496,9 +496,9 @@ struct Loader
                     for (int i = 0; i < slices.size(); ++i)
                     {
                         const auto sp = d.path + ".params.slices[" + std::to_string (i) + "]";
-                        const double a0 = slices[i]["from_seconds"], b0 = slices[i]["until_seconds"];
-                        if (b0 <= a0) fail (sp + ".until_seconds", "must be after from_seconds");
-                        if (b0 > length + 1.0 / a->rate) fail (sp + ".until_seconds", fmt (b0) + " s is past the end of the file (" + fmt (length) + " s)");
+                        const double a0 = slices[i]["source_in_seconds"], b0 = slices[i]["source_out_seconds"];
+                        if (b0 <= a0) fail (sp + ".source_out_seconds", "must be after source_in_seconds");
+                        if (b0 > length + 1.0 / a->rate) fail (sp + ".source_out_seconds", fmt (b0) + " s is past the end of the file (" + fmt (length) + " s)");
                         if (! notes.insert ((double) slices[i]["note"]).second) fail (sp + ".note", "two slices on one note");
                     }
                 }
@@ -631,8 +631,8 @@ std::unique_ptr<Processor> makeDevice (const Device& d, const TrackDef* track, c
                     z.audio = a;
                     z.exact = true;
                     z.root = (double) slices[i]["note"];
-                    z.from = (int64_t) std::llround ((double) slices[i]["from_seconds"] * a->rate);
-                    z.until = std::min (a->frames(), (int64_t) std::llround ((double) slices[i]["until_seconds"] * a->rate));
+                    z.from = (int64_t) std::llround ((double) slices[i]["source_in_seconds"] * a->rate);
+                    z.until = std::min (a->frames(), (int64_t) std::llround ((double) slices[i]["source_out_seconds"] * a->rate));
                     s->zones.push_back (z);
                 }
             }
@@ -642,8 +642,8 @@ std::unique_ptr<Processor> makeDevice (const Device& d, const TrackDef* track, c
                 z.audio = a;
                 z.root = d.numbers.at ("root_note").value;
                 z.lo = -1e9; z.hi = 1e9;
-                z.from = (int64_t) std::llround (d.numbers.at ("from_seconds").value * a->rate);
-                z.until = d.numbers.count ("until_seconds") ? std::min (a->frames(), (int64_t) std::llround (d.numbers.at ("until_seconds").value * a->rate)) : a->frames();
+                z.from = (int64_t) std::llround (d.numbers.at ("source_in_seconds").value * a->rate);
+                z.until = d.numbers.count ("source_out_seconds") ? std::min (a->frames(), (int64_t) std::llround (d.numbers.at ("source_out_seconds").value * a->rate)) : a->frames();
                 if ((bool) d.params["loop"]) { z.loopFrom = z.from; z.loopUntil = z.until; }
                 s->zones.push_back (z);
             }

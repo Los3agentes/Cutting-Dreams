@@ -42,7 +42,7 @@ export const EaseName = z
 const MAX_KEYFRAMES = 1000;
 
 /**
- * An animatable number at the tool interface: a constant, keyframes in clip frames, or null to
+ * An animatable number at the tool interface: a constant, keyframes in clip seconds, or null to
  * reset. Limits are checked at run time rather than spelled out in the JSON schema, since this
  * shape repeats in every animatable field of every tool definition.
  */
@@ -55,11 +55,9 @@ export function animatable(min: number, max: number) {
       keyframes: z
         .array(
           z.object({
-            frame: z
-              .number()
-              .refine((f) => Number.isInteger(f) && f >= -1_000_000 && f <= 100_000_000, {
-                message: 'must be a whole frame number',
-              }),
+            at_seconds: z.number().refine((s) => s >= -100_000 && s <= 100_000, {
+              message: 'must be seconds from the clip start, -100000 to 100000',
+            }),
             value: z.number().refine(inRange, { message }),
             ease: EaseName.optional(),
           }),
@@ -83,7 +81,7 @@ export const AnimatableValue = z
       keyframes: z
         .array(
           z.object({
-            frame: z.number().int().min(-1_000_000).max(100_000_000),
+            at_seconds: z.number().min(-100_000).max(100_000),
             value: z.number(),
             ease: EaseName.optional(),
           }),
@@ -91,7 +89,7 @@ export const AnimatableValue = z
         .min(1)
         .max(MAX_KEYFRAMES)
         .describe(
-          'frame is from the clip start; ease shapes the move from this keyframe to the next (default linear; hold waits, then jumps)',
+          'at_seconds is from the clip start, landing on the nearest frame; ease shapes the move from this keyframe to the next (default linear; hold waits, then jumps)',
         ),
     }),
     z.null(),
@@ -111,7 +109,7 @@ export const StoredAnimatable = z.union([
 export type StoredAnimatable = z.infer<typeof StoredAnimatable>;
 export type Animatable =
   | number
-  | { keyframes: Array<{ frame: number; value: number; ease?: Ease | undefined }> };
+  | { keyframes: Array<{ at_seconds: number; value: number; ease?: Ease | undefined }> };
 
 export const Fit = z
   .enum(['contain', 'cover', 'fill', 'none'])

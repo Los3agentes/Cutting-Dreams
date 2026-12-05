@@ -124,7 +124,7 @@ export const VERSUS: Versus[] = [
       {
         name: 'cuttingfloor',
         is: 'An open-source MCP server of editing tools, hosted or run on your own machine.',
-        wins: 'Open source under AGPL-3.0, and the same Docker image runs on your own hardware, so footage need not leave it. Every edit returns a preview the agent checks, with qa.check for exact checks and media.seek to find a moment in plain words. Exports FCPXML, OTIO and EDL.',
+        wins: 'Open source under AGPL-3.0, and the same Docker image runs on your own hardware, so footage need not leave it. Every edit returns a preview the agent checks, with media.analyze to measure the edit as it plays and media.seek to find a moment in plain words. Exports FCPXML, OTIO and EDL.',
       },
       {
         name: 'Vidova',
@@ -282,7 +282,7 @@ export const VERSUS: Versus[] = [
       },
       {
         q: 'Can an agent really do the first pass well?',
-        a: 'For cutting to words, removing pauses and restarts, captioning and reframing, yes, and it is measurable. It returns a preview with every change, and qa.check verifies specific things such as captions landing on the right words.',
+        a: 'For cutting to words, removing pauses and restarts, captioning and reframing, yes, and it is measurable. It returns a preview with every change, and measures the edit as it plays, such as speech running through a cut.',
       },
     ],
     updated: '2026-11-17',

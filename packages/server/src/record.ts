@@ -8,6 +8,7 @@ import {
   beatsToSeconds,
   defineCollection,
   findPart,
+  flatPosition,
   type LoopGrid,
   loopGrid,
   ownerKey,
@@ -224,7 +225,7 @@ function checkLoopSeconds(grid: LoopGrid): void {
     throw limitError(
       `The loop lasts ${fmt(grid.seconds)} s at speed ${grid.speed}; a loop lasts up to ${RECORD_LIMITS.loopSeconds} s`,
       RECORD_LIMITS.loopSeconds,
-      'A shorter range (from_beats, until_beats), or a faster speed',
+      'A shorter range (start_beats, end_beats), or a faster speed',
     );
   }
 }
@@ -250,15 +251,15 @@ export async function openRecordSession(
   const part = findPart(doc, args.part_id);
   const warnings: string[] = [];
   const end = scoreEnd(doc);
-  if (args.until_beats === undefined && end <= 0) {
+  if (args.end_beats === undefined && end <= 0) {
     throw new CfError(
       'bad_request',
-      'until_beats is required: this score has no regions yet, so it has no end to loop to',
+      'end_beats is required: this score has no regions yet, so it has no end to loop to',
     );
   }
-  const until = args.until_beats ?? end;
+  const until = args.end_beats ?? end;
   const grid = loopGrid(doc, {
-    from_beats: args.from_beats,
+    from_beats: args.start_beats,
     until_beats: until,
     speed: 1,
     count_in_beats: args.count_in_beats,
@@ -341,7 +342,7 @@ export async function openRecordSession(
     score_id: args.score_id,
     part_id: part.id,
     input: args.input,
-    from_beats: args.from_beats,
+    from_beats: args.start_beats,
     until_beats: until,
     click: args.click,
     count_in_beats: args.count_in_beats,
@@ -357,7 +358,7 @@ export async function openRecordSession(
       : {}),
   };
   await rt.ws.records.collection(RECORD_SESSIONS, { owner }).put(job.id, session);
-  const from = positionAt(doc, args.from_beats);
+  const from = positionAt(doc, args.start_beats);
   const to = positionAt(doc, until);
   return {
     job_id: job.id,
@@ -368,9 +369,9 @@ export async function openRecordSession(
     expires_at: expiresAt,
     expiry: expiry(exp, 'the take is sent from the view or the url before then'),
     loop: {
-      from,
-      until: to,
-      length_beats: until - args.from_beats,
+      ...flatPosition('start', from),
+      ...flatPosition('end', to),
+      length_beats: until - args.start_beats,
       length_seconds: to.seconds - from.seconds,
     },
     ...(args.input === 'pads' ? { pads } : {}),
@@ -878,7 +879,7 @@ async function placeTake(
       pitch: t.pitch,
       pass: t.pass,
       at_seconds: t.at_seconds,
-      at: positionAt(doc, t.beats),
+      ...flatPosition('score_at', positionAt(doc, t.beats)),
       velocity: t.velocity,
       velocity_measured: t.velocity_measured,
       sounds: t.sounds,
@@ -897,7 +898,9 @@ async function placeTake(
         note_id: t.note_id,
         pass: t.pass,
         at_seconds: t.at_seconds,
-        at: t.at,
+        score_at_beats: t.score_at_beats,
+        score_at_seconds: t.score_at_seconds,
+        ...(t.score_at_frames !== undefined ? { score_at_frames: t.score_at_frames } : {}),
       })),
       velocities: { measured, given: taps.length - measured },
       warnings: [
@@ -977,10 +980,11 @@ async function placeTake(
     ),
     starts_at_seconds: mic.starts_at_seconds,
     recording: {
-      at: positionAt(doc, placed.at_beats),
-      end: positionAt(doc, placed.end_beats),
-      seconds: duration,
-      outside_seconds: { before, after },
+      ...flatPosition('at', positionAt(doc, placed.at_beats)),
+      ...flatPosition('end', positionAt(doc, placed.end_beats)),
+      duration_seconds: duration,
+      outside_before_seconds: before,
+      outside_after_seconds: after,
     },
     ...(placed.fit_beats !== undefined ? { fit_beats: placed.fit_beats } : {}),
     correlation,

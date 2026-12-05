@@ -54,8 +54,8 @@ export interface MeasureArgs {
   kind: string;
   media_id?: string | undefined;
   timeline_id?: string | undefined;
-  from_seconds?: number | undefined;
-  until_seconds?: number | undefined;
+  start_seconds?: number | undefined;
+  end_seconds?: number | undefined;
   every_seconds?: number | undefined;
   at_seconds?: number[] | undefined;
   with_previous?: boolean | undefined;
@@ -135,7 +135,7 @@ export function colourFrames(
         ),
       };
       return {
-        time: times[i] as number,
+        at_seconds: times[i] as number,
         regions: Object.fromEntries(
           Object.entries(boxes).map(([n, b]) => [
             n,
@@ -150,12 +150,12 @@ export function colourFrames(
 /** Pace from a transcript over the stretch a voice series covers. */
 export function withPace(
   series: VoiceSeries,
-  words: Array<{ start: number; end: number }> | undefined,
+  words: Array<{ start_seconds: number; end_seconds: number }> | undefined,
 ) {
-  const lo = series.from;
-  const hi = series.from + series.summary.seconds;
+  const lo = series.start_seconds;
+  const hi = series.start_seconds + series.summary.duration_seconds;
   const n = words?.filter((w) => {
-    const mid = (w.start + w.end) / 2;
+    const mid = (w.start_seconds + w.end_seconds) / 2;
     return mid >= lo && mid < hi;
   }).length;
   return {
@@ -164,9 +164,9 @@ export function withPace(
       ...series.summary,
       words: n ?? null,
       words_per_second:
-        n === undefined || !series.summary.seconds
+        n === undefined || !series.summary.duration_seconds
           ? null
-          : Math.round((n / series.summary.seconds) * 100) / 100,
+          : Math.round((n / series.summary.duration_seconds) * 100) / 100,
     },
   };
 }
@@ -177,7 +177,7 @@ export async function measureVoices(
   args: MeasureArgs,
   signal: AbortSignal,
   progress: (f: number, m: string) => void,
-  words?: Array<{ start: number; end: number }>,
+  words?: Array<{ start_seconds: number; end_seconds: number }>,
 ) {
   const range = {
     ...(sound.from !== undefined ? { from: sound.from } : {}),
@@ -194,12 +194,18 @@ export async function measureVoices(
       onProgress: (f) => progress(0.05 + 0.9 * f, 'speakers: listening'),
     });
     const shift = (t: number) => r3(t + sound.shift);
-    const ranged = args.from_seconds !== undefined || args.until_seconds !== undefined;
-    const { from: _f, until: _u, ...rest } = found;
+    const ranged = args.start_seconds !== undefined || args.end_seconds !== undefined;
+    const { start_seconds: _f, end_seconds: _u, ...rest } = found;
     return {
       ...rest,
-      turns: found.turns.map((t) => ({ ...t, start: shift(t.start), end: shift(t.end) })),
-      ...(ranged ? { from: args.from_seconds ?? 0, until: args.until_seconds ?? null } : {}),
+      turns: found.turns.map((t) => ({
+        ...t,
+        start_seconds: shift(t.start_seconds),
+        end_seconds: shift(t.end_seconds),
+      })),
+      ...(ranged
+        ? { start_seconds: args.start_seconds ?? 0, end_seconds: args.end_seconds ?? null }
+        : {}),
     };
   }
   progress(0.1, 'voice: listening');
@@ -207,8 +213,8 @@ export async function measureVoices(
   return withPace(
     {
       ...series,
-      from: r3(series.from + sound.shift),
-      frames: series.frames.map((f) => ({ ...f, time: r3(f.time + sound.shift) })),
+      start_seconds: r3(series.start_seconds + sound.shift),
+      frames: series.frames.map((f) => ({ ...f, at_seconds: r3(f.at_seconds + sound.shift) })),
     },
     words,
   );
@@ -224,8 +230,8 @@ export function inlineOr(
   if (chars <= INLINE_CHARS) return { [kind]: data };
   return {
     note: mediaId
-      ? `The ${kind} is ${chars} characters, too long to return here. It is stored with the media: read it in pieces with media.get {media_id: '${mediaId}', include: ['${kind}'], from_seconds, to_seconds} for a stretch of the media, or offset and limit for a page.`
-      : `The ${kind} is ${chars} characters, too long to return here; ask again over a shorter from_seconds to until_seconds (summary has the whole stretch).`,
+      ? `The ${kind} is ${chars} characters, too long to return here. It is stored with the media: read it in pieces with media.get {media_id: '${mediaId}', include: ['${kind}'], start_seconds, end_seconds} for a stretch of the media, or offset and limit for a page.`
+      : `The ${kind} is ${chars} characters, too long to return here; ask again over a shorter start_seconds to end_seconds (summary has the whole stretch).`,
   };
 }
 
@@ -246,15 +252,15 @@ function timelineRange(doc: TimelineDoc, from?: number, until?: number) {
   );
   if (start >= length) {
     throw new CfError('bad_request', `The timeline is ${r3(seconds(length))} s long`, {
-      hint: 'Give from_seconds inside it (timeline.get duration is in frames)',
+      hint: 'Give start_seconds inside it (timeline.get gives its duration_seconds)',
     });
   }
-  if (end <= start) throw new CfError('bad_request', 'until_seconds must be after from_seconds');
+  if (end <= start) throw new CfError('bad_request', 'end_seconds must be after start_seconds');
   if (seconds(end - start) > TIMELINE_PICTURE_SECONDS) {
     throw new CfError(
       'limit_exceeded',
       `That reads ${Math.round(seconds(end - start))} s of the timeline's picture; a call reads up to ${TIMELINE_PICTURE_SECONDS} s`,
-      { hint: 'Give from_seconds and until_seconds around the stretch you need' },
+      { hint: 'Give start_seconds and end_seconds around the stretch you need' },
     );
   }
   return { start, end, length, seconds };
@@ -285,8 +291,8 @@ export async function analyzeTimelinePicture(
     ? undefined
     : timelineRange(
         doc,
-        args.kind === 'track' ? (args.region?.at_seconds ?? 0) : args.from_seconds,
-        args.until_seconds,
+        args.kind === 'track' ? (args.region?.at_seconds ?? 0) : args.start_seconds,
+        args.end_seconds,
       );
   let times: number[] = [];
   if (sampled) {
@@ -441,7 +447,10 @@ export async function analyzeTimelinePicture(
         progress(0.5, `${args.kind}: looking`);
         if (args.kind === 'faces') {
           const faces = await detectFaces(rendered.file, rendered, { signal });
-          const out = { ...faces, frames: faces.frames.map((f) => ({ ...f, time: at(f.time) })) };
+          const out = {
+            ...faces,
+            frames: faces.frames.map((f) => ({ ...f, at_seconds: at(f.at_seconds) })),
+          };
           return ok({
             ...head,
             picture_size: size,
@@ -459,14 +468,14 @@ export async function analyzeTimelinePicture(
           const points = await trackRegion(rendered.file, rendered, {
             start: Math.max(0, region.at_seconds - shift),
             box,
-            ...(args.until_seconds !== undefined ? { until: args.until_seconds - shift } : {}),
+            ...(args.end_seconds !== undefined ? { until: args.end_seconds - shift } : {}),
             rate,
             signal,
           });
           return ok({
             ...head,
             picture_size: size,
-            track: { rate, points: points.map((p) => ({ ...p, time: at(p.time) })) },
+            track: { rate, points: points.map((p) => ({ ...p, at_seconds: at(p.at_seconds) })) },
           }) as never;
         }
         if (args.kind === 'scenes') {
@@ -476,19 +485,22 @@ export async function analyzeTimelinePicture(
           });
           return ok({
             ...head,
-            scenes: scenes.map((c) => at(c.time)),
+            scene_seconds: scenes.map((c) => at(c.time)),
             scene_scores: scenes.map((c) => c.score),
           }) as never;
         }
         const series = await pictureSeries(rendered.file, { signal });
         const picture = {
           ...series,
-          from: at(0),
-          columns: { ...series.columns, time: (series.columns.time ?? []).map(at) },
+          start_seconds: at(0),
+          columns: { ...series.columns, at_seconds: (series.columns.at_seconds ?? []).map(at) },
         };
         return ok({
           ...head,
-          summary: { frames: picture.columns.time.length, from: picture.from },
+          summary: {
+            frames: picture.columns.at_seconds.length,
+            start_seconds: picture.start_seconds,
+          },
           ...inlineOr('picture', picture, undefined),
         }) as never;
       } finally {

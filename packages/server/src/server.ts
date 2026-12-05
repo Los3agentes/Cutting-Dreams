@@ -4,6 +4,7 @@ import { type AccountGetResult, KEEPING, span } from '@cuttingfloor/schema';
 import { McpServer } from '@modelcontextprotocol/server';
 import { logToolCalls } from './calls.ts';
 import { registerCatalogs } from './catalog.ts';
+import { isStandard, requireContract, rewriteJson } from './contract.ts';
 import { drainingError } from './drain.ts';
 import { registerEditor } from './editor.ts';
 import { registerLibrary } from './library.ts';
@@ -114,11 +115,11 @@ const INSTRUCTIONS_BODY = `Tools are primitives doing exactly what their argumen
  Audio: set_gain (keyframes), set_pan, fade, set_master (gain, limiter); inline previews measure loudness.
  filter.add on a clip, track or timeline: picture and sound effects (colour, LUT, key, EQ…). adjustment.add covers all below for a stretch.
  Overlays: a higher video track, then set_transform, set_mask, set_blend, set_animation. Names: video://catalog/{name}.
- Facts: media.analyze (transcript, beats, faces, track…) to cut by words (clip.add source {words}) or beats, caption (caption.add in_clip), reframe, pin to a tracked object; judge.ask answers typed questions on text, JSON and pictures, look across sampled frames; media.seek finds a moment from plain words.
+ Facts: media.analyze (transcript, beats, faces, track…) to cut by words (clip.add source_words) or beats, caption (caption.add in_clip), reframe, pin to a tracked object; judge.ask answers typed questions on text, JSON and pictures, look across sampled frames; media.seek finds a moment from plain words.
 3. Look: preview "inline", render.frames; for motion and sound, export a range with mp4_h264_fast.
-4. Before anything goes to the user to review, check it against their request with the QA skill (skills.get ${QA_SKILL}), which measures with qa.check. Then export.video: a download url and a browser page_url for the user (MP4, ProRes, GIF, WAV, MP3; sequence size unless overridden). export.timeline: FCPXML, OTIO, EDL, SRT, VTT.
+4. Before anything goes to the user to review, check it against their request with the QA skill (skills.get ${QA_SKILL}). Then export.video: a download url and a browser page_url for the user (MP4, ProRes, GIF, WAV, MP3; sequence size unless overridden). export.timeline: FCPXML, OTIO, EDL, SRT, VTT.
 Skills: methods for common jobs; skills.search in English, then skills.get.
-Time is frames at the sequence rate; ranges end-exclusive.`;
+Time is seconds, snapped to frames; ranges end-exclusive.`;
 
 /**
  * A signed-in hosted account (one with an account) whose free credits aren't claimed yet: one
@@ -163,6 +164,7 @@ export function createServer(deps: ServerDeps): McpServer {
   // Only where support.contact is offered.
   if (deps.runtime.config.mode === 'hosted') offerSupportOnRepeatedErrors(server, deps);
   gateUntilClaimed(server, deps);
+  requireContract(server);
   compactSchemas(server);
   allowTaskReplies(server);
   drainTools(server, deps.runtime);
@@ -285,32 +287,6 @@ function allowTaskReplies(server: McpServer): void {
   const validate = target.validateToolOutput.bind(server);
   target.validateToolOutput = async (tool, result, name) =>
     result.resultType === 'task' ? undefined : validate(tool, result, name);
-}
-
-interface StandardJson {
-  '~standard': {
-    jsonSchema: {
-      input: (o: unknown) => Record<string, unknown>;
-      output: (o: unknown) => Record<string, unknown>;
-    };
-  };
-}
-
-function isStandard(schema: unknown): schema is StandardJson {
-  return Boolean((schema as Partial<StandardJson> | undefined)?.['~standard']?.jsonSchema);
-}
-
-function rewriteJson<S extends StandardJson>(schema: S, fix: (json: unknown) => unknown): S {
-  const std = schema['~standard'];
-  const jsonSchema = {
-    ...std.jsonSchema,
-    input: (options: unknown) => fix(std.jsonSchema.input(options)),
-    output: (options: unknown) => fix(std.jsonSchema.output(options)),
-  };
-  return new Proxy(schema, {
-    get: (target, key, receiver) =>
-      key === '~standard' ? { ...std, jsonSchema } : Reflect.get(target, key, receiver),
-  });
 }
 
 const SAFE = Number.MAX_SAFE_INTEGER;

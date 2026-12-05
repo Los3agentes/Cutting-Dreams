@@ -158,12 +158,12 @@ function dedupe(points: RatePoint[]): RatePoint[] {
 }
 
 /** Mean rate of a curve given at fractions of the clip (0–1): its area. */
-export function meanRate(curve: Array<{ at: number; rate: number }>): number {
+export function meanRate(curve: Array<{ at_fraction: number; rate: number }>): number {
   let area = 0;
   for (let i = 1; i < curve.length; i++) {
-    const a = curve[i - 1] as { at: number; rate: number };
-    const b = curve[i] as { at: number; rate: number };
-    area += ((a.rate + b.rate) / 2) * (b.at - a.at);
+    const a = curve[i - 1] as { at_fraction: number; rate: number };
+    const b = curve[i] as { at_fraction: number; rate: number };
+    area += ((a.rate + b.rate) / 2) * (b.at_fraction - a.at_fraction);
   }
   return area;
 }

@@ -607,12 +607,6 @@ export const TOOLS: ToolEntry[] = [
     longRunning: 'always',
   },
   {
-    name: 'qa.check',
-    title: 'QA check',
-    readOnly: false,
-    longRunning: 'sometimes',
-  },
-  {
     name: 'export.release',
     title: 'Remove watermark',
     readOnly: false,

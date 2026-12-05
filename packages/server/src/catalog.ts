@@ -51,7 +51,8 @@ const MASKS: Record<MaskShape, string> = {
   mirror: 'Keeps a band of thickness height through x, y; rotation turns it',
   heart: 'x, y, width, height, rotation',
   star: 'Five points; x, y, width, height, rotation',
-  polygon: 'points: [[x, y], ...] corners in the fitted frame, or {keyframes: [{frame, points}]}',
+  polygon:
+    'points: [[x, y], ...] corners in the fitted frame, or {keyframes: [{at_seconds, points}]}',
   matte:
     'media_id: a picture or video whose alpha (or brightness) is the selection, frame by frame, e.g. a create.cutout result',
 };
@@ -111,7 +112,7 @@ const HIGHLIGHT_TEXT: Record<(typeof HIGHLIGHTS)[number], string> = {
 
 const REVEAL_TEXT: Record<(typeof TEXT_REVEALS)[number], string> = {
   none: 'All at once',
-  typewriter: 'Letter by letter over reveal_frames',
+  typewriter: 'Letter by letter over reveal_seconds',
   word_fade: 'Word by word, each fading in',
   word_pop: 'Word by word, each popping up from nothing',
 };
@@ -176,7 +177,7 @@ const CATALOGS: Record<string, { title: string; body: unknown | (() => Promise<u
   effects: {
     title: 'Effects',
     body: {
-      note: "filter.add {clip_id | track_id | timeline: true, name, params}. Video effects go on video clips, tracks or the timeline (and adjustment clips); audio effects on audio. Effects run in order, so order changes the result: on each clip its track's effects, then its own, each in the order added; the timeline's apply to the finished picture or mix. Numbers marked animatable take {keyframes: [{frame, value, ease}]}; the rest are constants.",
+      note: "filter.add {clip_id | track_id | timeline: true, name, params}. Video effects go on video clips, tracks or the timeline (and adjustment clips); audio effects on audio. Effects run in order, so order changes the result: on each clip its track's effects, then its own, each in the order added; the timeline's apply to the finished picture or mix. Numbers marked animatable take {keyframes: [{at_seconds, value, ease}]} (seconds from the clip start); the rest are constants.",
       effects: Object.fromEntries(
         Object.entries(EFFECTS).map(([name, spec]) => [
           name,
@@ -280,7 +281,7 @@ const CATALOGS: Record<string, { title: string; body: unknown | (() => Promise<u
   animations: {
     title: 'Animation presets',
     body: {
-      note: 'Presets layer over the clip transform: in runs from the clip start, out ends at the clip end, loop repeats every period_frames (default 1 s) at strength (default 1), over the whole clip or from from_frame to to_frame of it (clip frames).',
+      note: 'Presets layer over the clip transform: in runs from the clip start, out ends at the clip end, loop repeats every period_seconds (default 1) at strength (default 1), over the whole clip or from start_seconds to end_seconds of it (seconds from the clip start).',
       in_out: IN_OUT,
       loop: LOOPS,
     },

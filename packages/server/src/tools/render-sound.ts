@@ -155,15 +155,15 @@ One row per semitone from C1 (32.7 Hz) to B9 (15.8 kHz), A4 = 440 Hz; brightness
     guard(async (args, ctx) => {
       const owner = deps.owner();
       const signal = (ctx as { mcpReq?: { signal?: AbortSignal } }).mcpReq?.signal;
-      const from = args.from_seconds;
+      const from = args.start_seconds;
       const tooLong = (until: number) =>
         new CfError(
           'limit_exceeded',
           `${round(from, 3)} s to ${round(until, 3)} s is ${round(until - from, 3)} s; a spectrogram covers up to ${MAX} s`,
           { hint: `Split it into ranges of up to ${MAX} s`, detail: { limit_seconds: MAX } },
         );
-      if (args.until_seconds !== undefined && args.until_seconds - from > MAX + 1e-9) {
-        throw tooLong(args.until_seconds);
+      if (args.end_seconds !== undefined && args.end_seconds - from > MAX + 1e-9) {
+        throw tooLong(args.end_seconds);
       }
       const shared = {
         from_seconds: from,
@@ -184,12 +184,12 @@ One row per semitone from C1 (32.7 Hz) to B9 (15.8 kHz), A4 = 440 Hz; brightness
         }
         const { plan } = await checkSound(rt, owner, {
           media_id: args.media_id,
-          from_seconds: from,
-          ...(args.until_seconds !== undefined ? { until_seconds: args.until_seconds } : {}),
+          start_seconds: from,
+          ...(args.end_seconds !== undefined ? { end_seconds: args.end_seconds } : {}),
         });
         if (plan.kind !== 'media') throw new CfError('bad_request', 'Not media');
         const duration = plan.sound.duration ?? from + MAX;
-        const until = Math.min(args.until_seconds ?? from + MAX, duration);
+        const until = Math.min(args.end_seconds ?? from + MAX, duration);
         const grid =
           args.tempo !== undefined
             ? tempoGrid(args.tempo, args.first_bar_seconds ?? 0, args.beats_per_bar, from, until)
@@ -216,7 +216,7 @@ One row per semitone from C1 (32.7 Hz) to B9 (15.8 kHz), A4 = 440 Hz; brightness
           picture.height,
         );
         return ok(
-          spectrogramResult({ media_id: args.media_id }, image, picture, from, until, (b) => b),
+          spectrogramResult({ media_id: args.media_id }, image, picture, from, until),
           content,
         );
       }
@@ -237,13 +237,13 @@ One row per semitone from C1 (32.7 Hz) to B9 (15.8 kHz), A4 = 440 Hz; brightness
       if (from >= end) {
         throw new CfError(
           'bad_request',
-          `The score's music ends at ${round(end)} s; from_seconds is ${from}`,
+          `The score's music ends at ${round(end)} s; start_seconds is ${from}`,
           {
-            hint: `from_seconds before ${round(end)}`,
+            hint: `start_seconds before ${round(end)}`,
           },
         );
       }
-      const until = args.until_seconds ?? Math.min(end, from + MAX);
+      const until = args.end_seconds ?? Math.min(end, from + MAX);
       const pad = spectrogramPad();
       const readFrom = Math.max(0, from - pad);
       const sound = await deps.renderScoreSound(
@@ -279,10 +279,9 @@ One row per semitone from C1 (32.7 Hz) to B9 (15.8 kHz), A4 = 440 Hz; brightness
           picture.height,
         );
         return ok(
-          spectrogramResult({ score_id: scoreId }, image, picture, from, until, (b) => ({
-            ...b,
-            beats: round(beatsOf.get(b.bar) ?? 0, 6),
-          })),
+          spectrogramResult({ score_id: scoreId }, image, picture, from, until, (b) =>
+            round(beatsOf.get(b.bar) ?? 0, 6),
+          ),
           content,
         );
       } finally {
@@ -311,17 +310,17 @@ Time runs in seconds by the score's tempo map, as the music plays; rows run C1 t
           hint: `Its parts: ${doc.parts.map((p) => `${p.id} (${p.name})`).join(', ') || 'none'}`,
         });
       }
-      const fromBeats = args.from_beats;
+      const fromBeats = args.start_beats;
       const end = scoreEndBeats(doc);
-      const untilBeats = args.until_beats ?? end;
+      const untilBeats = args.end_beats ?? end;
       if (untilBeats <= fromBeats) {
         throw new CfError(
           'bad_request',
-          `The score's music ends at beat ${round(end)}; from_beats is ${fromBeats}`,
+          `The score's music ends at beat ${round(end)}; start_beats is ${fromBeats}`,
           {
             hint:
               end > 0
-                ? `from_beats before ${round(end)}, or until_beats after from_beats`
+                ? `start_beats before ${round(end)}, or end_beats after start_beats`
                 : 'The score has no regions yet',
           },
         );
@@ -368,10 +367,10 @@ Time runs in seconds by the score's tempo map, as the music plays; rows run C1 t
       const result: z.infer<typeof RenderNotesResult> = {
         score_id: args.score_id,
         image,
-        from_beats: round(fromBeats, 6),
-        until_beats: round(untilBeats, 6),
-        from_seconds: round(from, 6),
-        until_seconds: round(until, 6),
+        start_beats: round(fromBeats, 6),
+        end_beats: round(untilBeats, 6),
+        start_seconds: round(from, 6),
+        end_seconds: round(until, 6),
         ...axes(roll.layout),
         parts: parts.map((p, i) => ({
           part_id: p.id,
@@ -384,8 +383,8 @@ Time runs in seconds by the score's tempo map, as the music plays; rows run C1 t
         audio_regions: audio,
         bars: roll.bars.map((b) => ({
           bar: b.bar,
-          seconds: round(b.seconds, 6),
-          beats: round(beatsOf.get(b.bar) ?? 0, 6),
+          at_seconds: round(b.seconds, 6),
+          at_beats: round(beatsOf.get(b.bar) ?? 0, 6),
           x: b.x,
         })),
         beat_lines: roll.beatLines,
@@ -403,7 +402,7 @@ function spectrogramResult(
   picture: { layout: SoundLayout; bars: Bar[]; beatLines: number; peakDb: number | null },
   from: number,
   until: number,
-  bar: (b: Bar) => Bar & { beats?: number },
+  beatsOf?: (b: Bar) => number,
 ): z.infer<typeof RenderSpectrogramResult> {
   const windows: Record<string, number> = {};
   for (let p = LOW_PITCH; p <= HIGH_PITCH; p += 12)
@@ -411,8 +410,8 @@ function spectrogramResult(
   return {
     ...source,
     image,
-    from_seconds: round(from, 6),
-    until_seconds: round(until, 6),
+    start_seconds: round(from, 6),
+    end_seconds: round(until, 6),
     ...axes(picture.layout),
     level: {
       black_db: FLOOR_DB,
@@ -422,7 +421,12 @@ function spectrogramResult(
     },
     analysis: ANALYSIS,
     window_seconds: windows,
-    bars: picture.bars.map((b) => bar({ ...b, seconds: round(b.seconds, 6) })),
+    bars: picture.bars.map((b) => ({
+      bar: b.bar,
+      at_seconds: round(b.seconds, 6),
+      ...(beatsOf ? { at_beats: beatsOf(b) } : {}),
+      x: b.x,
+    })),
     beat_lines: picture.beatLines,
   };
 }

@@ -34,6 +34,10 @@ const temp = async (prefix: string) => {
 afterAll(() => Promise.all(temps.splice(0).map((d) => rm(d, { recursive: true, force: true }))));
 
 const fps = { num: 25, den: 1 };
+/** Frames at 25 fps as the seconds the tools take. */
+const sec = (frames: number) => frames / 25;
+/** Seconds a view gives as frames at 25 fps. */
+const fr = (seconds: number | undefined) => Math.round((seconds ?? 0) * 25);
 const seq = {
   width: 1920,
   height: 1080,
@@ -80,10 +84,15 @@ function start() {
   return newTimeline('t', seq, { video: 1, audio: 1 });
 }
 
-/** Clips of one track as [start, end, source.in] in frames. */
+/** Clips of one track as [start, end, source in] in frames of the timeline's rate. */
 function layout(doc: TimelineDoc, trackIndex: number): Array<[number, number, number]> {
   const view = toView('tl_x', doc);
-  return (view.tracks[trackIndex]?.clips ?? []).map((c) => [c.start, c.end, c.source.in]);
+  const f = (s: number) => Math.round((s * doc.sequence.fps.num) / doc.sequence.fps.den);
+  return (view.tracks[trackIndex]?.clips ?? []).map((c) => [
+    f(c.start_seconds),
+    f(c.end_seconds),
+    f(c.source_in_seconds),
+  ]);
 }
 
 describe('timelines', () => {
@@ -130,8 +139,8 @@ describe('clip.add', () => {
     expect(layout(doc, 1)).toEqual([[0, 51, 0]]);
     // And no further than that frame.
     expect(() =>
-      edit(doc, { tool: 'clip.trim', args: { clip_id: 'c3', edge: 'end', to_frame: 52 } }),
-    ).toThrow(/run past the end of its media/);
+      edit(doc, { tool: 'clip.trim', args: { clip_id: 'c3', edge: 'end', to_seconds: 2.08 } }),
+    ).toThrow(/past its end at/);
   });
 
   it('adds a linked A/V clip on both tracks and appends by default', () => {
@@ -140,7 +149,8 @@ describe('clip.add', () => {
       args: {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaaaav',
-        source: { in: 0, out: 50 },
+        source_in_seconds: 0,
+        source_out_seconds: 2,
       },
     });
     expect(outcome.clip_ids).toHaveLength(2);
@@ -149,7 +159,8 @@ describe('clip.add', () => {
       args: {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaaaav',
-        source: { in: 100, out: 120 },
+        source_in_seconds: 4,
+        source_out_seconds: 4.8,
       },
     }));
     expect(layout(doc, 0)).toEqual([
@@ -172,8 +183,9 @@ describe('clip.add', () => {
       args: {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaavid',
-        at_frame: 0,
-        source: { in: 0, out: 100 },
+        at_seconds: 0,
+        source_in_seconds: 0,
+        source_out_seconds: 4,
       },
     });
     ({ doc } = edit(doc, {
@@ -181,8 +193,9 @@ describe('clip.add', () => {
       args: {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaavid',
-        at_frame: 40,
-        source: { in: 0, out: 20 },
+        at_seconds: 1.6,
+        source_in_seconds: 0,
+        source_out_seconds: 0.8,
       },
     }));
     expect(layout(doc, 0)).toEqual([
@@ -198,8 +211,9 @@ describe('clip.add', () => {
       args: {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaavid',
-        at_frame: 0,
-        source: { in: 0, out: 100 },
+        at_seconds: 0,
+        source_in_seconds: 0,
+        source_out_seconds: 4,
       },
     });
     ({ doc } = edit(doc, {
@@ -207,8 +221,9 @@ describe('clip.add', () => {
       args: {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaavid',
-        at_frame: 40,
-        source: { in: 0, out: 20 },
+        at_seconds: 1.6,
+        source_in_seconds: 0,
+        source_out_seconds: 0.8,
         mode: 'insert',
       },
     }));
@@ -232,10 +247,11 @@ describe('clip.add', () => {
         args: {
           track_id: 't1',
           media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaavid',
-          source: { in: 90, out: 110 },
+          source_in_seconds: 3.6,
+          source_out_seconds: 4.4,
         },
       }),
-    ).toThrow(/past the end/);
+    ).toThrow(/past its end at/);
   });
 
   it('gives stills a default length and honours duration_frames', () => {
@@ -244,7 +260,7 @@ describe('clip.add', () => {
       { tool: 'clip.add', args: { track_id: 't1', media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaapng' } },
       {
         tool: 'clip.add',
-        args: { track_id: 't1', media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaapng', duration_frames: 10 },
+        args: { track_id: 't1', media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaapng', duration_seconds: 0.4 },
       },
     );
     expect(layout(doc, 0)).toEqual([
@@ -259,7 +275,8 @@ describe('clip.add', () => {
       args: {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaaaav',
-        source: { in: 0, out: 10 },
+        source_in_seconds: 0,
+        source_out_seconds: 0.4,
       },
     });
     expect(doc.tracks.map((t) => t.kind)).toEqual(['video', 'audio']);
@@ -285,7 +302,8 @@ describe('remove, move, trim, split', () => {
         args: {
           track_id: 't1',
           media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaaaav',
-          source: { in: 0, out: 50 },
+          source_in_seconds: 0,
+          source_out_seconds: 2,
         },
       },
       {
@@ -293,7 +311,8 @@ describe('remove, move, trim, split', () => {
         args: {
           track_id: 't1',
           media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaaaav',
-          source: { in: 50, out: 100 },
+          source_in_seconds: 2,
+          source_out_seconds: 4,
         },
       },
       {
@@ -301,7 +320,8 @@ describe('remove, move, trim, split', () => {
         args: {
           track_id: 't1',
           media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaaaav',
-          source: { in: 100, out: 150 },
+          source_in_seconds: 4,
+          source_out_seconds: 6,
         },
       },
     ).doc;
@@ -337,7 +357,7 @@ describe('remove, move, trim, split', () => {
     const doc = threeClips();
     const moved = edit(doc, {
       tool: 'clip.move',
-      args: { clip_id: id(doc, 0, 0), to_frame: 125 },
+      args: { clip_id: id(doc, 0, 0), to_seconds: 5 },
     }).doc;
     expect(layout(moved, 0)).toEqual([
       [50, 100, 50],
@@ -351,7 +371,7 @@ describe('remove, move, trim, split', () => {
     const doc = threeClips();
     const moved = edit(doc, {
       tool: 'clip.move',
-      args: { clip_id: id(doc, 0, 0), to_frame: 100, ripple: true, mode: 'insert' },
+      args: { clip_id: id(doc, 0, 0), to_seconds: 4, ripple: true, mode: 'insert' },
     }).doc;
     expect(layout(moved, 0)).toEqual([
       [0, 50, 50],
@@ -364,7 +384,7 @@ describe('remove, move, trim, split', () => {
     const doc = threeClips();
     const shorter = edit(doc, {
       tool: 'clip.trim',
-      args: { clip_id: id(doc, 0, 0), edge: 'end', to_frame: 40 },
+      args: { clip_id: id(doc, 0, 0), edge: 'end', to_seconds: 1.6 },
     }).doc;
     expect(layout(shorter, 0)).toEqual([
       [0, 40, 0],
@@ -372,11 +392,14 @@ describe('remove, move, trim, split', () => {
       [100, 150, 100],
     ]);
     expect(() =>
-      edit(doc, { tool: 'clip.trim', args: { clip_id: id(doc, 0, 0), edge: 'end', to_frame: 60 } }),
+      edit(doc, {
+        tool: 'clip.trim',
+        args: { clip_id: id(doc, 0, 0), edge: 'end', to_seconds: 2.4 },
+      }),
     ).toThrow(/overlap/);
     const rippled = edit(doc, {
       tool: 'clip.trim',
-      args: { clip_id: id(doc, 0, 0), edge: 'end', to_frame: 60, ripple: true },
+      args: { clip_id: id(doc, 0, 0), edge: 'end', to_seconds: 2.4, ripple: true },
     }).doc;
     expect(layout(rippled, 0)).toEqual([
       [0, 60, 0],
@@ -389,7 +412,7 @@ describe('remove, move, trim, split', () => {
     const doc = threeClips();
     const t = edit(doc, {
       tool: 'clip.trim',
-      args: { clip_id: id(doc, 0, 1), edge: 'start', to_frame: 60, ripple: true },
+      args: { clip_id: id(doc, 0, 1), edge: 'start', to_seconds: 2.4, ripple: true },
     }).doc;
     expect(layout(t, 0)).toEqual([
       [0, 50, 0],
@@ -402,7 +425,7 @@ describe('remove, move, trim, split', () => {
     const doc = threeClips();
     const t = edit(doc, {
       tool: 'clip.trim',
-      args: { clip_id: id(doc, 0, 0), edge: 'end', to_frame: 45, side: 'video' },
+      args: { clip_id: id(doc, 0, 0), edge: 'end', to_seconds: 1.8, side: 'video' },
     }).doc;
     expect(layout(t, 0)[0]).toEqual([0, 45, 0]);
     expect(layout(t, 1)[0]).toEqual([0, 50, 0]);
@@ -413,22 +436,22 @@ describe('remove, move, trim, split', () => {
     expect(() =>
       edit(doc, {
         tool: 'clip.trim',
-        args: { clip_id: id(doc, 0, 0), edge: 'start', to_frame: 0, ripple: true },
+        args: { clip_id: id(doc, 0, 0), edge: 'start', to_seconds: 0, ripple: true },
       }),
     ).not.toThrow();
     expect(() =>
       edit(doc, {
         tool: 'clip.trim',
-        args: { clip_id: id(doc, 0, 2), edge: 'end', to_frame: 400, ripple: true },
+        args: { clip_id: id(doc, 0, 2), edge: 'end', to_seconds: 16, ripple: true },
       }),
-    ).toThrow(/past the end/);
+    ).toThrow(/past its end at/);
   });
 
   it('splits a link group into two link groups', () => {
     const doc = threeClips();
     const { doc: s, outcome } = edit(doc, {
       tool: 'clip.split',
-      args: { clip_id: id(doc, 0, 0), at_frame: 20 },
+      args: { clip_id: id(doc, 0, 0), at_seconds: 0.8 },
     });
     expect(layout(s, 0).slice(0, 2)).toEqual([
       [0, 20, 0],
@@ -444,7 +467,7 @@ describe('remove, move, trim, split', () => {
     expect(left?.link).not.toBe(right?.link);
     expect(right?.link).toBe(s.tracks[1]?.clips[1]?.link);
     expect(() =>
-      edit(doc, { tool: 'clip.split', args: { clip_id: id(doc, 0, 0), at_frame: 50 } }),
+      edit(doc, { tool: 'clip.split', args: { clip_id: id(doc, 0, 0), at_seconds: 2 } }),
     ).toThrow(/not inside/);
   });
 
@@ -454,7 +477,7 @@ describe('remove, move, trim, split', () => {
     expect(un.tracks[0]?.clips[0]?.link).toBeNull();
     const moved = edit(un, {
       tool: 'clip.move',
-      args: { clip_id: id(un, 0, 0), to_frame: 200 },
+      args: { clip_id: id(un, 0, 0), to_seconds: 8 },
     }).doc;
     expect(layout(moved, 1)[0]).toEqual([0, 50, 0]);
     const re = edit(un, {
@@ -474,15 +497,39 @@ describe('cross-track ripple', () => {
   function cut() {
     const base = edit(
       start(),
-      { tool: 'clip.add', args: { track_id: 't1', media_id: AV, source: { in: 0, out: 50 } } },
-      { tool: 'clip.add', args: { track_id: 't1', media_id: AV, source: { in: 50, out: 100 } } },
-      { tool: 'clip.add', args: { track_id: 't1', media_id: AV, source: { in: 100, out: 150 } } },
+      {
+        tool: 'clip.add',
+        args: {
+          track_id: 't1',
+          media_id: AV,
+          source_in_seconds: 0,
+          source_out_seconds: 2,
+        },
+      },
+      {
+        tool: 'clip.add',
+        args: {
+          track_id: 't1',
+          media_id: AV,
+          source_in_seconds: 2,
+          source_out_seconds: 4,
+        },
+      },
+      {
+        tool: 'clip.add',
+        args: {
+          track_id: 't1',
+          media_id: AV,
+          source_in_seconds: 4,
+          source_out_seconds: 6,
+        },
+      },
       { tool: 'track.add', args: { kind: 'video' } },
     );
     const v2 = base.results[3]?.track_id as string;
     const title = (at: number, frames: number): BatchOp => ({
       tool: 'title.add',
-      args: { track_id: v2, text: `t${at}`, at_frame: at, duration_frames: frames },
+      args: { track_id: v2, text: `t${at}`, at_seconds: sec(at), duration_seconds: sec(frames) },
     });
     const titled = edit(base.doc, title(20, 20), title(45, 10), title(60, 20), title(120, 20));
     const [early, across, mid, late] = titled.results.map((r) => r.clip_id as string);
@@ -492,7 +539,7 @@ describe('cross-track ripple', () => {
   const spans = (doc: TimelineDoc, trackId: string) =>
     toView('tl_x', doc)
       .tracks.find((t) => t.id === trackId)
-      ?.clips.map((c) => [c.start, c.end]);
+      ?.clips.map((c) => [fr(c.start_seconds), fr(c.end_seconds)]);
   const av = (doc: TimelineDoc) => [layout(doc, 0), layout(doc, 2)];
 
   it('names the clips on other tracks a ripple trim leaves late, or takes the same span from them', () => {
@@ -503,7 +550,7 @@ describe('cross-track ripple', () => {
         args: {
           clip_id: v1[0] as string,
           edge: 'end',
-          to_frame: 40,
+          to_seconds: 1.6,
           ripple: true,
           ...(other_tracks ? { other_tracks } : {}),
         },
@@ -516,9 +563,9 @@ describe('cross-track ripple', () => {
       [120, 140],
     ]);
     const warning = stay.outcome.warnings.join('\n');
-    expect(warning).toContain('moved 10 frames earlier');
+    expect(warning).toContain('moved 0.4 s earlier');
     expect(warning).toContain(
-      `now play 10 frames late against it: ${across} (${v2}), ${mid} (${v2}), ${late} (${v2})`,
+      `now play 0.4 s late against it: ${across} (${v2}), ${mid} (${v2}), ${late} (${v2})`,
     );
     expect(warning).not.toContain(`${early} (`);
     expect(warning).toContain("other_tracks: 'sync'");
@@ -548,7 +595,7 @@ describe('cross-track ripple', () => {
       args: {
         clip_id: v1[1] as string,
         edge: 'start',
-        to_frame: 60,
+        to_seconds: 2.4,
         ripple: true,
         other_tracks: 'sync',
       },
@@ -563,10 +610,15 @@ describe('cross-track ripple', () => {
 
   it('opens the same gap on other tracks when a ripple trim lengthens a clip', () => {
     const { doc, v2, v1, late } = cut();
-    const args = { clip_id: v1[2] as string, edge: 'start' as const, to_frame: 90, ripple: true };
+    const args = {
+      clip_id: v1[2] as string,
+      edge: 'start' as const,
+      to_seconds: 3.6,
+      ripple: true,
+    };
     const stay = edit(doc, { tool: 'clip.trim', args });
     expect(stay.outcome.warnings.join('\n')).toContain(
-      `moved 10 frames later; these clips on other tracks did not, so they now play 10 frames early against it: ${late} (${v2})`,
+      `moved 0.4 s later; these clips on other tracks did not, so they now play 0.4 s early against it: ${late} (${v2})`,
     );
     const sync = edit(doc, { tool: 'clip.trim', args: { ...args, other_tracks: 'sync' } });
     expect(spans(sync.doc, v2)?.at(-1)).toEqual([130, 150]);
@@ -597,13 +649,14 @@ describe('cross-track ripple', () => {
         args: {
           track_id: 't1',
           media_id: AV,
-          source: { in: 0, out: 20 },
-          at_frame: 50,
+          source_in_seconds: 0,
+          source_out_seconds: 0.8,
+          at_seconds: 2,
           mode: 'insert',
           other_tracks,
         },
       });
-    expect(add('stay').outcome.warnings.join('\n')).toContain('moved 20 frames later');
+    expect(add('stay').outcome.warnings.join('\n')).toContain('moved 0.8 s later');
     const sync = add('sync');
     expect(sync.outcome.warnings).toEqual([]);
     expect(spans(sync.doc, v2)).toEqual([
@@ -619,7 +672,12 @@ describe('cross-track ripple', () => {
     const { doc, v2, v1 } = cut();
     const { doc: out } = edit(doc, {
       tool: 'clip.freeze',
-      args: { clip_id: v1[1] as string, at_frame: 60, duration_frames: 10, other_tracks: 'sync' },
+      args: {
+        clip_id: v1[1] as string,
+        at_seconds: 2.4,
+        duration_seconds: 0.4,
+        other_tracks: 'sync',
+      },
     });
     expect(spans(out, v2)).toEqual([
       [20, 40],
@@ -635,7 +693,7 @@ describe('cross-track ripple', () => {
       tool: 'clip.move',
       args: {
         clip_id: v1[0] as string,
-        to_frame: 100,
+        to_seconds: 4,
         ripple: true,
         mode: 'insert',
         other_tracks: 'sync',
@@ -659,7 +717,7 @@ describe('cross-track ripple', () => {
       args: {
         clip_id: v1[0] as string,
         edge: 'end',
-        to_frame: 40,
+        to_seconds: 1.6,
         ripple: true,
         other_tracks: 'sync',
       },
@@ -675,15 +733,18 @@ describe('cross-track ripple', () => {
     const { doc, v2, late } = cut();
     const { outcome } = edit(doc, {
       tool: 'range.extract',
-      args: { range: { start: 90, end: 100 }, track_ids: ['t1', 't2'] },
+      args: { start_seconds: 3.6, end_seconds: 4, track_ids: ['t1', 't2'] },
     });
     const warning = outcome.warnings.join('\n');
     expect(warning).toContain(`${late} (${v2})`);
     expect(warning).toContain('Leave out track_ids');
-    const all = edit(doc, { tool: 'range.extract', args: { range: { start: 90, end: 100 } } });
+    const all = edit(doc, {
+      tool: 'range.extract',
+      args: { start_seconds: 3.6, end_seconds: 4 },
+    });
     // Every track moved together; the only word is that the sound went with the picture.
     expect(all.outcome.warnings).toHaveLength(1);
-    expect(all.outcome.warnings[0]).toMatch(/^The sound in frames 90–100 went with the picture/);
+    expect(all.outcome.warnings[0]).toMatch(/^The sound in 3.6–4 s went with the picture/);
     expect(all.outcome.warnings[0]).toContain('track.set {locked: true}');
   });
 
@@ -708,12 +769,12 @@ describe('edit.batch', () => {
         args: {
           track_id: { $ref: 'ops[0].track_id' },
           media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaapng',
-          at_frame: 10,
+          at_seconds: 0.4,
         },
       },
       {
         tool: 'clip.trim',
-        args: { clip_id: { $ref: 'ops[1].clip_id' }, edge: 'end', to_frame: 30 },
+        args: { clip_id: { $ref: 'ops[1].clip_id' }, edge: 'end', to_seconds: 1.2 },
       },
     );
     expect(results[0]?.track_id).toBe(doc.tracks[1]?.id);
@@ -755,7 +816,12 @@ describe('compositing', () => {
   const base = () =>
     edit(start(), {
       tool: 'clip.add',
-      args: { track_id: 't1', media_id: V, source: { in: 20, out: 60 } },
+      args: {
+        track_id: 't1',
+        media_id: V,
+        source_in_seconds: 0.8,
+        source_out_seconds: 2.4,
+      },
     }).doc;
   const clip = (doc: TimelineDoc, id: string) => {
     const c = doc.tracks.flatMap((t) => t.clips).find((x) => x.id === id);
@@ -787,8 +853,8 @@ describe('compositing', () => {
         clip_id: 'c3',
         x: {
           keyframes: [
-            { frame: 0, value: 0 },
-            { frame: 20, value: 1, ease: 'linear' },
+            { at_seconds: 0, value: 0 },
+            { at_seconds: 0.8, value: 1, ease: 'linear' },
           ],
         },
       },
@@ -797,23 +863,23 @@ describe('compositing', () => {
     expect(transformAt(clip(doc, 'c3'), tpf, 10, 40).x).toBeCloseTo(0.5);
     doc = edit(doc, {
       tool: 'clip.trim',
-      args: { clip_id: 'c3', edge: 'start', to_frame: 10 },
+      args: { clip_id: 'c3', edge: 'start', to_seconds: 0.4 },
     }).doc;
     // After trimming 10 frames off the head, the same content is at clip frame 0.
     expect(transformAt(clip(doc, 'c3'), tpf, 0, 30).x).toBeCloseTo(0.5);
     const view = toView('tl_x', doc).tracks[0]?.clips[0];
     expect(view?.transform?.x).toEqual({
       keyframes: [
-        { frame: -10, value: 0 },
-        { frame: 10, value: 1 },
+        { at_seconds: -0.4, value: 0 },
+        { at_seconds: 0.4, value: 1 },
       ],
     });
-    doc = edit(doc, { tool: 'clip.split', args: { clip_id: 'c3', at_frame: 20 } }).doc;
+    doc = edit(doc, { tool: 'clip.split', args: { clip_id: 'c3', at_seconds: 0.8 } }).doc;
     const right = toView('tl_x', doc).tracks[0]?.clips[1];
     expect(right?.transform?.x).toEqual({
       keyframes: [
-        { frame: -20, value: 0 },
-        { frame: 0, value: 1 },
+        { at_seconds: -0.8, value: 0 },
+        { at_seconds: 0, value: 1 },
       ],
     });
   });
@@ -839,13 +905,13 @@ describe('compositing', () => {
       tool: 'clip.set_animation',
       args: {
         clip_id: 'c3',
-        in: { name: 'fade', duration_frames: 5 },
-        out: { name: 'slide_left', duration_frames: 5 },
+        in: { name: 'fade', duration_seconds: 0.2 },
+        out: { name: 'slide_left', duration_seconds: 0.2 },
       },
     }).doc;
     expect(transformAt(clip(doc, 'c3'), tpf, 0, 40).opacity).toBe(0);
     expect(transformAt(clip(doc, 'c3'), tpf, 39, 40).x).toBeLessThan(0);
-    doc = edit(doc, { tool: 'clip.split', args: { clip_id: 'c3', at_frame: 20 } }).doc;
+    doc = edit(doc, { tool: 'clip.split', args: { clip_id: 'c3', at_seconds: 0.8 } }).doc;
     const [left, right] = doc.tracks[0]?.clips ?? [];
     expect(Object.keys(left?.animation ?? {})).toEqual(['in']);
     expect(Object.keys(right?.animation ?? {})).toEqual(['out']);
@@ -854,7 +920,10 @@ describe('compositing', () => {
   it('runs a loop over part of the clip, kept on its source moment through a split', () => {
     let doc = edit(base(), {
       tool: 'clip.set_animation',
-      args: { clip_id: 'c3', loop: { name: 'shake', from_frame: 10, to_frame: 20, strength: 2 } },
+      args: {
+        clip_id: 'c3',
+        loop: { name: 'shake', start_seconds: 0.4, end_seconds: 0.8, strength: 2 },
+      },
     }).doc;
     const moved = (d: TimelineDoc, id: string, i: number) => {
       const s = transformAt(clip(d, id), tpf, i, 40);
@@ -863,27 +932,30 @@ describe('compositing', () => {
     expect([0, 9, 20, 39].map((i) => moved(doc, 'c3', i))).toEqual([false, false, false, false]);
     expect(Array.from({ length: 10 }, (_, i) => moved(doc, 'c3', 10 + i)).some(Boolean)).toBe(true);
     expect(toView('tl_x', doc).tracks[0]?.clips[0]?.animation?.loop).toMatchObject({
-      from_frame: 10,
-      to_frame: 20,
+      start_seconds: 0.4,
+      end_seconds: 0.8,
     });
     // Split at timeline frame 15 (clip frame 15): the right half shakes for its first 5 frames.
     const start = Math.round(clip(doc, 'c3').start / tpf);
-    doc = edit(doc, { tool: 'clip.split', args: { clip_id: 'c3', at_frame: start + 15 } }).doc;
+    doc = edit(doc, {
+      tool: 'clip.split',
+      args: { clip_id: 'c3', at_seconds: sec(start + 15) },
+    }).doc;
     const right = doc.tracks[0]?.clips[1];
     expect(toView('tl_x', doc).tracks[0]?.clips[1]?.animation?.loop).toMatchObject({
-      from_frame: -5,
-      to_frame: 5,
+      start_seconds: -0.2,
+      end_seconds: 0.2,
     });
     expect(moved(doc, right?.id ?? '', 6)).toBe(false);
     expect(() =>
       edit(base(), {
         tool: 'clip.set_animation',
-        args: { clip_id: 'c3', loop: { name: 'shake', from_frame: 20, to_frame: 10 } },
+        args: { clip_id: 'c3', loop: { name: 'shake', start_seconds: 0.8, end_seconds: 0.4 } },
       }),
-    ).toThrow(/not after from_frame/);
+    ).toThrow(/is not a frame or more after start_seconds/);
     const missed = edit(base(), {
       tool: 'clip.set_animation',
-      args: { clip_id: 'c3', loop: { name: 'shake', from_frame: 500 } },
+      args: { clip_id: 'c3', loop: { name: 'shake', start_seconds: 20 } },
     });
     expect(missed.outcome.warnings.join(' ')).toMatch(/never shows/);
   });
@@ -894,7 +966,8 @@ describe('compositing', () => {
       args: {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaaaav',
-        source: { in: 0, out: 10 },
+        source_in_seconds: 0,
+        source_out_seconds: 0.4,
       },
     });
     expect(() =>
@@ -914,8 +987,8 @@ describe('compositing', () => {
           clip_id: 'c3',
           rotation: {
             keyframes: [
-              { frame: 0, value: 0 },
-              { frame: 9, value: 45, ease: 'back_out' },
+              { at_seconds: 0, value: 0 },
+              { at_seconds: 0.36, value: 45, ease: 'back_out' },
             ],
           },
           flip: 'horizontal',
@@ -931,7 +1004,7 @@ describe('compositing', () => {
         tool: 'clip.set_animation',
         args: {
           clip_id: 'c3',
-          loop: { name: 'pulse', period_frames: 25, from_frame: 5, to_frame: 30 },
+          loop: { name: 'pulse', period_seconds: 1, start_seconds: 0.2, end_seconds: 1.2 },
         },
       },
       {
@@ -967,8 +1040,8 @@ describe('compositing', () => {
           mode: 'fill',
           points: {
             keyframes: [
-              { frame: 10, points: sq(0.6), ease: 'smooth' },
-              { frame: 0, points: sq(0) },
+              { at_seconds: 0.4, points: sq(0.6), ease: 'smooth' },
+              { at_seconds: 0, points: sq(0) },
             ],
           },
         },
@@ -980,8 +1053,8 @@ describe('compositing', () => {
       mode: 'fill',
       points: {
         keyframes: [
-          { frame: 0, points: sq(0) },
-          { frame: 10, points: sq(0.6), ease: 'smooth' },
+          { at_seconds: 0, points: sq(0) },
+          { at_seconds: 0.4, points: sq(0.6), ease: 'smooth' },
         ],
       },
     });
@@ -995,8 +1068,8 @@ describe('compositing', () => {
             shape: 'polygon',
             points: {
               keyframes: [
-                { frame: 0, points: sq(0) },
-                { frame: 9, points: sq(0).slice(0, 3) },
+                { at_seconds: 0, points: sq(0) },
+                { at_seconds: 0.36, points: sq(0).slice(0, 3) },
               ],
             },
           },
@@ -1039,8 +1112,8 @@ describe('compositing', () => {
               shape: 'ellipse',
               x: {
                 keyframes: [
-                  { frame: 0, value: 0.8 },
-                  { frame: 9, value: 0.7 },
+                  { at_seconds: 0, value: 0.8 },
+                  { at_seconds: 0.36, value: 0.7 },
                 ],
               },
             },
@@ -1064,7 +1137,7 @@ describe('compositing', () => {
     expect(mask.add).toHaveLength(2);
     expect(mask.add[0]).toMatchObject({
       shape: 'ellipse',
-      x: { keyframes: [{ frame: 0 }, { frame: 9 }] },
+      x: { keyframes: [{ at_seconds: 0 }, { at_seconds: 0.36 }] },
     });
     expect(toView('tl_x', fromView(view, resolve))).toEqual({ ...view, parent: null });
     // Each added shape is checked as the first is.
@@ -1087,8 +1160,8 @@ describe('compositing', () => {
           clip_id: 'c3',
           scale: {
             keyframes: [
-              { frame: 0, value: 1 },
-              { frame: 5, value: 50 },
+              { at_seconds: 0, value: 1 },
+              { at_seconds: 0.2, value: 50 },
             ],
           },
         },
@@ -1114,8 +1187,24 @@ describe('timing', () => {
   const two = () =>
     edit(
       start(),
-      { tool: 'clip.add', args: { track_id: 't1', media_id: AV, source: { in: 50, out: 150 } } },
-      { tool: 'clip.add', args: { track_id: 't1', media_id: AV, source: { in: 0, out: 50 } } },
+      {
+        tool: 'clip.add',
+        args: {
+          track_id: 't1',
+          media_id: AV,
+          source_in_seconds: 2,
+          source_out_seconds: 6,
+        },
+      },
+      {
+        tool: 'clip.add',
+        args: {
+          track_id: 't1',
+          media_id: AV,
+          source_in_seconds: 0,
+          source_out_seconds: 2,
+        },
+      },
     ).doc;
   const clipView = (doc: TimelineDoc, id: string) =>
     toView('tl_x', doc)
@@ -1137,7 +1226,11 @@ describe('timing', () => {
       [0, 50, 50],
       [50, 100, 0],
     ]);
-    expect(clipView(doc, 'c4')).toMatchObject({ speed: { rate: 2 }, source: { in: 50, out: 150 } });
+    expect(clipView(doc, 'c4')).toMatchObject({
+      speed: { rate: 2 },
+      source_in_seconds: 2,
+      source_out_seconds: 6,
+    });
     expect(at(doc, 'c4', 10)).toBe(70);
   });
 
@@ -1147,9 +1240,9 @@ describe('timing', () => {
       args: {
         clip_id: 'c4',
         curve: [
-          { at: 0, rate: 1 },
-          { at: 0.5, rate: 3 },
-          { at: 1, rate: 1 },
+          { at_fraction: 0, rate: 1 },
+          { at_fraction: 0.5, rate: 3 },
+          { at_fraction: 1, rate: 1 },
         ],
       },
     }).doc;
@@ -1158,13 +1251,13 @@ describe('timing', () => {
     // Each point says where it falls in the clip and what source frame shows there.
     expect(clipView(doc, 'c4')?.speed).toMatchObject({
       curve: [
-        { at: 0, rate: 1, frame: 0, source_frame: 50 },
-        { at: 0.5, rate: 3, frame: 25, source_frame: 100 },
-        { at: 1, rate: 1, frame: 49 },
+        { at_fraction: 0, rate: 1, at_seconds: 0, source_seconds: 2 },
+        { at_fraction: 0.5, rate: 3, at_seconds: 1, source_seconds: 4 },
+        { at_fraction: 1, rate: 1, at_seconds: 1.96 },
       ],
     });
     const before = [5, 20, 30, 45].map((f) => at(doc, 'c4', f));
-    doc = edit(doc, { tool: 'clip.split', args: { clip_id: 'c4', at_frame: 25 } }).doc;
+    doc = edit(doc, { tool: 'clip.split', args: { clip_id: 'c4', at_seconds: 1 } }).doc;
     const right = doc.tracks[0]?.clips[1]?.id ?? '';
     expect([at(doc, 'c4', 5), at(doc, 'c4', 20), at(doc, right, 5), at(doc, right, 20)]).toEqual(
       before.map((v) => expect.closeTo(v, 6)),
@@ -1181,17 +1274,20 @@ describe('timing', () => {
     expect(at(doc, 'c4', 99)).toBe(50);
     doc = edit(doc, {
       tool: 'clip.trim',
-      args: { clip_id: 'c4', edge: 'end', to_frame: 90, ripple: true },
+      args: { clip_id: 'c4', edge: 'end', to_seconds: 3.6, ripple: true },
     }).doc;
     // Trimming the tail of a reversed clip removes the start of its source.
-    expect(clipView(doc, 'c4')?.source).toEqual({ in: 60, out: 150 });
+    expect([
+      fr(clipView(doc, 'c4')?.source_in_seconds),
+      fr(clipView(doc, 'c4')?.source_out_seconds),
+    ]).toEqual([60, 150]);
     expect(at(doc, 'c4', 0)).toBe(149);
   });
 
   it('freezes a frame, splitting the clip and opening a gap in its sound', () => {
     const { doc, results } = edit(two(), {
       tool: 'clip.freeze',
-      args: { clip_id: 'c4', at_frame: 40, duration_frames: 25 },
+      args: { clip_id: 'c4', at_seconds: 1.6, duration_seconds: 1 },
     });
     const frozen = results[0]?.clip_id ?? '';
     expect(layout(doc, 0)).toEqual([
@@ -1213,7 +1309,7 @@ describe('timing', () => {
     // c4 covers frames 0–99: frame 99 is its last.
     const { doc, results } = edit(two(), {
       tool: 'clip.freeze',
-      args: { clip_id: 'c4', at_frame: 99, duration_frames: 25 },
+      args: { clip_id: 'c4', at_seconds: 3.96, duration_seconds: 1 },
     });
     const frozen = results[0]?.clip_id ?? '';
     expect(layout(doc, 0)).toEqual([
@@ -1230,7 +1326,7 @@ describe('timing', () => {
 
   it('rolls, slips and slides', () => {
     // The next clip starts at source 0, so the cut can only roll later.
-    const rolled = edit(two(), { tool: 'clip.roll', args: { clip_id: 'c4', to_frame: 110 } }).doc;
+    const rolled = edit(two(), { tool: 'clip.roll', args: { clip_id: 'c4', to_seconds: 4.4 } }).doc;
     expect(layout(rolled, 0)).toEqual([
       [0, 110, 50],
       [110, 150, 10],
@@ -1239,15 +1335,21 @@ describe('timing', () => {
       [0, 110, 50],
       [110, 150, 10],
     ]);
-    expect(() => edit(two(), { tool: 'clip.roll', args: { clip_id: 'c4', to_frame: 90 } })).toThrow(
-      /before the beginning of its media/,
-    );
-    const slipped = edit(two(), { tool: 'clip.slip', args: { clip_id: 'c4', by_frames: -20 } }).doc;
+    expect(() =>
+      edit(two(), { tool: 'clip.roll', args: { clip_id: 'c4', to_seconds: 3.6 } }),
+    ).toThrow(/before the beginning of its media/);
+    const slipped = edit(two(), {
+      tool: 'clip.slip',
+      args: { clip_id: 'c4', by_seconds: -0.8 },
+    }).doc;
     expect(layout(slipped, 0)[0]).toEqual([0, 100, 30]);
     expect(layout(slipped, 1)[0]).toEqual([0, 100, 30]);
-    const three = edit(two(), { tool: 'clip.split', args: { clip_id: 'c4', at_frame: 50 } }).doc;
+    const three = edit(two(), { tool: 'clip.split', args: { clip_id: 'c4', at_seconds: 2 } }).doc;
     const middle = three.tracks[0]?.clips[1]?.id ?? '';
-    const slid = edit(three, { tool: 'clip.slide', args: { clip_id: middle, to_frame: 60 } }).doc;
+    const slid = edit(three, {
+      tool: 'clip.slide',
+      args: { clip_id: middle, to_seconds: 2.4 },
+    }).doc;
     expect(layout(slid, 0)).toEqual([
       [0, 60, 50],
       [60, 110, 100],
@@ -1263,12 +1365,12 @@ describe('timing', () => {
   it('replaces media in place', () => {
     const doc = edit(two(), {
       tool: 'clip.replace',
-      args: { clip_id: 'c4', media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaavid', source_in: 0 },
+      args: { clip_id: 'c4', media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaavid', source_in_seconds: 0 },
     }).doc;
     expect(clipView(doc, 'c4')).toMatchObject({
       media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaavid',
-      start: 0,
-      end: 100,
+      start_seconds: 0,
+      end_seconds: 4,
     });
     expect(() =>
       edit(two(), {
@@ -1279,7 +1381,10 @@ describe('timing', () => {
   });
 
   it('extracts a range across tracks, relinking what is cut off', () => {
-    const { doc } = edit(two(), { tool: 'range.extract', args: { range: { start: 30, end: 60 } } });
+    const { doc } = edit(two(), {
+      tool: 'range.extract',
+      args: { start_seconds: 1.2, end_seconds: 2.4 },
+    });
     expect(layout(doc, 0)).toEqual([
       [0, 30, 50],
       [30, 70, 110],
@@ -1297,7 +1402,7 @@ describe('timing', () => {
     expect(l1?.link).not.toBe(r1?.link);
     const lifted = edit(two(), {
       tool: 'range.lift',
-      args: { range: { start: 30, end: 60 }, track_ids: ['t1'] },
+      args: { start_seconds: 1.2, end_seconds: 2.4, track_ids: ['t1'] },
     }).doc;
     expect(layout(lifted, 0)).toEqual([
       [0, 30, 50],
@@ -1318,14 +1423,14 @@ describe('timing', () => {
         args: {
           clip_id: 'c4',
           curve: [
-            { at: 0, rate: 0.5 },
-            { at: 1, rate: 2 },
+            { at_fraction: 0, rate: 0.5 },
+            { at_fraction: 1, rate: 2 },
           ],
           reverse: true,
           preserve_pitch: false,
         },
       },
-      { tool: 'clip.freeze', args: { clip_id: 'c7', at_frame: 90, duration_frames: 10 } },
+      { tool: 'clip.freeze', args: { clip_id: 'c7', at_seconds: 3.6, duration_seconds: 0.4 } },
     );
     const view = toView('tl_x', doc);
     expect(toView('tl_x', fromView(view, resolve))).toEqual({ ...view, parent: null });
@@ -1337,8 +1442,24 @@ describe('nested timelines', () => {
   const inner = () =>
     edit(
       start(),
-      { tool: 'clip.add', args: { track_id: 't1', media_id: AV, source: { in: 0, out: 40 } } },
-      { tool: 'clip.add', args: { track_id: 't1', media_id: AV, source: { in: 100, out: 120 } } },
+      {
+        tool: 'clip.add',
+        args: {
+          track_id: 't1',
+          media_id: AV,
+          source_in_seconds: 0,
+          source_out_seconds: 1.6,
+        },
+      },
+      {
+        tool: 'clip.add',
+        args: {
+          track_id: 't1',
+          media_id: AV,
+          source_in_seconds: 4,
+          source_out_seconds: 4.8,
+        },
+      },
     ).doc;
   const nestIn = (outer: TimelineDoc, store: Record<string, TimelineDoc>, ...ops: BatchOp[]) =>
     runEdits(outer, 'tl_parent', ops, resolve, { tool: 'test', args: null }, (id) => store[id]);
@@ -1358,7 +1479,7 @@ describe('nested timelines', () => {
       type: 'timeline',
       nested_timeline: 'tl_00000000000000000000000000000001',
     });
-    expect(view.nested?.tl_00000000000000000000000000000001?.duration).toBe(60);
+    expect(view.nested?.tl_00000000000000000000000000000001?.duration_seconds).toBe(2.4);
     expect(toView('tl_x', fromView(view, resolve))).toEqual({ ...view, parent: null });
   });
 
@@ -1404,7 +1525,7 @@ describe('nested timelines', () => {
     ]);
     doc = edit(doc, {
       tool: 'clip.trim',
-      args: { clip_id: 'c3', edge: 'start', to_frame: 10 },
+      args: { clip_id: 'c3', edge: 'start', to_seconds: 0.4 },
     }).doc;
     doc = edit(doc, { tool: 'clip.set_transform', args: { clip_id: 'c3', scale: 0.5 } }).doc;
     expect(layout(doc, 0)).toEqual([[10, 60, 10]]);
@@ -1450,14 +1571,30 @@ describe('transitions', () => {
   const two = () =>
     edit(
       start(),
-      { tool: 'clip.add', args: { track_id: 't1', media_id: AV, source: { in: 50, out: 150 } } },
-      { tool: 'clip.add', args: { track_id: 't1', media_id: AV, source: { in: 50, out: 100 } } },
+      {
+        tool: 'clip.add',
+        args: {
+          track_id: 't1',
+          media_id: AV,
+          source_in_seconds: 2,
+          source_out_seconds: 6,
+        },
+      },
+      {
+        tool: 'clip.add',
+        args: {
+          track_id: 't1',
+          media_id: AV,
+          source_in_seconds: 2,
+          source_out_seconds: 4,
+        },
+      },
     ).doc;
 
   it('overlaps the clips by default, crossfading the linked sound at the same cut', () => {
     const { doc, results } = edit(two(), {
       tool: 'transition.add',
-      args: { clip_id: 'c4', kind: 'dissolve', duration_frames: 20 },
+      args: { clip_id: 'c4', kind: 'dissolve', duration_seconds: 0.8 },
     });
     // 10 frames come off each side of the cut and the second clip moves 20 earlier.
     expect(layout(doc, 0)).toEqual([
@@ -1475,14 +1612,14 @@ describe('transitions', () => {
         from_clip_id: 'c4',
         to_clip_id: 'c7',
         kind: 'dissolve',
-        start: 80,
-        end: 100,
+        start_seconds: 3.2,
+        end_seconds: 4,
       },
     ]);
     expect(view.tracks[1]?.transitions?.[0]).toMatchObject({
       kind: 'crossfade',
-      start: 80,
-      end: 100,
+      start_seconds: 3.2,
+      end_seconds: 4,
     });
     expect(toView('tl_x', fromView(view, resolve))).toEqual({ ...view, parent: null });
   });
@@ -1494,25 +1631,27 @@ describe('transitions', () => {
       added.doc,
       {
         tool: 'title.add',
-        args: { track_id: v2, text: 'early', at_frame: 20, duration_frames: 40 },
+        args: { track_id: v2, text: 'early', at_seconds: 0.8, duration_seconds: 1.6 },
       },
       {
         tool: 'title.add',
-        args: { track_id: v2, text: 'across', at_frame: 80, duration_frames: 40 },
+        args: { track_id: v2, text: 'across', at_seconds: 3.2, duration_seconds: 1.6 },
       },
       {
         tool: 'title.add',
-        args: { track_id: v2, text: 'late', at_frame: 120, duration_frames: 20 },
+        args: { track_id: v2, text: 'late', at_seconds: 4.8, duration_seconds: 0.8 },
       },
     );
     const [early, across, late] = titled.results.map((r) => r.clip_id);
     const titles = (doc: TimelineDoc) => {
       const view = toView('tl_x', doc);
-      return view.tracks.find((t) => t.id === v2)?.clips.map((c) => [c.start, c.end]);
+      return view.tracks
+        .find((t) => t.id === v2)
+        ?.clips.map((c) => [fr(c.start_seconds), fr(c.end_seconds)]);
     };
     const stay = edit(titled.doc, {
       tool: 'transition.add',
-      args: { clip_id: 'c4', kind: 'dissolve', duration_frames: 20 },
+      args: { clip_id: 'c4', kind: 'dissolve', duration_seconds: 0.8 },
     });
     expect(titles(stay.doc)).toEqual([
       [20, 60],
@@ -1520,14 +1659,14 @@ describe('transitions', () => {
       [120, 140],
     ]);
     expect(stay.outcome.warnings.join('\n')).toContain(
-      `moved 20 frames earlier; clips on other tracks did not, so these now play 20 frames later against it: ${across} (${v2}), ${late} (${v2})`,
+      `moved 0.8 s earlier; clips on other tracks did not, so these now play 0.8 s later against it: ${across} (${v2}), ${late} (${v2})`,
     );
     expect(stay.outcome.warnings.join('\n')).not.toContain(`${early} (`);
     // The 20 frames around the cut (90–110) come out of the titles too: the one across the cut
     // is cut in two that play back to back, as range.extract leaves it.
     const extract = edit(titled.doc, {
       tool: 'transition.add',
-      args: { clip_id: 'c4', kind: 'dissolve', duration_frames: 20, other_tracks: 'extract' },
+      args: { clip_id: 'c4', kind: 'dissolve', duration_seconds: 0.8, other_tracks: 'extract' },
     });
     expect(titles(extract.doc)).toEqual([
       [20, 60],
@@ -1545,7 +1684,7 @@ describe('transitions', () => {
   it('uses handles without moving anything, and refuses when there is no source past the cut', () => {
     const { doc } = edit(two(), {
       tool: 'transition.add',
-      args: { clip_id: 'c4', kind: 'wipe_left', duration_frames: 20, mode: 'handles' },
+      args: { clip_id: 'c4', kind: 'wipe_left', duration_seconds: 0.8, mode: 'handles' },
     });
     expect(layout(doc, 0)).toEqual([
       [0, 100, 50],
@@ -1553,44 +1692,76 @@ describe('transitions', () => {
     ]);
     const tight = edit(
       start(),
-      { tool: 'clip.add', args: { track_id: 't1', media_id: AV, source: { in: 200, out: 250 } } },
-      { tool: 'clip.add', args: { track_id: 't1', media_id: AV, source: { in: 0, out: 50 } } },
+      {
+        tool: 'clip.add',
+        args: {
+          track_id: 't1',
+          media_id: AV,
+          source_in_seconds: 8,
+          source_out_seconds: 10,
+        },
+      },
+      {
+        tool: 'clip.add',
+        args: {
+          track_id: 't1',
+          media_id: AV,
+          source_in_seconds: 0,
+          source_out_seconds: 2,
+        },
+      },
     ).doc;
     expect(() =>
       edit(tight, {
         tool: 'transition.add',
-        args: { clip_id: 'c4', kind: 'dissolve', duration_frames: 10, mode: 'handles' },
+        args: { clip_id: 'c4', kind: 'dissolve', duration_seconds: 0.4, mode: 'handles' },
       }),
-    ).toThrow(/c4 has 0 frames of source past its end, and this 10-frame transition plays 5/);
+    ).toThrow(/c4 has 0 s of source past its end, and this 0.4 s transition plays 0.2 s of it/);
     // The refusal says how much source each side has, and the longest transition that fits on
     // it, so the next call can be right (an agent tried six times on 2026-11-23 without it).
     const some = edit(
       start(),
-      { tool: 'clip.add', args: { track_id: 't1', media_id: AV, source: { in: 190, out: 240 } } },
-      { tool: 'clip.add', args: { track_id: 't1', media_id: AV, source: { in: 20, out: 70 } } },
+      {
+        tool: 'clip.add',
+        args: {
+          track_id: 't1',
+          media_id: AV,
+          source_in_seconds: 7.6,
+          source_out_seconds: 9.6,
+        },
+      },
+      {
+        tool: 'clip.add',
+        args: {
+          track_id: 't1',
+          media_id: AV,
+          source_in_seconds: 0.8,
+          source_out_seconds: 2.8,
+        },
+      },
     ).doc;
     let refused: (Error & { hint?: string }) | undefined;
     try {
       edit(some, {
         tool: 'transition.add',
-        args: { clip_id: 'c4', kind: 'dissolve', duration_frames: 30, mode: 'handles' },
+        args: { clip_id: 'c4', kind: 'dissolve', duration_seconds: 1.2, mode: 'handles' },
       });
     } catch (error) {
       refused = error as Error & { hint?: string };
     }
     expect(refused?.message).toMatch(
-      /c4 has 10 frames of source past its end, and this 30-frame transition plays 15/,
+      /c4 has 0.4 s of source past its end, and this 1.2 s transition plays 0.6 s of it/,
     );
-    expect(refused?.hint).toMatch(/up to 20 frames fits at this cut/);
+    expect(refused?.hint).toMatch(/up to 0.8 s fits at this cut/);
     const fits = edit(some, {
       tool: 'transition.add',
-      args: { clip_id: 'c4', kind: 'dissolve', duration_frames: 20, mode: 'handles' },
+      args: { clip_id: 'c4', kind: 'dissolve', duration_seconds: 0.8, mode: 'handles' },
     }).doc;
     expect(fits.tracks[0]?.transitions).toMatchObject([{ kind: 'dissolve' }]);
     expect(() =>
       edit(some, {
         tool: 'transition.add',
-        args: { clip_id: 'c4', kind: 'dissolve', duration_frames: 21, mode: 'handles' },
+        args: { clip_id: 'c4', kind: 'dissolve', duration_seconds: 0.84, mode: 'handles' },
       }),
     ).toThrow(/can't play/);
   });
@@ -1601,7 +1772,7 @@ describe('transitions', () => {
     expect(() =>
       edit(two(), {
         tool: 'transition.add',
-        args: { clip_id: 'c4', kind: 'crossfade', duration_frames: 10 },
+        args: { clip_id: 'c4', kind: 'crossfade', duration_seconds: 0.4 },
       }),
     ).toThrow(/out of sync/);
     // It says how long a crossfade the sound's own handles hold.
@@ -1609,16 +1780,16 @@ describe('transitions', () => {
     try {
       edit(two(), {
         tool: 'transition.add',
-        args: { clip_id: 'c4', kind: 'crossfade', duration_frames: 10 },
+        args: { clip_id: 'c4', kind: 'crossfade', duration_seconds: 0.4 },
       });
     } catch (error) {
       overlapped = error as Error & { hint?: string };
     }
-    expect(overlapped?.hint).toMatch(/mode: 'handles', up to \d+ frames fits at this cut/);
+    expect(overlapped?.hint).toMatch(/mode: 'handles', up to [\d.]+ s fits at this cut/);
     const before = two();
     const { doc } = edit(before, {
       tool: 'transition.add',
-      args: { clip_id: 'c4', kind: 'crossfade', duration_frames: 4, mode: 'handles' },
+      args: { clip_id: 'c4', kind: 'crossfade', duration_seconds: 0.16, mode: 'handles' },
     });
     expect(doc.tracks[0]?.transitions).toBeUndefined();
     expect(doc.tracks[1]?.transitions).toMatchObject([{ kind: 'crossfade' }]);
@@ -1630,8 +1801,8 @@ describe('transitions', () => {
         change: 'added',
         track_id: doc.tracks[1]?.id,
         kind: 'crossfade',
-        start: 98,
-        end: 102,
+        start_seconds: 3.92,
+        end_seconds: 4.08,
       },
     ]);
     // A video clip with no sound linked to it takes no crossfade.
@@ -1639,14 +1810,14 @@ describe('transitions', () => {
     expect(() =>
       edit(unlinked, {
         tool: 'transition.add',
-        args: { clip_id: 'c4', kind: 'crossfade', duration_frames: 4, mode: 'handles' },
+        args: { clip_id: 'c4', kind: 'crossfade', duration_seconds: 0.16, mode: 'handles' },
       }),
     ).toThrow(/for audio tracks/);
-    const apart = edit(two(), { tool: 'clip.move', args: { clip_id: 'c7', to_frame: 120 } }).doc;
+    const apart = edit(two(), { tool: 'clip.move', args: { clip_id: 'c7', to_seconds: 4.8 } }).doc;
     expect(() =>
       edit(apart, {
         tool: 'transition.add',
-        args: { clip_id: 'c4', kind: 'dissolve', duration_frames: 10 },
+        args: { clip_id: 'c4', kind: 'dissolve', duration_seconds: 0.4 },
       }),
     ).toThrow(/no cut/);
   });
@@ -1656,13 +1827,29 @@ describe('transitions', () => {
     // second clip up then needs more source before its start than those handles hold.
     const placed = edit(
       start(),
-      { tool: 'clip.add', args: { track_id: 't1', media_id: AV, source: { in: 200, out: 250 } } },
-      { tool: 'clip.add', args: { track_id: 't1', media_id: AV, source: { in: 0, out: 50 } } },
+      {
+        tool: 'clip.add',
+        args: {
+          track_id: 't1',
+          media_id: AV,
+          source_in_seconds: 8,
+          source_out_seconds: 10,
+        },
+      },
+      {
+        tool: 'clip.add',
+        args: {
+          track_id: 't1',
+          media_id: AV,
+          source_in_seconds: 0,
+          source_out_seconds: 2,
+        },
+      },
     );
     const [a, b] = [placed.results[0]?.clip_id ?? '', placed.results[1]?.clip_id ?? ''];
     const withTransition = edit(placed.doc, {
       tool: 'transition.add',
-      args: { clip_id: a, kind: 'dip_to_black', duration_frames: 12 },
+      args: { clip_id: a, kind: 'dip_to_black', duration_seconds: 0.48 },
     });
     const id = withTransition.results[0]?.clip_ids?.[0] ?? '';
     const faster = edit(withTransition.doc, {
@@ -1670,32 +1857,32 @@ describe('transitions', () => {
       args: { clip_id: b, rate: 1.5 },
     });
     expect(faster.outcome.warnings.join('\n')).toMatch(
-      new RegExp(`Transition ${id} shortened from 12 to \\d+ frames`),
+      new RegExp(`Transition ${id} shortened from 0.48 to [\\d.]+ s`),
     );
     const kept = toView('tl_x', faster.doc).tracks[0]?.transitions?.[0];
     expect(kept?.id).toBe(id);
-    expect((kept?.end ?? 0) - (kept?.start ?? 0)).toBeLessThan(12);
+    expect(fr(kept?.end_seconds) - fr(kept?.start_seconds)).toBeLessThan(12);
   });
 
   it('drops a transition an edit breaks, and says so', () => {
     const { doc, results } = edit(two(), {
       tool: 'transition.add',
-      args: { clip_id: 'c4', kind: 'slide_left', duration_frames: 10 },
+      args: { clip_id: 'c4', kind: 'slide_left', duration_seconds: 0.4 },
     });
     const id = results[0]?.clip_ids?.[0] ?? '';
-    const moved = edit(doc, { tool: 'clip.move', args: { clip_id: 'c7', to_frame: 140 } });
+    const moved = edit(doc, { tool: 'clip.move', args: { clip_id: 'c7', to_seconds: 5.6 } });
     expect(moved.outcome.warnings).toContain(
       `Transition ${id} was removed: its clips no longer touch`,
     );
     expect(toView('tl_x', moved.doc).tracks[0]?.transitions).toBeUndefined();
     const longer = edit(doc, {
       tool: 'transition.set',
-      args: { transition_id: id, kind: 'push_up', duration_frames: 16 },
+      args: { transition_id: id, kind: 'push_up', duration_seconds: 0.64 },
     }).doc;
     expect(toView('tl_x', longer).tracks[0]?.transitions?.[0]).toMatchObject({
       kind: 'push_up',
-      start: 87,
-      end: 103,
+      start_seconds: 3.48,
+      end_seconds: 4.12,
     });
     const gone = edit(doc, { tool: 'transition.remove', args: { transition_id: id } }).doc;
     expect(toView('tl_x', gone).tracks[0]?.transitions).toBeUndefined();
@@ -1712,14 +1899,14 @@ describe('text', () => {
       args: {
         track_id: 't2',
         text: 'Hi',
-        at_frame: 10,
-        style: { reveal: 'typewriter', reveal_frames: 15 },
+        at_seconds: 0.4,
+        style: { reveal: 'typewriter', reveal_seconds: 0.6 },
       },
     });
     expect(typed.outcome.focus / tpf).toBe(25);
     const plain = edit(textStart(), {
       tool: 'title.add',
-      args: { track_id: 't2', text: 'Hi', at_frame: 10 },
+      args: { track_id: 't2', text: 'Hi', at_seconds: 0.4 },
     });
     expect(plain.outcome.focus / tpf).toBe(10);
   });
@@ -1729,19 +1916,19 @@ describe('text', () => {
       textStart(),
       {
         tool: 'title.add',
-        args: { track_id: 't2', text: 'First', at_frame: 0, duration_frames: 70 },
+        args: { track_id: 't2', text: 'First', at_seconds: 0, duration_seconds: 2.8 },
       },
       {
         tool: 'title.add',
-        args: { track_id: 't2', text: 'Second', at_frame: 14, duration_frames: 30 },
+        args: { track_id: 't2', text: 'Second', at_seconds: 0.56, duration_seconds: 1.2 },
       },
       {
         tool: 'title.add',
-        args: { track_id: 't2', text: 'Third', at_frame: 100, duration_frames: 10 },
+        args: { track_id: 't2', text: 'Third', at_seconds: 4, duration_seconds: 0.4 },
       },
       {
         tool: 'title.add',
-        args: { track_id: 't2', text: 'Fourth', at_frame: 95, duration_frames: 20 },
+        args: { track_id: 't2', text: 'Fourth', at_seconds: 3.8, duration_seconds: 0.8 },
       },
     );
     expect(layout(doc, 1).map(([a, b]) => [a, b])).toEqual([
@@ -1751,8 +1938,8 @@ describe('text', () => {
       [95, 115],
     ]);
     expect(outcome.warnings).toEqual([
-      'c4 covers part of c3 on t2 (frames 0–70), which now plays 0–14 and 44–70. To show both, put one on another track or move it',
-      'c7 replaced c6 on t2 (frames 100–110), which is gone. To show both, put one on another track or move it',
+      'c4 covers part of c3 on t2 (0–2.8 s), which now plays 0–0.56 s and 1.76–2.8 s. To show both, put one on another track or move it',
+      'c7 replaced c6 on t2 (4–4.4 s), which is gone. To show both, put one on another track or move it',
     ]);
     // Text that lands on an empty stretch says nothing.
     expect(
@@ -1767,7 +1954,7 @@ describe('text', () => {
       args: {
         track_id: 't2',
         text: 'Hello',
-        at_frame: 10,
+        at_seconds: 0.4,
         style: { size: 0.1, box: { color: '#000000AA', padding: 0.3 } },
       },
     });
@@ -1798,15 +1985,15 @@ describe('text', () => {
         track_id: 't2',
         segments: [
           {
-            start_frame: 0,
-            end_frame: 50,
+            start_seconds: 0,
+            end_seconds: 2,
             text: 'one two',
             words: [
-              { text: 'one', start_frame: 5, end_frame: 20 },
-              { text: 'two', start_frame: 25, end_frame: 45 },
+              { text: 'one', start_seconds: 0.2, end_seconds: 0.8 },
+              { text: 'two', start_seconds: 1, end_seconds: 1.8 },
             ],
           },
-          { start_frame: 60, end_frame: 90, text: 'three' },
+          { start_seconds: 2.4, end_seconds: 3.6, text: 'three' },
         ],
         style: { highlight: { mode: 'word', color: '#FFE000' } },
       },
@@ -1814,17 +2001,17 @@ describe('text', () => {
     expect(results[0]?.clip_ids).toEqual(['c3', 'c4']);
     const view = () => toView('tl_x', doc).tracks[1]?.clips[0];
     expect(view()?.words).toEqual([
-      { text: 'one', start: 5, end: 20 },
-      { text: 'two', start: 25, end: 45 },
+      { text: 'one', start_seconds: 0.2, end_seconds: 0.8 },
+      { text: 'two', start_seconds: 1, end_seconds: 1.8 },
     ]);
     doc = edit(doc, {
       tool: 'clip.trim',
-      args: { clip_id: 'c3', edge: 'start', to_frame: 10 },
+      args: { clip_id: 'c3', edge: 'start', to_seconds: 0.4 },
     }).doc;
     // The words stay on the same timeline frames, so from the new start they are 10 earlier.
     expect(view()?.words).toEqual([
-      { text: 'one', start: -5, end: 10 },
-      { text: 'two', start: 15, end: 35 },
+      { text: 'one', start_seconds: -0.2, end_seconds: 0.4 },
+      { text: 'two', start_seconds: 0.6, end_seconds: 1.4 },
     ]);
     const v = toView('tl_x', doc);
     expect(toView('tl_x', fromView(v, resolve))).toEqual({ ...v, parent: null });
@@ -1839,7 +2026,7 @@ describe('text', () => {
       '1\n00:00:01,000 --> 00:00:02,000\n<i>Hello</i> there\n\n2\n00:00:02,500 --> 00:00:04,000\nSecond line\n';
     const { doc } = edit(textStart(), {
       tool: 'caption.add',
-      args: { track_id: 't2', srt, offset_frames: 5 },
+      args: { track_id: 't2', srt, offset_seconds: 0.2 },
     });
     expect(layout(doc, 1)).toEqual([
       [30, 55, 0],
@@ -1850,9 +2037,9 @@ describe('text', () => {
       'WEBVTT\n\n00:01.000 --> 00:02.000\n<00:01.000>Hello <00:01.400>big <00:01.800>world\n';
     const fromVtt = edit(textStart(), { tool: 'caption.add', args: { track_id: 't2', vtt } }).doc;
     expect(toView('tl_x', fromVtt).tracks[1]?.clips[0]?.words).toEqual([
-      { text: 'Hello', start: 0, end: 10 },
-      { text: 'big', start: 10, end: 20 },
-      { text: 'world', start: 20, end: 25 },
+      { text: 'Hello', start_seconds: 0, end_seconds: 0.4 },
+      { text: 'big', start_seconds: 0.4, end_seconds: 0.8 },
+      { text: 'world', start_seconds: 0.8, end_seconds: 1 },
     ]);
     expect(() =>
       edit(textStart(), { tool: 'caption.add', args: { track_id: 't2', vtt: 'nope' } }),
@@ -1869,7 +2056,12 @@ describe('audio', () => {
   const base = () =>
     edit(start(), {
       tool: 'clip.add',
-      args: { track_id: 't1', media_id: AV, source: { in: 0, out: 100 } },
+      args: {
+        track_id: 't1',
+        media_id: AV,
+        source_in_seconds: 0,
+        source_out_seconds: 4,
+      },
     }).doc;
 
   it("sets gain on a video clip's linked sound, pans and fades", () => {
@@ -1883,15 +2075,16 @@ describe('audio', () => {
           pan: 0.5,
         },
       },
-      { tool: 'audio.fade', args: { clip_id: 'c5', in_frames: 10, out_frames: 20 } },
+      { tool: 'audio.fade', args: { clip_id: 'c5', fade_in_seconds: 0.4, fade_out_seconds: 0.8 } },
     );
     const view = toView('tl_x', doc).tracks[1]?.clips[0];
     expect(view).toMatchObject({
-      gain: -6,
+      gain_db: -6,
       pan: 0.5,
-      fade: { in_frames: 10, out_frames: 20 },
+      fade_in_seconds: 0.4,
+      fade_out_seconds: 0.8,
     });
-    expect(toView('tl_x', doc).tracks[0]?.clips[0]).not.toHaveProperty('gain');
+    expect(toView('tl_x', doc).tracks[0]?.clips[0]).not.toHaveProperty('gain_db');
     expect(outcome.audio).toEqual({ start: 0, end: framesToTicks(100, fps) });
     const reset = edit(doc, { tool: 'audio.set_gain', args: { clip_id: 'c5', gain_db: null } }).doc;
     expect(reset.tracks[1]?.clips[0]).not.toHaveProperty('gain');
@@ -1921,13 +2114,13 @@ describe('audio', () => {
           clip_id: 'c5',
           gain_db: {
             keyframes: [
-              { frame: 0, value: 0 },
-              { frame: 99, value: -20 },
+              { at_seconds: 0, value: 0 },
+              { at_seconds: 3.96, value: -20 },
             ],
           },
         },
       },
-      { tool: 'audio.fade', args: { clip_id: 'c5', out_frames: 12 } },
+      { tool: 'audio.fade', args: { clip_id: 'c5', fade_out_seconds: 0.48 } },
     );
     const view = toView('tl_x', doc);
     expect(view.master).toEqual({ gain_db: 4.5, limit_db: -1.5 });
@@ -1952,7 +2145,12 @@ describe('effects', () => {
   const base = () =>
     run(newTimeline('t', seq, { video: 2, audio: 1 }), {
       tool: 'clip.add',
-      args: { track_id: 't1', media_id: AV, source: { in: 0, out: 100 } },
+      args: {
+        track_id: 't1',
+        media_id: AV,
+        source_in_seconds: 0,
+        source_out_seconds: 4,
+      },
     }).doc;
 
   it('adds effects to a clip, a track and the timeline, checked against the registry', () => {
@@ -1966,8 +2164,8 @@ describe('effects', () => {
           params: {
             radius: {
               keyframes: [
-                { frame: 0, value: 0 },
-                { frame: 50, value: 0.05 },
+                { at_seconds: 0, value: 0 },
+                { at_seconds: 2, value: 0.05 },
               ],
             },
           },
@@ -1987,8 +2185,8 @@ describe('effects', () => {
         params: {
           radius: {
             keyframes: [
-              { frame: 0, value: 0 },
-              { frame: 50, value: 0.05 },
+              { at_seconds: 0, value: 0 },
+              { at_seconds: 2, value: 0.05 },
             ],
           },
         },
@@ -2043,7 +2241,7 @@ describe('effects', () => {
     expect(toView('tl_x', doc).tracks[0]?.clips[0]?.effects).toEqual([
       { id, name: 'saturation', params: { amount: 2 }, enabled: false },
     ]);
-    doc = run(doc, { tool: 'clip.split', args: { clip_id: 'c5', at_frame: 40 } }).doc;
+    doc = run(doc, { tool: 'clip.split', args: { clip_id: 'c5', at_seconds: 1.6 } }).doc;
     const [left, right] = toView('tl_x', doc).tracks[0]?.clips ?? [];
     expect(left?.effects?.[0]?.id).toBe(id);
     expect(right?.effects?.[0]?.id).not.toBe(id);
@@ -2054,13 +2252,13 @@ describe('effects', () => {
   it('adds adjustment clips, and keeps effect and transition ids unique after a load', () => {
     let { doc } = run(base(), {
       tool: 'adjustment.add',
-      args: { track_id: 't2', at_frame: 10, duration_frames: 30 },
+      args: { track_id: 't2', at_seconds: 0.4, duration_seconds: 1.2 },
     });
     doc = run(doc, { tool: 'filter.add', args: { clip_id: 'c7', name: 'grayscale' } }).doc;
     expect(toView('tl_x', doc).tracks[1]?.clips[0]).toMatchObject({
       type: 'adjustment',
-      start: 10,
-      end: 40,
+      start_seconds: 0.4,
+      end_seconds: 1.6,
     });
     const loaded = fromView(toView('tl_x', doc), withLut);
     const next = run(loaded, { tool: 'filter.add', args: { clip_id: 'c7', name: 'sepia' } });
@@ -2084,8 +2282,8 @@ describe('transcripts', () => {
   // Ten words, each 0.4 s long with 0.1 s between, from 1 s.
   const words = Array.from({ length: 10 }, (_, i) => ({
     text: i === 4 ? 'end.' : `w${i}`,
-    start: 1 + i * 0.5,
-    end: 1 + i * 0.5 + 0.4,
+    start_seconds: 1 + i * 0.5,
+    end_seconds: 1 + i * 0.5 + 0.4,
   }));
   const facts = (id: string) => (id === AV ? { words } : undefined);
   const run = (doc: TimelineDoc, ...ops: BatchOp[]) =>
@@ -2095,14 +2293,14 @@ describe('transcripts', () => {
   it('cuts a clip to a range of words', () => {
     const { doc } = run(textStart(), {
       tool: 'clip.add',
-      args: { track_id: 't1', media_id: AV, source: { words: [2, 3] } },
+      args: { track_id: 't1', media_id: AV, source_words: [2, 3] },
     });
     // Word 2 starts at 2 s (frame 50); word 3 ends at 2.9 s (frame 72.5, rounded up).
     expect(layout(doc, 0)).toEqual([[0, 23, 50]]);
     expect(() =>
       run(textStart(), {
         tool: 'clip.add',
-        args: { track_id: 't1', media_id: AV, source: { words: [3, 20] } },
+        args: { track_id: 't1', media_id: AV, source_words: [3, 20] },
       }),
     ).toThrow(/not in the transcript/);
   });
@@ -2110,7 +2308,12 @@ describe('transcripts', () => {
   it('captions in source seconds, placed where they play through a speed change', () => {
     let { doc } = run(textStart(), {
       tool: 'clip.add',
-      args: { track_id: 't1', media_id: AV, source: { in: 0, out: 200 } },
+      args: {
+        track_id: 't1',
+        media_id: AV,
+        source_in_seconds: 0,
+        source_out_seconds: 8,
+      },
     });
     doc = run(doc, { tool: 'clip.set_speed', args: { clip_id: 'c5', rate: 2 } }).doc;
     const { doc: captioned, results } = run(doc, {
@@ -2120,8 +2323,8 @@ describe('transcripts', () => {
         in_clip: {
           clip_id: 'c5',
           segments: [
-            { start: 1, end: 2.9, text: 'w0 w1 w2 w3', words: words.slice(0, 4) },
-            { start: 3, end: 3.4, text: 'end.' },
+            { start_seconds: 1, end_seconds: 2.9, text: 'w0 w1 w2 w3', words: words.slice(0, 4) },
+            { start_seconds: 3, end_seconds: 3.4, text: 'end.' },
           ],
         },
       },
@@ -2129,8 +2332,8 @@ describe('transcripts', () => {
     const clips = toView('tl_x', captioned).tracks[1]?.clips ?? [];
     expect(clips.map((c) => c.text)).toEqual(['w0 w1 w2 w3', 'end.']);
     // At 2× source 1 s (frame 25) plays from timeline frame 12 or 13.
-    expect(clips[0]?.start).toBeGreaterThanOrEqual(12);
-    expect(clips[0]?.start).toBeLessThanOrEqual(13);
+    expect(fr(clips[0]?.start_seconds)).toBeGreaterThanOrEqual(12);
+    expect(fr(clips[0]?.start_seconds)).toBeLessThanOrEqual(13);
     expect(clips[0]?.words?.length).toBe(4);
     expect(results[0]?.clip_ids).toHaveLength(2);
   });
@@ -2138,7 +2341,12 @@ describe('transcripts', () => {
   it('captions transcript word ranges with their text and word times, unwritten', () => {
     const { doc } = run(textStart(), {
       tool: 'clip.add',
-      args: { track_id: 't1', media_id: AV, source: { in: 0, out: 200 } },
+      args: {
+        track_id: 't1',
+        media_id: AV,
+        source_in_seconds: 0,
+        source_out_seconds: 8,
+      },
     });
     const { doc: captioned } = run(doc, {
       tool: 'caption.add',
@@ -2153,7 +2361,7 @@ describe('transcripts', () => {
     const clips = toView('tl_x', captioned).tracks[1]?.clips ?? [];
     expect(clips.map((c) => c.text)).toEqual(['w0 w1 w2 w3', 'end.']);
     // Word 0 starts at 1 s: frame 25 at 25 fps.
-    expect(clips[0]?.start).toBe(25);
+    expect(fr(clips[0]?.start_seconds)).toBe(25);
     expect(clips[0]?.words?.map((w) => w.text)).toEqual(['w0', 'w1', 'w2', 'w3']);
     expect(() =>
       run(doc, {
@@ -2170,7 +2378,12 @@ describe('transcripts', () => {
     // 25 fps: frames start every 0.04 s; "I" at 1.01–1.03 s holds no frame start of its own.
     let { doc } = run(textStart(), {
       tool: 'clip.add',
-      args: { track_id: 't1', media_id: AV, source: { in: 0, out: 100 } },
+      args: {
+        track_id: 't1',
+        media_id: AV,
+        source_in_seconds: 0,
+        source_out_seconds: 4,
+      },
     });
     doc = run(doc, {
       tool: 'caption.add',
@@ -2180,13 +2393,13 @@ describe('transcripts', () => {
           clip_id: 'c5',
           segments: [
             {
-              start: 0.8,
-              end: 1.5,
+              start_seconds: 0.8,
+              end_seconds: 1.5,
               text: 'so I knew',
               words: [
-                { text: 'so', start: 0.8, end: 1 },
-                { text: 'I', start: 1.01, end: 1.03 },
-                { text: 'knew', start: 1.04, end: 1.5 },
+                { text: 'so', start_seconds: 0.8, end_seconds: 1 },
+                { text: 'I', start_seconds: 1.01, end_seconds: 1.03 },
+                { text: 'knew', start_seconds: 1.04, end_seconds: 1.5 },
               ],
             },
           ],
@@ -2201,7 +2414,12 @@ describe('transcripts', () => {
     // Source 1.36–3.04 s plays: the end of w0, and the first 0.04 s of "end.".
     let { doc } = run(textStart(), {
       tool: 'clip.add',
-      args: { track_id: 't1', media_id: AV, source: { in: 34, out: 76 } },
+      args: {
+        track_id: 't1',
+        media_id: AV,
+        source_in_seconds: 1.36,
+        source_out_seconds: 3.04,
+      },
     });
     doc = run(doc, {
       tool: 'caption.add',
@@ -2210,15 +2428,15 @@ describe('transcripts', () => {
         in_clip: {
           clip_id: 'c5',
           segments: [
-            { start: 0, end: 1, text: 'before' },
-            { start: 1, end: 2.9, text: 'w0 w1 w2 w3' },
-            { start: 3, end: 3.4, text: 'end.' },
+            { start_seconds: 0, end_seconds: 1, text: 'before' },
+            { start_seconds: 1, end_seconds: 2.9, text: 'w0 w1 w2 w3' },
+            { start_seconds: 3, end_seconds: 3.4, text: 'end.' },
           ],
         },
       },
     }).doc;
     const clips = toView('tl_x', doc).tracks[1]?.clips ?? [];
-    expect(clips.map((c) => [c.text, c.start, c.end])).toEqual([
+    expect(clips.map((c) => [c.text, fr(c.start_seconds), fr(c.end_seconds)])).toEqual([
       ['w0 w1 w2 w3', 0, 39],
       ['end.', 41, 42],
     ]);
@@ -2229,22 +2447,32 @@ describe('transcripts', () => {
     // not a frame after it, so captions made per clip meet with no gap.
     let { doc } = run(textStart(), {
       tool: 'clip.add',
-      args: { track_id: 't1', media_id: AV, source: { in: 34, out: 76 } },
+      args: {
+        track_id: 't1',
+        media_id: AV,
+        source_in_seconds: 1.36,
+        source_out_seconds: 3.04,
+      },
     });
     const added = run(doc, {
       tool: 'caption.add',
       args: {
         track_id: 't2',
-        in_clip: { clip_id: 'c5', segments: [{ start: 1.38, end: 2, text: 'Right at the cut' }] },
+        in_clip: {
+          clip_id: 'c5',
+          segments: [{ start_seconds: 1.38, end_seconds: 2, text: 'Right at the cut' }],
+        },
       },
     });
     doc = added.doc;
     const caption = added.results[0]?.clip_id ?? '';
-    expect(toView('tl_x', doc).tracks[1]?.clips.map((c) => [c.start, c.end])).toEqual([[0, 16]]);
+    expect(
+      toView('tl_x', doc).tracks[1]?.clips.map((c) => [fr(c.start_seconds), fr(c.end_seconds)]),
+    ).toEqual([[0, 16]]);
     // A caption is not trimmed back past where it was added; the error says what to do instead.
-    doc = run(doc, { tool: 'clip.move', args: { clip_id: caption, to_frame: 20 } }).doc;
+    doc = run(doc, { tool: 'clip.move', args: { clip_id: caption, to_seconds: 0.8 } }).doc;
     expect(() =>
-      run(doc, { tool: 'clip.trim', args: { clip_id: caption, edge: 'start', to_frame: 15 } }),
+      run(doc, { tool: 'clip.trim', args: { clip_id: caption, edge: 'start', to_seconds: 0.6 } }),
     ).toThrow(/is a caption: its start can't be trimmed earlier/);
   });
 });
@@ -2256,8 +2484,9 @@ describe('time and views', () => {
       args: {
         track_id: 't1',
         media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaavid',
-        at_frame: 50,
-        source: { in: 0, out: 25 },
+        at_seconds: 2,
+        source_in_seconds: 0,
+        source_out_seconds: 1,
       },
     });
     ({ doc } = edit(doc, {
@@ -2279,12 +2508,12 @@ describe('time and views', () => {
         track_id: 't2',
         segments: [
           {
-            start_frame: 0,
-            end_frame: 20,
+            start_seconds: 0,
+            end_seconds: 0.8,
             text: 'Hello there',
             words: [
-              { text: 'Hello', start_frame: 0, end_frame: 10 },
-              { text: 'there', start_frame: 10, end_frame: 20 },
+              { text: 'Hello', start_seconds: 0, end_seconds: 0.4 },
+              { text: 'there', start_seconds: 0.4, end_seconds: 0.8 },
             ],
           },
         ],
@@ -2314,10 +2543,11 @@ describe('time and views', () => {
         args: {
           track_id: 't1',
           media_id: 'm_aaaaaaaaaaaaaaaaaaaaaaaaav',
-          source: { in: 0, out: 50 },
+          source_in_seconds: 0,
+          source_out_seconds: 2,
         },
       },
-      { tool: 'clip.split', args: { clip_id: { $ref: 'ops[0].clip_id' }, at_frame: 10 } },
+      { tool: 'clip.split', args: { clip_id: { $ref: 'ops[0].clip_id' }, at_seconds: 0.4 } },
     );
     const view = toView('tl_x', doc);
     const back = fromView(view, resolve);
@@ -2331,13 +2561,13 @@ describe('time and views', () => {
     // Added and modified clips say where they now sit.
     const moved = edit(back, {
       tool: 'clip.move',
-      args: { clip_id: view.tracks[0]?.clips[1]?.id ?? '', to_frame: 100 },
+      args: { clip_id: view.tracks[0]?.clips[1]?.id ?? '', to_seconds: 4 },
     });
     expect(diff(back, moved.doc).find((c) => c.type === 'clip')).toMatchObject({
       change: 'modified',
       track_id: 't1',
-      start: 100,
-      end: 140,
+      start_seconds: 4,
+      end_seconds: 5.6,
     });
     expect(() => fromView(view, () => undefined)).toThrow(/not available/);
   });

@@ -73,11 +73,11 @@ type SyncBody = {
 /** sync. labs error codes that are a limit of the user's plan, model or account: facts to act on. */
 const LIMITS: Record<string, string> = {
   generation_input_duration_greater_than_max_duration:
-    'Send a shorter range of the video (range) or of the speech (audio_range)',
+    'Send a shorter span of the video (start_seconds, end_seconds) or of the speech (audio_start_seconds, audio_end_seconds)',
   generation_model_duration_exceeded:
-    'Send a shorter range (range / audio_range), or pick another model',
+    'Send a shorter span (start_seconds and end_seconds, or the audio_ pair), or pick another model',
   generation_plan_duration_exceeded:
-    "Send a shorter range (range / audio_range); this length is past what the user's sync. labs account takes",
+    "Send a shorter span (start_seconds and end_seconds, or the audio_ pair); this length is past what the user's sync. labs account takes",
   file_size_exceeds_plan_limit: 'Send a shorter range of the video (range)',
   free_tier_generations_exhausted:
     "The user's free sync. labs generations for this month are used; their sync. labs account is at sync.so",

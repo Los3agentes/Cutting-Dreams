@@ -261,8 +261,8 @@ export const FIXES: Fix[] = [
       { tool: 'audio.set_gain', does: 'evens out clips that came with sound' },
       CHECK,
       {
-        tool: 'qa.check',
-        does: 'measures the render: gaps, missing media, loudness and peak, black or silent stretches',
+        tool: 'media.analyze',
+        does: 'measures the edit as it plays: loudness and peak, black or silent stretches',
       },
       EXPORT,
     ],

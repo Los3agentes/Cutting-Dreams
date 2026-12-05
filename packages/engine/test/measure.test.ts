@@ -23,9 +23,9 @@ describe('voice', () => {
     x.set(tone(220, 1), 0);
     x.set(tone(330, 1, 0.25), RATE);
     const v = voiceSeries(x, 10);
-    expect(v.from).toBe(10);
-    expect(v.frames[0]?.time).toBe(10);
-    const at = (t: number) => v.frames.find((f) => Math.abs(f.time - t) < 1e-6);
+    expect(v.start_seconds).toBe(10);
+    expect(v.frames[0]?.at_seconds).toBe(10);
+    const at = (t: number) => v.frames.find((f) => Math.abs(f.at_seconds - t) < 1e-6);
     expect(at(10.5)?.pitch_hz).toBeCloseTo(220, -1);
     expect(at(11.5)?.pitch_hz).toBeCloseTo(330, -1);
     expect(at(12.5)?.pitch_hz).toBeNull();
@@ -77,7 +77,7 @@ describe('picture series', () => {
       'lavfi.signalstats.YDIF=219',
     ].join('\n');
     expect(parseSignalstats(text, 2)).toEqual({
-      columns: { time: [2, 2.04], yavg: [16, 235], ydif: [0, 219] },
+      columns: { at_seconds: [2, 2.04], yavg: [16, 235], ydif: [0, 219] },
     });
   });
 });
@@ -96,14 +96,14 @@ describe('speakers', () => {
       100,
     );
     expect(turns).toEqual([
-      { start: 100.5, end: 104.8, speaker: 0, confidence: 0.7 },
-      { start: 105, end: 109, speaker: 1, confidence: 0.5 },
-      { start: 109.2, end: 112, speaker: 0, confidence: null },
+      { start_seconds: 100.5, end_seconds: 104.8, speaker: 0, confidence: 0.7 },
+      { start_seconds: 105, end_seconds: 109, speaker: 1, confidence: 0.5 },
+      { start_seconds: 109.2, end_seconds: 112, speaker: 0, confidence: null },
     ]);
     const words = [
-      { start: 101, end: 101.5 },
-      { start: 104.6, end: 105.4 },
-      { start: 112.5, end: 113 },
+      { start_seconds: 101, end_seconds: 101.5 },
+      { start_seconds: 104.6, end_seconds: 105.4 },
+      { start_seconds: 112.5, end_seconds: 113 },
     ];
     expect(wordSpeakers(words, turns)).toEqual([0, 1, null]);
   });

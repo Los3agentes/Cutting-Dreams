@@ -184,7 +184,10 @@ describe('performScore', () => {
         {
           part_id: 'p1',
           name: 'sampler',
-          params: { media_id: LOOP, slices: [{ note: 'D2', from_seconds: 0, until_seconds: 1 }] },
+          params: {
+            media_id: LOOP,
+            slices: [{ note: 'D2', source_in_seconds: 0, source_out_seconds: 1 }],
+          },
         },
       ],
       ['score.add_device', { part_id: 'p1', name: 'delay', params: { time_beats: 0.5, wet: 0.3 } }],
@@ -209,8 +212,8 @@ describe('performScore', () => {
     expect(devices.map((d) => d.name)).toEqual(['sampler', 'delay']);
     expect(devices[0]?.params).toEqual({
       media_id: LOOP,
-      from_seconds: 0,
-      slices: [{ note: 38, from_seconds: 0, until_seconds: 1 }],
+      source_in_seconds: 0,
+      slices: [{ note: 38, source_in_seconds: 0, source_out_seconds: 1 }],
       one_shot: false,
       loop: false,
       attack_ms: 0,
@@ -228,10 +231,7 @@ describe('performScore', () => {
     const doc = edit(
       start(120),
       ['score.add_part', {}],
-      [
-        'score.add_region',
-        { part_id: 'p1', at_beats: 2, media_id: LOOP, source: { from_seconds: 1 } },
-      ],
+      ['score.add_region', { part_id: 'p1', at_beats: 2, media_id: LOOP, source_in_seconds: 1 }],
       [
         'score.add_region',
         { part_id: 'p1', at_beats: 8, media_id: LOOP, fit_beats: 4, gain_db: -3 },

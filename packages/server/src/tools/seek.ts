@@ -52,7 +52,7 @@ export function seekMatches(
   names: string[],
   frames: JudgedFrame[],
   min: number,
-  locate: (seconds: number) => { frame: number; uri: string },
+  locate: (seconds: number) => { uri: string },
 ): NonNullable<z.infer<typeof MediaSeekResult>['matches']> {
   const p = (f: JudgedFrame | undefined, name: string) =>
     ((f?.answers[name] as { noul?: number } | undefined)?.noul ?? 0) as number;
@@ -67,19 +67,19 @@ export function seekMatches(
         }
         const run = runs.at(-1);
         if (open && run) {
-          run.end = f.time;
+          run.end = f.at_seconds;
           if (p(f, name) > p(run.peak, name)) run.peak = f;
-        } else runs.push({ start: f.time, end: f.time, peak: f });
+        } else runs.push({ start: f.at_seconds, end: f.at_seconds, peak: f });
         open = true;
       }
       return [
         name,
         runs.map((r) => ({
-          start: r.start,
-          end: r.end,
-          peak_seconds: r.peak.time,
+          start_seconds: r.start,
+          end_seconds: r.end,
+          peak_seconds: r.peak.at_seconds,
           peak_probability: p(r.peak, name),
-          ...locate(r.peak.time),
+          ...locate(r.peak.at_seconds),
         })),
       ];
     }),
@@ -103,8 +103,8 @@ export function registerSeekTools(server: McpServer, deps: ServerDeps): void {
         '- Find room or trouble for overlays: where the lower third stays empty for a title, or where a logo, a licence plate or a face appears that needs a blur.',
         '',
         'HOW TO WRITE CRITERIA. A fast judgment model (preview) judges each sampled frame on its own, as a picture named `frame` (about 512 px on its long edge; with with_previous also `previous`, the frame sampled before), and gives each criterion the probability that it is true. A criterion is a statement or a question about how the picture looks. Keep one judgment to a criterion, and say what shows rather than a verdict: not "bad lighting" but "the faces are too dark to make out their eyes"; not "a good thumbnail" but "a person looks straight at the camera with eyes open and mouth closed". Criteria that name no picture or state entry in backticks are asked about `frame` ("In `frame`: <your words>"); name `frame`, `previous` or your state entries yourself to judge them together ("`frame` shows the button `line` talks about"). The judgment model answers most accurately from examples: give {instructions, criteria: {true: "…", false: "…"}} with a case of each ({true: "the face is a dark silhouette against a bright window", false: "the face is evenly lit, a little dim"}). Detail too small to see at that size (fine print, slight softness) answers poorly; check it with render.frames at full size.',
-        'READING THE RESULT. matches gives, per criterion, each run of consecutive samples at or above min_probability (default 0.5), with its start, end and best sample: peak_seconds, frame (for render.frames) and uri (a resource to read the picture). samples has every probability, for your own cut-off. A probability near 0.5 means the judgment model cannot tell, not that the thing is half there: reword a criterion that keeps landing there. asked shows the question each criterion became.',
-        `COST. Each frame is one judgment however many criteria it carries, so ask everything you are looking for in one call (up to ${JUDGE_LIMITS.lookQuestions} criteria); the result then carries every criterion's value for every frame (samples) unless include leaves them out, and min_seconds drops short matches. Work in passes: every_seconds 2 to 5 over the whole video, then at_seconds around a match to find more exactly where it starts. Sampling sees only the frames it samples, so no match can't prove a one-frame defect (a flash, a black or dropped frame) absent: read every frame of a suspect stretch with render.frames, or measure black frames with qa.check. Up to ${JUDGE_LIMITS.frames} frames a call. Long-running: returns a task, or a job_id for job.get.`,
+        'READING THE RESULT. matches gives, per criterion, each run of consecutive samples at or above min_probability (default 0.5), with its start, end and best sample: peak_seconds (render.frames takes it as it is) and uri (a resource to read the picture). samples has every probability, for your own cut-off. A probability near 0.5 means the judgment model cannot tell, not that the thing is half there: reword a criterion that keeps landing there. asked shows the question each criterion became.',
+        `COST. Each frame is one judgment however many criteria it carries, so ask everything you are looking for in one call (up to ${JUDGE_LIMITS.lookQuestions} criteria); the result then carries every criterion's value for every frame (samples) unless include leaves them out, and min_seconds drops short matches. Work in passes: every_seconds 2 to 5 over the whole video, then at_seconds around a match to find more exactly where it starts. Sampling sees only the frames it samples, so no match can't prove a one-frame defect (a flash, a black or dropped frame) absent: read every frame of a suspect stretch with render.frames, or measure every frame's brightness with media.analyze picture. Up to ${JUDGE_LIMITS.frames} frames a call. Long-running: returns a task, or a job_id for job.get.`,
         'media.analyze look asks typed questions (a choice, a score, a box) of every frame when you need measurements rather than moments; judge.ask judges one picture at once.',
       ].join('\n'),
       inputSchema: MediaSeekInput,
@@ -219,8 +219,8 @@ export function registerSeekTools(server: McpServer, deps: ServerDeps): void {
       const locate = (seconds: number) => {
         const n = fps ? Math.floor((seconds * fps.num) / fps.den + 1e-6) : 0;
         return args.timeline_id
-          ? { frame: n, uri: framesUri('timeline', args.timeline_id, [n]) }
-          : { frame: n, uri: framesUri('media', args.media_id as string, [n]) };
+          ? { uri: framesUri('timeline', args.timeline_id, [n]) }
+          : { uri: framesUri('media', args.media_id as string, [n]) };
       };
 
       const admit = await admitJob(deps.limits);
@@ -269,7 +269,9 @@ export function registerSeekTools(server: McpServer, deps: ServerDeps): void {
                     Object.entries(seekMatches(ids, frames, args.min_probability, locate)).map(
                       ([id, runs]) => [
                         id,
-                        least === undefined ? runs : runs.filter((r) => r.end - r.start >= least),
+                        least === undefined
+                          ? runs
+                          : runs.filter((r) => r.end_seconds - r.start_seconds >= least),
                       ],
                     ),
                   ),
@@ -278,7 +280,7 @@ export function registerSeekTools(server: McpServer, deps: ServerDeps): void {
             ...(wants('samples')
               ? {
                   samples: frames.map((f) => ({
-                    seconds: f.time,
+                    at_seconds: f.at_seconds,
                     probabilities: Object.fromEntries(
                       ids.map((id) => [
                         id,

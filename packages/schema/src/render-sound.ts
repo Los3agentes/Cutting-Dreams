@@ -24,8 +24,8 @@ export const RenderSpectrogramInput = z
   .object({
     media_id: MediaId.optional().describe('Media to draw. One of media_id or score_id'),
     score_id: ScoreId.optional().describe('A score to render and draw'),
-    from_seconds: z.number().finite().min(0).default(0).describe('Start of the range. Default 0'),
-    until_seconds: z
+    start_seconds: z.number().finite().min(0).default(0).describe('Start of the range. Default 0'),
+    end_seconds: z
       .number()
       .finite()
       .positive()
@@ -58,24 +58,20 @@ export const RenderSpectrogramInput = z
   .refine((v) => Boolean(v.media_id) !== Boolean(v.score_id), {
     message: 'Give exactly one of media_id or score_id',
   })
-  .refine((v) => v.until_seconds === undefined || v.until_seconds > v.from_seconds, {
-    message: 'until_seconds must come after from_seconds',
+  .refine((v) => v.end_seconds === undefined || v.end_seconds > v.start_seconds, {
+    message: 'end_seconds must come after start_seconds',
   });
 
 export const RenderNotesInput = z
   .object({
     score_id: ScoreId.describe('The score'),
-    from_beats: z.number().finite().default(0).describe('Start of the range. Default 0'),
-    until_beats: z
-      .number()
-      .finite()
-      .optional()
-      .describe("End of the range. Default the score's end"),
+    start_beats: z.number().finite().default(0).describe('Start of the range. Default 0'),
+    end_beats: z.number().finite().optional().describe("End of the range. Default the score's end"),
     parts: z.array(z.string()).min(1).optional().describe('part_ids to draw. Default all'),
     long_edge: longEdge,
   })
-  .refine((v) => v.until_beats === undefined || v.until_beats > v.from_beats, {
-    message: 'until_beats must come after from_beats',
+  .refine((v) => v.end_beats === undefined || v.end_beats > v.start_beats, {
+    message: 'end_beats must come after start_beats',
   });
 
 export const SoundPictureImage = z.object({
@@ -95,7 +91,7 @@ export const SoundPlot = z
     height: z.number(),
   })
   .describe(
-    'The plot in image pixels: a time t is at x = left + (t - from_seconds) / seconds_per_pixel; a row is row_pixels high, the highest at top',
+    'The plot in image pixels: a time t is at x = left + (t - start_seconds) / seconds_per_pixel; a row is row_pixels high, the highest at top',
   );
 
 export const SoundPitchRows = z.object({
@@ -110,8 +106,8 @@ export const SoundPitchRows = z.object({
 
 export const SoundBarLine = z.object({
   bar: z.number(),
-  seconds: z.number(),
-  beats: z.number().optional().describe('In the score'),
+  at_seconds: z.number(),
+  at_beats: z.number().optional().describe('In the score'),
   x: z.number().describe('Image pixel column of the line'),
 });
 
@@ -119,8 +115,8 @@ export const RenderSpectrogramResult = z.object({
   media_id: z.string().optional(),
   score_id: z.string().optional(),
   image: SoundPictureImage,
-  from_seconds: z.number(),
-  until_seconds: z.number(),
+  start_seconds: z.number(),
+  end_seconds: z.number(),
   seconds_per_pixel: z.number(),
   plot: SoundPlot,
   pitch: SoundPitchRows,
@@ -141,10 +137,10 @@ export const RenderSpectrogramResult = z.object({
 export const RenderNotesResult = z.object({
   score_id: z.string(),
   image: SoundPictureImage,
-  from_beats: z.number(),
-  until_beats: z.number(),
-  from_seconds: z.number(),
-  until_seconds: z.number(),
+  start_beats: z.number(),
+  end_beats: z.number(),
+  start_seconds: z.number(),
+  end_seconds: z.number(),
   seconds_per_pixel: z.number(),
   plot: SoundPlot,
   pitch: SoundPitchRows,

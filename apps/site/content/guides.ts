@@ -419,7 +419,10 @@ export const GUIDES: Guide[] = [
       { tool: 'title.add', does: 'the title and the credits' },
       { tool: 'audio.set_master', does: 'the final loudness, with a limiter' },
       { tool: 'render.frames', does: 'frames of the edit to look at before exporting' },
-      { tool: 'qa.check', does: 'measures the render: gaps, loudness, black or silent stretches' },
+      {
+        tool: 'media.analyze',
+        does: 'measures the edit as it plays: loudness, black or silent stretches',
+      },
       {
         tool: 'export.video',
         does: 'the finished MP4, with a download link and a page to watch it',

@@ -244,8 +244,8 @@ export async function pngsToRgb(
 /** Every frame's signalstats over a stretch, as columns. */
 export interface PictureSeries {
   method: string;
-  from: number;
-  /** Per signalstats value (time, yavg, ydif …), one number per frame in order. */
+  start_seconds: number;
+  /** Per signalstats value (at_seconds, yavg, ydif …), one number per frame in order. */
   columns: Record<string, number[]>;
 }
 
@@ -253,14 +253,16 @@ export interface PictureSeries {
 export function parseSignalstats(
   text: string,
   shift: number,
-): Omit<PictureSeries, 'method' | 'from'> {
-  const columns: Record<string, number[]> = { time: [] };
+): Omit<PictureSeries, 'method' | 'start_seconds'> {
+  const columns: Record<string, number[]> = { at_seconds: [] };
   let row = -1;
   for (const line of text.split('\n')) {
     const head = /^frame:\s*\d+\s+pts:\s*\S+\s+pts_time:\s*(-?[\d.]+)/.exec(line);
     if (head) {
       row++;
-      (columns.time as number[]).push(Math.round((Number(head[1]) + shift) * 10_000) / 10_000);
+      (columns.at_seconds as number[]).push(
+        Math.round((Number(head[1]) + shift) * 10_000) / 10_000,
+      );
       continue;
     }
     const kv = /^lavfi\.signalstats\.([A-Z]+)=(-?[\d.]+(?:e-?\d+)?)/.exec(line);
@@ -300,7 +302,7 @@ export async function pictureSeries(
       ...(options.signal ? { signal: options.signal } : {}),
     },
   );
-  return { method: 'ffmpeg-signalstats', from, ...parseSignalstats(stdout, from) };
+  return { method: 'ffmpeg-signalstats', start_seconds: from, ...parseSignalstats(stdout, from) };
 }
 
 /**

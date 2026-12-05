@@ -93,7 +93,12 @@ export const TextStyle = z
       .nullable()
       .optional(),
     reveal: z.enum(TEXT_REVEALS).optional(),
-    reveal_frames: z.number().int().min(1).max(10_000).optional(),
+    reveal_seconds: z
+      .number()
+      .positive()
+      .max(600)
+      .optional()
+      .describe('How long a reveal takes, at least one frame. Default 0.8 s'),
     max_lines: z
       .number()
       .int()

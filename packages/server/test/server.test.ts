@@ -1,5 +1,5 @@
 import { installedFonts } from '@cuttingfloor/engine';
-import { BatchResult, CfError, EditResult, QaCheckResult, withJob } from '@cuttingfloor/schema';
+import { BatchResult, CfError, EditResult } from '@cuttingfloor/schema';
 import { TASKS_EXTENSION_ID_V2 } from '@modelcontextprotocol/ext-tasks/core/v2';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as z from 'zod/v4';
@@ -17,8 +17,7 @@ const anyResult = z.object({}).passthrough();
  * (time range, offset, limit and pages per analysis), to 286 000 for media origin (where
  * each media came from), declared on every tool that returns media, and media.delete, to
  * 301 000 for the source map of a render and the full probe facts on media, and to 331 000
- * for the speech and sound facts (media.analyze speech and loudness, media.correlate, qa.check
- * cut facts), and to 366 000 for the sound tools (media.analyze sounds, media.listen,
+ * for the speech and sound facts (media.analyze speech and loudness, media.correlate), and to 366 000 for the sound tools (media.analyze sounds, media.listen,
  * create.stems), whose results carry every score, to 386 000 for create.lipsync, and to
  * 392 000 for effect names and eases as enums plus the units, coordinate spaces and defaults
  * descriptions now state, since many clients can't read the catalogue resources, and to
@@ -45,9 +44,10 @@ const anyResult = z.object({}).passthrough();
  * sound (render.spectrogram, render.notes) and the score tools, music made in layers (30 tools,
  * score.render among them; 675 327 measured before it), 690 000, and to 700 000 for sharing
  * sounds (sounds.share, each sound answered as the library lists it, and sounds.unshare) and a
- * .zip sent as its files (691 301 measured).
+ * .zip sent as its files (691 301 measured), and to 720 000 for the contract key every tool
+ * takes and times in seconds with the unit in each key (702 899 measured).
  */
-const BUDGET_BYTES = 700_000;
+const BUDGET_BYTES = 720_000;
 let env: TestEnv;
 
 beforeAll(async () => {
@@ -259,7 +259,6 @@ describe('protocol surface', () => {
         'media.search',
         'media.seek',
         'media.upload',
-        'qa.check',
         'range.extract',
         'range.lift',
         'render.frames',
@@ -625,7 +624,7 @@ describe('timelines', () => {
       timeline_id: empty,
       track_id: 't1',
       text: 'One second',
-      duration_frames: 25,
+      duration_seconds: 1,
       preview: 'none',
     });
     const reply = await ok<{ job_id: string; hint: string }>(client, 'export.video', {
@@ -695,7 +694,8 @@ describe('timelines', () => {
     });
     expect(guessed.structured).toMatchObject({
       code: 'bad_request',
-      hint: 'range.extract args: {range: {start: integer, end: integer}, track_ids?: string[]}',
+      message: 'ops[0] (range.extract): range.extract takes no start, end',
+      hint: 'range.extract args: {start_seconds: number, end_seconds: number, track_ids?: string[]}',
     });
   });
 });
@@ -717,19 +717,19 @@ describe('cross-track ripple', () => {
         { tool: 'track.add', args: { kind: 'video', name: 'Titles' } },
         {
           tool: 'title.add',
-          args: { track_id: 't1', text: 'Cold open', at_frame: 0, duration_frames: 50 },
+          args: { track_id: 't1', text: 'Cold open', at_seconds: 0, duration_seconds: 2 },
         },
         {
           tool: 'title.add',
-          args: { track_id: 't1', text: 'Main', at_frame: 50, duration_frames: 50 },
+          args: { track_id: 't1', text: 'Main', at_seconds: 2, duration_seconds: 2 },
         },
         {
           tool: 'title.add',
           args: {
             track_id: { $ref: 'ops[0].track_id' },
             text: 'Lower third',
-            at_frame: 60,
-            duration_frames: 20,
+            at_seconds: 2.4,
+            duration_seconds: 0.8,
           },
         },
       ],
@@ -741,25 +741,23 @@ describe('cross-track ripple', () => {
       timeline_id: built.timeline_id,
       clip_id: open,
       edge: 'end',
-      to_frame: 34,
+      to_seconds: 1.36,
       ripple: true,
       preview: 'none',
     };
     const stay = await ok<{ warnings: string[] }>(client, 'clip.trim', trim);
     expect(EditResult.parse(stay)).toBeTruthy();
-    expect(stay.warnings.join('\n')).toContain(
-      `now play 16 frames late against it: ${third} (${v2})`,
-    );
+    expect(stay.warnings.join('\n')).toContain(`now play 0.64 s late against it: ${third} (${v2})`);
     const sync = await ok<{ timeline_id: string; warnings: string[] }>(client, 'clip.trim', {
       ...trim,
       other_tracks: 'sync',
     });
     expect(sync.warnings).toEqual([]);
     const view = await ok<{
-      tracks: Array<{ id: string; clips: Array<{ id: string; start: number; end: number }> }>;
+      tracks: Array<{ id: string; clips: Array<{ id: string; start_seconds: number }> }>;
     }>(client, 'timeline.get', { timeline_id: sync.timeline_id });
     expect(view.tracks.find((t) => t.id === v2)?.clips).toMatchObject([
-      { id: third, start: 44, end: 64 },
+      { id: third, start_seconds: 1.76, end_seconds: 2.56 },
     ]);
   });
 });
@@ -820,8 +818,8 @@ describe('media and jobs without engines', () => {
     // A word every second: word i runs from i to i + 0.5.
     const words = Array.from({ length: 50 }, (_, i) => ({
       text: `w${i}`,
-      start: i,
-      end: i + 0.5,
+      start_seconds: i,
+      end_seconds: i + 0.5,
       confidence: 0.9,
     }));
     await env.runtime.media.saveAnalysis('pager', record.media_id, 'transcript', {
@@ -832,19 +830,19 @@ describe('media and jobs without engines', () => {
     });
     await env.runtime.media.saveAnalysis('pager', record.media_id, 'beats', {
       bpm: 60,
-      beats: words.map((w) => w.start),
-      downbeats: words.filter((_, i) => i % 4 === 0).map((w) => w.start),
+      beat_seconds: words.map((w) => w.start_seconds),
+      downbeat_seconds: words.filter((_, i) => i % 4 === 0).map((w) => w.start_seconds),
     });
     type Got = {
       transcript: { text: string; words: Array<{ text: string }> };
-      beats: { beats: number[]; downbeats: number[] };
+      beats: { beat_seconds: number[]; downbeat_seconds: number[] };
       pages: Record<string, Record<string, unknown>>;
     };
     const stretch = await ok<Got>(client, 'media.get', {
       media_id: record.media_id,
       include: ['transcript', 'beats'],
-      from_seconds: 10.2,
-      to_seconds: 20,
+      start_seconds: 10.2,
+      end_seconds: 20,
       limit: 4,
     });
     // w10 still runs at 10.2; w20 starts at 20, outside.
@@ -858,12 +856,12 @@ describe('media and jobs without engines', () => {
       total: 50,
       next_offset: 4,
     });
-    expect(stretch.beats).toMatchObject({ beats: [11, 12, 13, 14], downbeats: [12] });
+    expect(stretch.beats).toMatchObject({ beat_seconds: [11, 12, 13, 14], downbeat_seconds: [12] });
     const last = await ok<Got>(client, 'media.get', {
       media_id: record.media_id,
       include: ['transcript'],
-      from_seconds: 10.2,
-      to_seconds: 20,
+      start_seconds: 10.2,
+      end_seconds: 20,
       offset: 8,
       limit: 4,
     });
@@ -917,7 +915,7 @@ describe('media and jobs without engines', () => {
   it('imports only a completed export.video, and says why not otherwise', async () => {
     const client = await connect(env.runtime, 'renders');
     const store = env.runtime.jobs.store;
-    const notExport = await store.create({ owner: 'renders', tool: 'qa.check' });
+    const notExport = await store.create({ owner: 'renders', tool: 'media.analyze' });
     const rendering = await store.create({ owner: 'renders', tool: 'export.video' });
     const missing = await call(client, 'media.import', {
       source: { job_id: 'j_aaaaaaaaaaaaaaaaaaaaaaaaaa' },
@@ -971,26 +969,6 @@ describe('media and jobs without engines', () => {
     expect((await call(stranger, 'job.get', { job_id: job.id })).structured).toMatchObject({
       code: 'not_found',
     });
-  });
-
-  it('answers qa.check on a long timeline with a job handle its output schema allows', async () => {
-    const client = await connect(env.runtime);
-    const { timeline_id } = await ok<{ timeline_id: string }>(client, 'timeline.create', {
-      name: 'Long',
-      sequence: SEQ_720P25,
-    });
-    const titled = await ok<{ timeline_id: string }>(client, 'title.add', {
-      timeline_id,
-      track_id: 't1',
-      text: 'Thirty seconds',
-      duration_frames: 750,
-      preview: 'none',
-    });
-    // The client checks structured results against the advertised schema, so ok() alone
-    // would fail on a mismatch; parse too, against the zod schema the server declares.
-    const reply = await ok(client, 'qa.check', { timeline_id: titled.timeline_id });
-    expect(withJob(QaCheckResult).parse(reply)).toMatchObject({ status: 'working' });
-    await ok(client, 'job.cancel', { job_id: reply.job_id });
   });
 
   it('marks jobs left working by a previous process as interrupted', async () => {
@@ -1117,7 +1095,7 @@ describe('what results and errors say back', () => {
     const ease = await call(client, 'clip.set_transform', {
       timeline_id: t1,
       clip_id,
-      x: { keyframes: [{ frame: 0, value: 0.4, ease: 'ease_in_out' }] },
+      x: { keyframes: [{ at_seconds: 0, value: 0.4, ease: 'ease_in_out' }] },
       preview: 'none',
     });
     expect(ease.isError).toBe(true);
@@ -1146,8 +1124,8 @@ describe('what results and errors say back', () => {
     const media = await fakeVideo('lyrics', 'm_aaaaaaaaaaaaaaaaaaaaaaaaly', 1280, 720);
     const words = ['one', 'two', 'three', 'four'].map((text, i) => ({
       text,
-      start: 1 + i * 0.5,
-      end: 1.4 + i * 0.5,
+      start_seconds: 1 + i * 0.5,
+      end_seconds: 1.4 + i * 0.5,
       confidence: 0.9,
     }));
     await env.runtime.media.saveAnalysis('lyrics', media, 'transcript', {
@@ -1182,13 +1160,48 @@ describe('what results and errors say back', () => {
     const view = await ok<{
       tracks: Array<{
         id: string;
-        clips: Array<{ text?: string; start: number; words?: unknown[] }>;
+        clips: Array<{ text?: string; start_seconds: number; words?: unknown[] }>;
       }>;
     }>(client, 'timeline.get', { timeline_id: captioned.timeline_id });
     const caps = view.tracks.find((t) => t.id === track.track_id)?.clips ?? [];
     expect(caps.map((c) => c.text)).toEqual(['one two', 'three four']);
-    expect(caps.map((c) => c.start)).toEqual([25, 50]);
+    expect(caps.map((c) => c.start_seconds)).toEqual([1, 2]);
     expect(caps[0]?.words).toHaveLength(2);
+
+    // Transcript words go in as media.analyze gives them, its other fields and all.
+    const asGiven = await ok<{ clip_ids: string[] }>(client, 'caption.add', {
+      timeline_id: track.timeline_id,
+      track_id: track.track_id,
+      in_clip: {
+        clip_id: added.clip_ids[0],
+        segments: [
+          {
+            start_seconds: 1,
+            end_seconds: 2,
+            text: 'one two',
+            words: [
+              {
+                text: 'one',
+                start_seconds: 1,
+                end_seconds: 1.5,
+                confidence: 0.9,
+                timing_confidence: 0.8,
+                speaker: 0,
+              },
+              {
+                text: 'two',
+                start_seconds: 1.5,
+                end_seconds: 2,
+                confidence: 0.7,
+                timing_confidence: null,
+              },
+            ],
+          },
+        ],
+      },
+      preview: 'none',
+    });
+    expect(asGiven.clip_ids).toHaveLength(1);
   });
 
   it('says when a range takes the sound too, and which clips each track lost', async () => {
@@ -1201,7 +1214,8 @@ describe('what results and errors say back', () => {
       timeline_id: t0,
       track_id: 't1',
       media_id: media,
-      source: { in: 0, out: 40 },
+      source_in_seconds: 0,
+      source_out_seconds: 1.6,
       preview: 'none',
     });
     const cut = await ok<{
@@ -1209,7 +1223,8 @@ describe('what results and errors say back', () => {
       warnings: string[];
     }>(client, 'range.extract', {
       timeline_id: added.timeline_id,
-      range: { start: 0, end: 40 },
+      start_seconds: 0,
+      end_seconds: 1.6,
       preview: 'none',
     });
     expect(cut.changed.filter((c) => c.change === 'removed')).toEqual(
@@ -1219,12 +1234,13 @@ describe('what results and errors say back', () => {
       ]),
     );
     expect(cut.warnings.join('\n')).toMatch(
-      /The sound in frames 0–40 went with the picture, from A1 \(t2: /,
+      /The sound in 0–1.6 s went with the picture, from A1 \(t2: /,
     );
     // Naming the picture track alone leaves the sound and says nothing about it.
     const picture = await ok<{ warnings: string[] }>(client, 'range.lift', {
       timeline_id: added.timeline_id,
-      range: { start: 0, end: 40 },
+      start_seconds: 0,
+      end_seconds: 1.6,
       track_ids: ['t1'],
       preview: 'none',
     });

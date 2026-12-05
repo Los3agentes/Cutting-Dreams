@@ -99,7 +99,7 @@ describe('support.contact', () => {
   it('is offered only on the hosted service, with message its one required argument', async () => {
     const { tools } = await (await connect(env.runtime)).listTools();
     const tool = tools.find((t) => t.name === 'support.contact');
-    expect(tool?.inputSchema.required).toEqual(['message']);
+    expect(tool?.inputSchema.required).toEqual(['message', 'contract']);
     const local = await connect((await testRuntime()).runtime);
     expect((await local.listTools()).tools.map((t) => t.name)).not.toContain('support.contact');
   });

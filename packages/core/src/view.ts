@@ -31,7 +31,17 @@ import {
   transitionHalves,
 } from './edit.ts';
 import { frameSource, span } from './speed.ts';
-import { framesToTicks, ticksPerFrame, ticksToFrames } from './time.ts';
+import {
+  frameAt,
+  frameSeconds,
+  framesToTicks,
+  ticksPerFrame,
+  ticksToFrames,
+  ticksToShownSeconds,
+} from './time.ts';
+
+/** Ticks from a clip start (or any origin) as the seconds tools show: on the frame grid. */
+const sec = (ticks: number, tpf: number) => ticksToShownSeconds(Math.round(ticks / tpf) * tpf);
 
 /** One shape of a mask in tool form. */
 function shapeView(m: StoredMaskShape, c: StoredClip, tpf: number): Record<string, unknown> {
@@ -50,7 +60,7 @@ function shapeView(m: StoredMaskShape, c: StoredClip, tpf: number): Record<strin
             ? points
             : {
                 keyframes: points.keyframes.map((k) => ({
-                  frame: Math.round((k.t - c.in) / tpf),
+                  at_seconds: sec(k.t - c.in, tpf),
                   points: k.points,
                   ...(k.ease ? { ease: k.ease } : {}),
                 })),
@@ -61,19 +71,15 @@ function shapeView(m: StoredMaskShape, c: StoredClip, tpf: number): Record<strin
   };
 }
 
-/** A clip's speed, audio and compositing settings in tool form (frames from the clip start). */
+/** A clip's speed, audio and compositing settings in tool form (seconds from the clip start). */
 function propsView(c: StoredClip, tpf: number): Partial<ClipView> {
   const out: Partial<ClipView> = {};
   const effects = effectsView(c.effects, c, tpf);
   if (effects) out.effects = effects;
-  if (c.gain !== undefined) out.gain = toViewAnim(c.gain, c, tpf);
+  if (c.gain !== undefined) out.gain_db = toViewAnim(c.gain, c, tpf);
   if (c.pan !== undefined) out.pan = c.pan;
-  if (c.fade) {
-    out.fade = {
-      ...(c.fade.in ? { in_frames: Math.round(c.fade.in / tpf) } : {}),
-      ...(c.fade.out ? { out_frames: Math.round(c.fade.out / tpf) } : {}),
-    };
-  }
+  if (c.fade?.in) out.fade_in_seconds = sec(c.fade.in, tpf);
+  if (c.fade?.out) out.fade_out_seconds = sec(c.fade.out, tpf);
   if (c.speed) {
     const { rate, curve, reverse, preserve_pitch, interpolate } = c.speed;
     out.speed = {
@@ -85,10 +91,10 @@ function propsView(c: StoredClip, tpf: number): Partial<ClipView> {
                 Math.max(0, Math.round(c.duration / tpf) - 1),
               );
               return {
-                at: p.t / c.duration,
+                at_fraction: p.t / c.duration,
                 rate: p.rate,
-                frame,
-                source_frame: Math.round(frameSource(c, tpf, frame) / tpf),
+                at_seconds: sec(frame * tpf, tpf),
+                source_seconds: ticksToShownSeconds(frameSource(c, tpf, frame)),
               };
             }),
           }
@@ -117,7 +123,7 @@ function propsView(c: StoredClip, tpf: number): Partial<ClipView> {
               ? corners
               : {
                   keyframes: corners.keyframes.map((k) => ({
-                    frame: Math.round((k.t - c.in) / tpf),
+                    at_seconds: sec(k.t - c.in, tpf),
                     corners: k.corners,
                     ...(k.ease ? { ease: k.ease } : {}),
                   })),
@@ -139,18 +145,18 @@ function propsView(c: StoredClip, tpf: number): Partial<ClipView> {
   }
   if (c.animation) {
     const a = c.animation;
-    const f = (ticks: number) => Math.round(ticks / tpf);
+    const f = (ticks: number) => sec(ticks, tpf);
     out.animation = {
-      ...(a.in ? { in: { name: a.in.name, duration_frames: f(a.in.duration) } } : {}),
-      ...(a.out ? { out: { name: a.out.name, duration_frames: f(a.out.duration) } } : {}),
+      ...(a.in ? { in: { name: a.in.name, duration_seconds: f(a.in.duration) } } : {}),
+      ...(a.out ? { out: { name: a.out.name, duration_seconds: f(a.out.duration) } } : {}),
       ...(a.loop
         ? {
             loop: {
               name: a.loop.name,
-              period_frames: f(a.loop.period),
+              period_seconds: f(a.loop.period),
               strength: a.loop.strength,
-              ...(a.loop.from !== undefined ? { from_frame: f(a.loop.from - c.in) } : {}),
-              ...(a.loop.to !== undefined ? { to_frame: f(a.loop.to - c.in) } : {}),
+              ...(a.loop.from !== undefined ? { start_seconds: f(a.loop.from - c.in) } : {}),
+              ...(a.loop.to !== undefined ? { end_seconds: f(a.loop.to - c.in) } : {}),
             },
           }
         : {}),
@@ -180,8 +186,8 @@ function sourceView(c: StoredClip, tpf: number): Partial<ClipView> {
           ? {
               words: c.words.map((w) => ({
                 text: w.text,
-                start: Math.round((w.t - c.in) / tpf),
-                end: Math.round((w.end - c.in) / tpf),
+                start_seconds: sec(w.t - c.in, tpf),
+                end_seconds: sec(w.end - c.in, tpf),
               })),
             }
           : {}),
@@ -195,7 +201,7 @@ function sourceView(c: StoredClip, tpf: number): Partial<ClipView> {
 
 /**
  * Effects as tools show them: every param the effect applies, defaults included, with keyframes
- * in frames from the clip (or timeline) start.
+ * in seconds from the clip (or timeline) start.
  */
 function effectsView(
   effects: StoredEffect[] | undefined,
@@ -216,14 +222,14 @@ function effectsView(
   }));
 }
 
-/** The frame-based view of a timeline's body (no ids, history or nesting). */
+/** The view of a timeline's body (no ids, history or nesting), in seconds on its frames. */
 function bodyView(doc: NestedDoc): NestedView {
   const fps = doc.sequence.fps;
-  const f = (t: number) => ticksToFrames(t, fps);
+  const f = (t: number) => frameSeconds(ticksToFrames(t, fps), fps);
   return {
     name: doc.name,
     sequence: doc.sequence,
-    duration: f(timelineEnd(doc)),
+    duration_seconds: f(timelineEnd(doc)),
     tracks: doc.tracks.map((t) => ({
       id: t.id,
       kind: t.kind,
@@ -237,9 +243,10 @@ function bodyView(doc: NestedDoc): NestedView {
         kind: c.kind,
         track_id: t.id,
         ...sourceView(c, ticksPerFrame(fps)),
-        start: f(c.start),
-        end: f(c.start + c.duration),
-        source: { in: f(c.in), out: f(c.in + span(c)) },
+        start_seconds: f(c.start),
+        end_seconds: f(c.start + c.duration),
+        source_in_seconds: f(c.in),
+        source_out_seconds: f(c.in + span(c)),
         link: c.link,
         enabled: c.enabled,
         ...propsView(c, ticksPerFrame(fps)),
@@ -256,8 +263,8 @@ function bodyView(doc: NestedDoc): NestedView {
                 from_clip_id: tr.a,
                 to_clip_id: tr.b,
                 kind: tr.kind,
-                start: f(cut - before),
-                end: f(cut + after),
+                start_seconds: f(cut - before),
+                end_seconds: f(cut + after),
               };
             }),
           }
@@ -269,11 +276,7 @@ function bodyView(doc: NestedDoc): NestedView {
         id,
         {
           name: m.name,
-          // Exact, part frame and all: a clip of the whole media counts that last part as a frame.
-          duration:
-            m.duration === null
-              ? null
-              : Math.round((m.duration / framesToTicks(1, fps)) * 100) / 100,
+          duration_seconds: m.duration === null ? null : ticksToShownSeconds(m.duration),
           video: m.video,
           audio: m.audio,
         },
@@ -282,7 +285,7 @@ function bodyView(doc: NestedDoc): NestedView {
   };
 }
 
-/** The frame-based view tools return. */
+/** The view tools return. */
 export function toView(id: string, doc: TimelineDoc): TimelineView {
   const nested = doc.nested
     ? Object.fromEntries(Object.entries(doc.nested).map(([k, n]) => [k, bodyView(n)]))
@@ -375,7 +378,8 @@ function bodyFromView(
   nestedBody: (key: string) => NestedDoc,
 ): NestedDoc {
   const fps = input.sequence.fps;
-  const t = (frames: number) => framesToTicks(frames, fps);
+  const fr = (seconds: number) => frameAt(seconds, fps);
+  const t = (seconds: number) => framesToTicks(fr(seconds), fps);
   const doc: NestedDoc = {
     format: 'cuttingfloor.timeline',
     version: 2,
@@ -403,10 +407,10 @@ function bodyFromView(
           'bad_request',
           `Clip ${c.id} is ${c.kind} on ${track.kind} track ${track.id}`,
         );
-      if (c.end <= c.start) throw new CfError('bad_request', `Clip ${c.id} has no frames`);
-      const speed = speedFromView(c.id, c.speed, t(c.end - c.start));
-      const expected = c.end - c.start;
-      if (!speed && c.source.out - c.source.in !== expected) {
+      const frames = fr(c.end_seconds) - fr(c.start_seconds);
+      if (frames <= 0) throw new CfError('bad_request', `Clip ${c.id} has no frames`);
+      const speed = speedFromView(c.id, c.speed, framesToTicks(frames, fps));
+      if (!speed && fr(c.source_out_seconds) - fr(c.source_in_seconds) !== frames) {
         throw new CfError(
           'bad_request',
           `Clip ${c.id}: source range length must equal its timeline length`,
@@ -416,9 +420,9 @@ function bodyFromView(
       const common = {
         id: c.id,
         kind: c.kind,
-        start: t(c.start),
-        in: t(c.source.in),
-        duration: t(c.end - c.start),
+        start: t(c.start_seconds),
+        in: t(c.source_in_seconds),
+        duration: framesToTicks(frames, fps),
         link: c.link,
         enabled: c.enabled,
         ...(speed ? { speed } : {}),
@@ -478,7 +482,7 @@ function bodyFromView(
       a: tr.from_clip_id,
       b: tr.to_clip_id,
       kind: tr.kind,
-      duration: t(tr.end - tr.start),
+      duration: framesToTicks(fr(tr.end_seconds) - fr(tr.start_seconds), fps),
     }));
     doc.tracks.push({ ...rest, clips, ...(transitions.length ? { transitions } : {}) });
   }
@@ -562,7 +566,7 @@ function loadEffects(
 type ClipCommon = Omit<Extract<StoredClip, { type: 'media' }>, 'type' | 'media_id'>;
 
 /** A title or caption from its view: text and style checked like the tools check them. */
-function textClip(c: ClipView, common: ClipCommon, t: (frames: number) => number): StoredClip {
+function textClip(c: ClipView, common: ClipCommon, t: (seconds: number) => number): StoredClip {
   if (c.kind !== 'video')
     throw new CfError('bad_request', `Text clip ${c.id} must be on a video track`);
   if (!c.text) throw new CfError('bad_request', `Clip ${c.id} needs text`);
@@ -587,8 +591,8 @@ function textClip(c: ClipView, common: ClipCommon, t: (frames: number) => number
   if (c.type === 'title') return { ...common, type: 'title', text: c.text, ...styled };
   const words = c.words?.map((w) => ({
     text: w.text,
-    t: common.in + t(w.start),
-    end: common.in + t(w.end),
+    t: common.in + t(w.start_seconds),
+    end: common.in + t(w.end_seconds),
   }));
   return { ...common, type: 'caption', text: c.text, ...(words ? { words } : {}), ...styled };
 }
@@ -606,7 +610,7 @@ function speedFromView(clipId: string, value: unknown, duration: number): Stored
   const { rate, curve, reverse, preserve_pitch, interpolate } = parsed.data;
   const speed: StoredSpeed = {
     ...(curve
-      ? { curve: curve.map((p) => ({ t: Math.round(p.at * duration), rate: p.rate })) }
+      ? { curve: curve.map((p) => ({ t: Math.round(p.at_fraction * duration), rate: p.rate })) }
       : {}),
     ...(rate !== undefined && !curve ? { rate } : {}),
     ...(reverse ? { reverse } : {}),
@@ -644,27 +648,32 @@ function replayProps(doc: TimelineDoc, tracks: TimelineInput['tracks'], media: M
       // Audio settings belong to this one clip, so they are checked and set directly rather
       // than replayed (audio.set_gain would reach its linked clips too).
       const stored = doc.tracks.flatMap((t) => t.clips).find((x) => x.id === c.id);
-      if (stored && (c.gain !== undefined || c.pan !== undefined || c.fade)) {
+      const fading = c.fade_in_seconds !== undefined || c.fade_out_seconds !== undefined;
+      if (stored && (c.gain_db !== undefined || c.pan !== undefined || fading)) {
         const g =
-          c.gain === undefined
+          c.gain_db === undefined
             ? undefined
-            : EditArgs['audio.set_gain'].safeParse({ clip_id: c.id, gain_db: c.gain });
+            : EditArgs['audio.set_gain'].safeParse({ clip_id: c.id, gain_db: c.gain_db });
         const p =
           c.pan === undefined
             ? undefined
             : EditArgs['audio.set_pan'].safeParse({ clip_id: c.id, pan: c.pan });
         if ((g && !g.success) || (p && !p.success)) {
-          throw new CfError('bad_request', `Clip ${c.id}: gain or pan is not valid`, {
-            hint: 'gain is dB (-60 to 24), pan -1 to 1, each a number or {keyframes}',
+          throw new CfError('bad_request', `Clip ${c.id}: gain_db or pan is not valid`, {
+            hint: 'gain_db is -60 to 24, pan -1 to 1, each a number or {keyframes}',
           });
         }
         if (g?.success && g.data.gain_db !== undefined && g.data.gain_db !== null)
           stored.gain = toStoredAnim(g.data.gain_db, stored, tpf);
         if (p?.success && p.data.pan) stored.pan = p.data.pan;
-        if (c.fade) {
+        if (fading) {
           stored.fade = {
-            ...(c.fade.in_frames ? { in: Math.round(c.fade.in_frames) * tpf } : {}),
-            ...(c.fade.out_frames ? { out: Math.round(c.fade.out_frames) * tpf } : {}),
+            ...(c.fade_in_seconds
+              ? { in: frameAt(c.fade_in_seconds, doc.sequence.fps) * tpf }
+              : {}),
+            ...(c.fade_out_seconds
+              ? { out: frameAt(c.fade_out_seconds, doc.sequence.fps) * tpf }
+              : {}),
           };
         }
       }
@@ -701,8 +710,9 @@ export function diff(a: TimelineDoc, b: TimelineDoc): Change[] {
     out.push({ id: 'master', type: 'master', change: 'modified' });
   }
 
-  // Each transition by id, with its track, kind and the frames it covers around its cut.
+  // Each transition by id, with its track, kind and the stretch it covers around its cut.
   const tpf = ticksPerFrame(b.sequence.fps);
+  const f = (ticks: number) => frameSeconds(ticksToFrames(ticks, b.sequence.fps), b.sequence.fps);
   const transitions = (d: TimelineDoc) =>
     new Map(
       d.tracks.flatMap((t) =>
@@ -728,8 +738,8 @@ export function diff(a: TimelineDoc, b: TimelineDoc): Change[] {
       ...(cut === undefined
         ? {}
         : {
-            start: ticksToFrames(cut - lead, b.sequence.fps),
-            end: ticksToFrames(cut + tail, b.sequence.fps),
+            start_seconds: f(cut - lead),
+            end_seconds: f(cut + tail),
           }),
     });
   }
@@ -742,11 +752,14 @@ export function diff(a: TimelineDoc, b: TimelineDoc): Change[] {
     );
   const clipsA = clips(a);
   const clipsB = clips(b);
-  const f = (ticks: number) => ticksToFrames(ticks, b.sequence.fps);
   const at = new Map(
     b.tracks.flatMap((t) =>
       t.clips.map(
-        (c) => [c.id, { track_id: t.id, start: f(c.start), end: f(c.start + c.duration) }] as const,
+        (c) =>
+          [
+            c.id,
+            { track_id: t.id, start_seconds: f(c.start), end_seconds: f(c.start + c.duration) },
+          ] as const,
       ),
     ),
   );

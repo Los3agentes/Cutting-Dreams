@@ -23,7 +23,7 @@ export const VOICE_METHOD = 'yin-60-500hz';
 
 export interface VoiceFrame {
   /** Seconds where the frame starts. */
-  time: number;
+  at_seconds: number;
   /** Median pitch of the voiced 10 ms hops in the frame; null when none are voiced. */
   pitch_hz: number | null;
   /** Share of the frame's hops with a clear pitch, 0–1. */
@@ -33,7 +33,7 @@ export interface VoiceFrame {
 }
 
 export interface VoiceSummary {
-  seconds: number;
+  duration_seconds: number;
   voiced_seconds: number;
   pitch_hz: { median: number; p10: number; p90: number } | null;
   /** p10 to p90 of the pitch, in semitones: how much the voice moves up and down. */
@@ -45,7 +45,7 @@ export interface VoiceSummary {
 export interface VoiceSeries {
   method: string;
   frame_seconds: number;
-  from: number;
+  start_seconds: number;
   summary: VoiceSummary;
   frames: VoiceFrame[];
 }
@@ -119,7 +119,7 @@ export function voiceSeries(x: Float32Array, from = 0): VoiceSeries {
     const level = db(sq / Math.max(1, s1 - s0));
     if (level !== null) levels.push(level);
     frames.push({
-      time: r3(from + (first * HOP) / RATE),
+      at_seconds: r3(from + (first * HOP) / RATE),
       pitch_hz: voiced.length ? r1(percentile(voiced, 0.5)) : null,
       voiced: r2(voiced.length / (last - first)),
       level_db: level,
@@ -132,9 +132,9 @@ export function voiceSeries(x: Float32Array, from = 0): VoiceSeries {
   return {
     method: VOICE_METHOD,
     frame_seconds: VOICE_FRAME_SECONDS,
-    from: r3(from),
+    start_seconds: r3(from),
     summary: {
-      seconds: r3(x.length / RATE),
+      duration_seconds: r3(x.length / RATE),
       voiced_seconds: r3((voicedAll.length * HOP) / RATE),
       pitch_hz: voicedAll.length
         ? { median: r1(percentile(voicedAll, 0.5)), p10: r1(p10), p90: r1(p90) }

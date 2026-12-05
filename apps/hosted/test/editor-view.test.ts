@@ -65,7 +65,11 @@ describe.skipIf(!engines || !browserFound)('editor view', () => {
   let browser: Browser;
   let editorHtml: string;
   let timelineId: string;
-  let tracks: Array<{ id: string; name: string; clips: Array<{ id: string; start: number }> }>;
+  let tracks: Array<{
+    id: string;
+    name: string;
+    clips: Array<{ id: string; start_seconds: number }>;
+  }>;
   let exportResult: Rec;
   let portrait: { timelineId: string; exportResult: Rec };
 
@@ -151,15 +155,17 @@ describe.skipIf(!engines || !browserFound)('editor view', () => {
     await edit('clip.add', {
       track_id: v1,
       media_id: imported.media_id,
-      source: { in: 0, out: 90 },
+      source_in_seconds: 0,
+      source_out_seconds: 3,
     });
     const second = await edit('clip.add', {
       track_id: v1,
       media_id: imported.media_id,
-      source: { in: 150, out: 300 },
+      source_in_seconds: 5,
+      source_out_seconds: 10,
     });
     // The last edit, which the view names and outlines.
-    await edit('clip.trim', { clip_id: second.clip_id, edge: 'end', to_frame: 210 });
+    await edit('clip.trim', { clip_id: second.clip_id, edge: 'end', to_seconds: 7 });
     timelineId = id;
     tracks = (await call('timeline.get', { timeline_id: id })).tracks as typeof tracks;
 
@@ -181,7 +187,8 @@ describe.skipIf(!engines || !browserFound)('editor view', () => {
       preview: 'none',
       track_id: tallV1,
       media_id: imported.media_id,
-      source: { in: 0, out: 90 },
+      source_in_seconds: 0,
+      source_out_seconds: 3,
     });
     const tallExport = await call('export.video', {
       timeline_id: tallClip.timeline_id,
@@ -284,7 +291,11 @@ describe.skipIf(!engines || !browserFound)('editor view', () => {
 
     // The next cut is where the second clip starts: the file seeks into that frame.
     await view.click('#nextCut');
-    const cut = tracks.flatMap((t) => t.clips.map((c) => c.start)).filter((s) => s > 0)[0] ?? 0;
+    // The editor works in frames of the 30 fps sequence.
+    const cut =
+      tracks
+        .flatMap((t) => t.clips.map((c) => Math.round(c.start_seconds * 30)))
+        .filter((s) => s > 0)[0] ?? 0;
     await view.waitForFunction(
       (want) => {
         const v = document.querySelector('video');
@@ -322,10 +333,10 @@ describe.skipIf(!engines || !browserFound)('editor view', () => {
       timeout: 5000,
     });
     const settled = (await host(page)).ctx[1] as { structuredContent: Rec; content: Rec[] };
-    const frame = (settled.structuredContent.playhead as { frame: number }).frame;
+    const seconds = (settled.structuredContent.playhead as { seconds: number }).seconds;
     expect(settled.structuredContent.timeline_id).toBe(timelineId);
-    expect(frame).toBeGreaterThan(0);
-    expect(String(settled.content[0]?.text)).toContain(`frame ${frame}`);
+    expect(seconds).toBeGreaterThan(0);
+    expect(String(settled.content[0]?.text)).toContain(`playhead at ${seconds} s`);
 
     // Selecting a clip is a settled moment too.
     const first = tracks.flatMap((t) => t.clips)[0];

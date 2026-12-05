@@ -86,7 +86,7 @@ export function shortRunsFact(
   const facts: string[] = [];
   names.forEach((name, i) => {
     const all = runs[i] ?? [];
-    const short = all.filter((r) => r.end - r.start < SHORT_RUN_SECONDS).length;
+    const short = all.filter((r) => r.end_seconds - r.start_seconds < SHORT_RUN_SECONDS).length;
     if (all.length < 10 || short * 2 <= all.length) return;
     let near = 0;
     for (let f = 0; f < scores.frames; f++) {
@@ -104,7 +104,7 @@ export function shortRunsFact(
  * Score values a sounds result carries (media.analyze sounds, media.listen): about 20,000
  * characters (two decimals each), the size media.analyze keeps every other analysis's data under
  * in a result. Longer sound comes back at a coarser step, each value the highest in its step; a
- * shorter from_seconds to until_seconds gives the detail. At 60,000 a 16-minute film's listen
+ * shorter start_seconds to end_seconds gives the detail. At 60,000 a 16-minute film's listen
  * came back as 55,006 characters, and a four-minute file's analysis as tens of thousands of
  * numbers when the answer was "no music" (2026-11-27 and 11-29).
  */
@@ -164,9 +164,9 @@ export function registerListenTools(server: McpServer, deps: ServerDeps): void {
         '- Find sound to cut on: a clap, a bang, a hit, the music starting or stopping.',
         '',
         `HOW IT WORKS. FlexSED, an open-vocabulary sound detection model (local, on the CPU; about 15 to 20 times faster than real time), listens to every 40 ms of the sound and gives each description the probability that it can be heard there. Describe the sound itself, briefly, as you would caption it ("laughter", "a crowd cheering", "glass breaking"), not the scene or a judgment; it is asked as "The sound of <your words>". Short, common sound names work best; put each sound you want in its own entry, up to ${SOUNDS_LIMITS.queries} a call, all listened for at once.`,
-        'LIMITS. Inside music it hears "music", not drums, instruments or single hits (for hits in music, media.analyze beats). Inside speech it hears "speech", not what is said: words and fillers such as um sound alike to it. A short sound can score higher over a short from_seconds to until_seconds around it.',
-        'READING THE RESULT. matches gives, per sound, each run of frames at or above min_probability (default 0.5) with its start, end, peak_seconds and frame (for render.frames; media frames for video, timeline frames for an edit); min_seconds keeps only runs at least that long. peaks gives the highest probability each sound reaches, and scores every probability (step_seconds apart), for your own cut-off; include returns only the parts you name (scores are most of a long result). A sound whose peak stays well under your cut-off is most likely not there; one hovering near it is worth a listen or a lower cut-off. A sound that is there most of the time (a crowd, rain, an engine) comes back as many short runs with its probability near the cut-off throughout: when it is there is not the question, and where its level jumps is media.analyze onsets.',
-        "Media or an edit: with media_id, times are the file's own seconds; with timeline_id, it listens to the edit's mix as it plays (cuts, gaps, levels and effects included), over from_seconds to until_seconds, and times are timeline seconds, so a match is where that sound now sits in the edit. A source or range with no sound fails with no_audio, naming it.",
+        'LIMITS. Inside music it hears "music", not drums, instruments or single hits (for hits in music, media.analyze beats). Inside speech it hears "speech", not what is said: words and fillers such as um sound alike to it. A short sound can score higher over a short start_seconds to end_seconds around it.',
+        'READING THE RESULT. matches gives, per sound, each run of frames at or above min_probability (default 0.5) with its start, end and peak_seconds (media seconds, or timeline seconds for an edit: render.frames takes them as they are); min_seconds keeps only runs at least that long. peaks gives the highest probability each sound reaches, and scores every probability (step_seconds apart), for your own cut-off; include returns only the parts you name (scores are most of a long result). A sound whose peak stays well under your cut-off is most likely not there; one hovering near it is worth a listen or a lower cut-off. A sound that is there most of the time (a crowd, rain, an engine) comes back as many short runs with its probability near the cut-off throughout: when it is there is not the question, and where its level jumps is media.analyze onsets.',
+        "Media or an edit: with media_id, times are the file's own seconds; with timeline_id, it listens to the edit's mix as it plays (cuts, gaps, levels and effects included), over start_seconds to end_seconds, and times are timeline seconds, so a match is where that sound now sits in the edit. A source or range with no sound fails with no_audio, naming it.",
         'Long-running: returns a task, or a job_id for job.get.',
       ].join('\n'),
       inputSchema: MediaListenInput,
@@ -196,11 +196,11 @@ export function registerListenTools(server: McpServer, deps: ServerDeps): void {
         );
       }
       if (
-        args.from_seconds !== undefined &&
-        args.until_seconds !== undefined &&
-        args.until_seconds <= args.from_seconds
+        args.start_seconds !== undefined &&
+        args.end_seconds !== undefined &&
+        args.end_seconds <= args.start_seconds
       ) {
-        throw new CfError('bad_request', 'until_seconds must come after from_seconds');
+        throw new CfError('bad_request', 'end_seconds must come after start_seconds');
       }
       if (args.idempotency_key) {
         const existing = await store.findIdempotent(owner, 'media.listen', args.idempotency_key);
@@ -208,18 +208,11 @@ export function registerListenTools(server: McpServer, deps: ServerDeps): void {
       }
       const ref = {
         ...(args.media_id ? { media_id: args.media_id } : { timeline_id: args.timeline_id }),
-        from_seconds: args.from_seconds,
-        until_seconds: args.until_seconds,
+        start_seconds: args.start_seconds,
+        end_seconds: args.end_seconds,
       };
       // Fails with no_audio, naming the source, before any job exists.
       const { plan, seconds } = await checkSound(rt, owner, ref);
-      // peak_seconds as a frame for render.frames: a video's own frames, or the timeline's.
-      let fps: { num: number; den: number } | undefined;
-      if (plan.kind === 'timeline') fps = plan.doc.sequence.fps;
-      else if (args.media_id) {
-        const p = (await rt.media.get(owner, args.media_id)).probe;
-        if (p?.video && p.kind !== 'image') fps = p.video.fps;
-      }
       const asked = Object.fromEntries(names.map((n) => [n, listenText(args.sounds[n] as string)]));
       const admit = await admitJob(deps.limits);
       const job = await store.create({
@@ -250,8 +243,6 @@ export function registerListenTools(server: McpServer, deps: ServerDeps): void {
             RESULT_VALUES,
             args.step_seconds ?? 0,
           );
-          const frameAt = (seconds: number) =>
-            fps ? { frame: Math.floor((seconds * fps.num) / fps.den + 1e-6) } : {};
           const runs = names.map((_, i) => soundSpans(scores, i, args.min_probability));
           const wants = (part: 'matches' | 'peaks' | 'scores') =>
             !args.include || args.include.includes(part);
@@ -265,12 +256,11 @@ export function registerListenTools(server: McpServer, deps: ServerDeps): void {
                   matches: Object.fromEntries(
                     names.map((n, i) => [
                       n,
-                      (runs[i] ?? [])
-                        .filter(
-                          (s) =>
-                            args.min_seconds === undefined || s.end - s.start >= args.min_seconds,
-                        )
-                        .map((s) => ({ ...s, ...frameAt(s.peak_seconds) })),
+                      (runs[i] ?? []).filter(
+                        (s) =>
+                          args.min_seconds === undefined ||
+                          s.end_seconds - s.start_seconds >= args.min_seconds,
+                      ),
                     ]),
                   ),
                 }

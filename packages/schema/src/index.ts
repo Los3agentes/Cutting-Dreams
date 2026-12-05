@@ -23,6 +23,7 @@ export * from './sequence.ts';
 export * from './skills.ts';
 export * from './sound-library.ts';
 export * from './sounds.ts';
+export * from './strict.ts';
 export * from './support.ts';
 export * from './text.ts';
 export * from './timeline.ts';

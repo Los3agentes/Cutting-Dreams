@@ -285,7 +285,7 @@ export function levelsDb(levels: StepLevels): Array<number | null> {
 
 export interface Onset {
   /** Seconds where the step that rose starts. */
-  time: number;
+  at_seconds: number;
   /** How much louder it is than the step before, dB; null when that step was digital silence. */
   rise_db: number | null;
   /** The level of the step, RMS dBFS. */
@@ -311,7 +311,7 @@ export function onsetsOf(levels: StepLevels, thresholdDb: number): Onset[] {
     if (rise !== null && rise < thresholdDb) continue;
     const b = levels.bands?.[i] ?? [0, 0, 0];
     out.push({
-      time: r3(levels.start + i * levels.step),
+      at_seconds: r3(levels.start + i * levels.step),
       rise_db: rise === null ? null : r1(rise),
       level_db: cur,
       low: b[0],
@@ -710,8 +710,8 @@ export async function pitchLine(
 }
 
 export interface Note {
-  start: number;
-  end: number;
+  start_seconds: number;
+  end_seconds: number;
   /** Median pitch over the note, Hz. */
   hz: number;
   /** The nearest note name in equal temperament with A4 = 440 Hz (C4 is middle C). */
@@ -786,7 +786,9 @@ export async function notesOf(
     meter.push([x]);
     for (const o of onsetsOf(meter.finish(), rules.thresholdDb)) {
       if (o.rise_db !== null) {
-        struck.add(Math.max(0, Math.round(((o.time - from - centre) * NOTES_RATE) / YIN_HOP)));
+        struck.add(
+          Math.max(0, Math.round(((o.at_seconds - from - centre) * NOTES_RATE) / YIN_HOP)),
+        );
       }
     }
   }
@@ -809,8 +811,8 @@ export async function notesOf(
             }
           : {};
       notes.push({
-        start: r3(start),
-        end: r3(end),
+        start_seconds: r3(start),
+        end_seconds: r3(end),
         hz: r2(hz),
         ...noteName(hz),
         level_db: dbOf(ms / (cur.last - cur.first + 1)),

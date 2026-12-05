@@ -1,4 +1,5 @@
 export { type CallEntry, readCalls } from './calls.ts';
+export { CONTRACT_ARG, contractOf } from './contract.ts';
 export {
   DRAIN_MARKER,
   DRAIN_RETRY_SECONDS,
