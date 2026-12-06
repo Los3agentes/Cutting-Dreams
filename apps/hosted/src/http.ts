@@ -129,6 +129,13 @@ const KAZI_UNVERIFIED = new CfError(
   { hint: 'Tell the user to verify their email address in Kazi, then ask again' },
 );
 
+/** A Kazi user's tool call when their account could not be read: try again shortly. */
+const KAZI_UNAVAILABLE = new CfError(
+  'service_unavailable',
+  "The user's cuttingfloor account could not be read just now. Nothing ran.",
+  { hint: 'Call the tool again in a minute', detail: { retry: true, retry_after_seconds: 60 } },
+);
+
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 
 /**
@@ -229,8 +236,9 @@ export function createHttpServer(options: HttpOptions): Server {
     const signedIn = via === 'oauth' || via === 'script' || via === 'kazi';
     // Before sign-in only discovery reaches a server; refuse any tool all the same.
     const anonymous = via === 'anonymous';
-    // A Kazi user with no verified email: their account can't be told, so nothing runs.
+    // A Kazi user whose account can't be told (no verified email, or not just now): nothing runs.
     const unverified = via === 'kazi-unverified';
+    const unavailable = via === 'kazi-unavailable';
     const gate = signedIn ? options.access : undefined;
     const limits = signedIn ? options.limits : undefined;
     const account = signedIn ? options.account : undefined;
@@ -264,6 +272,7 @@ export function createHttpServer(options: HttpOptions): Server {
         ? { access: () => Promise.reject(new Error('Sign in to cuttingfloor first')) }
         : {}),
       ...(unverified ? { access: () => Promise.reject(KAZI_UNVERIFIED) } : {}),
+      ...(unavailable ? { access: () => Promise.reject(KAZI_UNAVAILABLE) } : {}),
       ...(via === 'kazi' ? { payer: 'kazi' as const } : {}),
       // ChatGPT's plugin rules forbid selling credits, so its refusals only say what stopped.
       ...(limits ? { limits: () => limits(owner, { buy: !chatgpt(requestHeaders) }) } : {}),
@@ -412,11 +421,10 @@ export function createHttpServer(options: HttpOptions): Server {
     try {
       owner = await kazi.account(caller.sub, caller.email);
     } catch (error) {
+      // The server still answers (a refusal of the whole server fails the person's Kazi turn);
+      // its tools say to try again.
       process.stderr.write(`kazi: ${(error as Error).message}\n`);
-      res
-        .writeHead(503, { 'content-type': 'application/json', 'retry-after': '60' })
-        .end(JSON.stringify({ error: 'accounts could not be read just now' }));
-      return undefined;
+      return { owner: 'anonymous', via: 'kazi-unavailable' };
     }
     await options.onCall?.(owner);
     return { owner, via: 'kazi' };

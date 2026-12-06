@@ -31,12 +31,14 @@ let jwk: JWK;
 
 const users = new Map<string, { id: string; email: string; metadata: Record<string, string> }>();
 let listed = 0;
+let workosDown = false;
 let made = 0;
 const spends: Array<{ owner: string; ref: string; credits: number }> = [];
 const balances = new Map<string, number>();
 
 const realFetch = globalThis.fetch;
 async function workos(url: URL, init?: RequestInit): Promise<Response> {
+  if (workosDown) return new Response('{}', { status: 500 });
   const reply = (body: unknown, status = 200) => Response.json(body, { status });
   const now = new Date().toISOString();
   if (url.pathname === '/user_management/users' && init?.method === 'POST') {
@@ -277,6 +279,19 @@ describe('Kazi as a first-party caller', () => {
       const res = await call(kazi, 'job.get', { job_id: jobId });
       expect(res.isError).toBe(true);
       expect(res.structuredContent).toMatchObject({ code: 'email_unverified' });
+    }
+  });
+
+  it('answers with a retryable refusal while accounts cannot be read', async () => {
+    workosDown = true;
+    try {
+      const kazi = await connect(await assertion({ sub: 'kazi-user-3', email: 'new@example.com' }));
+      expect((await kazi.listTools()).tools.length).toBeGreaterThan(0);
+      const res = await call(kazi, 'job.list', {});
+      expect(res.isError).toBe(true);
+      expect(res.structuredContent).toMatchObject({ code: 'service_unavailable' });
+    } finally {
+      workosDown = false;
     }
   });
 
