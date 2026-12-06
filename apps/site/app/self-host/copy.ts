@@ -98,7 +98,7 @@ export const COMPARE: { row: string; hosted: string; self: string }[] = [
   },
   {
     row: 'Cost',
-    hosted: `Making is free. Removing the watermark costs credits: ${FREE_CREDITS} when you activate your account, then credit packs that never expire, no subscription.`,
+    hosted: `Making is free. Removing the watermark costs credits: ${FREE_CREDITS} when you sign up, then credit packs that never expire, no subscription.`,
     self: 'Free. You pay for your own computer, and for any key you choose to add.',
   },
 ];

@@ -60,7 +60,7 @@ export function GET() {
       paid: 'once per export; every later download of it is clean',
     },
     free_credits: FREE_CREDITS,
-    free_credits_when: 'granted when a new account is activated',
+    free_credits_when: 'granted when a new account signs up',
     packs: PACKS.map((p) => ({ id: p.id, price: p.price, credits: p.credits })),
     automatic_top_up: `optional: a chosen pack is bought on the saved card when fewer than ${LOW_CREDITS} credits are left`,
     low_credit_email_below: LOW_CREDITS,
@@ -92,7 +92,7 @@ export function GET() {
         ...(p.id === 'free'
           ? {
               credits: FREE_CREDITS,
-              granted: 'at activation',
+              granted: 'at sign-up',
               card_required: false,
               expires: false,
             }

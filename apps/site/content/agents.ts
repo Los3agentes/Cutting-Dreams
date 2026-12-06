@@ -29,7 +29,7 @@ export type Agent = {
   faqs: { q: string; a: string }[];
 };
 
-const TRIAL = `Making is free: every tool, no card, as many edits and exports as you like. Every export downloads free with a cuttingfloor watermark; removing the watermark costs credits, priced by the video's length, and a new account gets ${FREE_CREDITS} credits when you activate it.`;
+const TRIAL = `Making is free: every tool, no card, as many edits and exports as you like. Every export downloads free with a cuttingfloor watermark; removing the watermark costs credits, priced by the video's length, and a new account gets ${FREE_CREDITS} credits when you sign up.`;
 
 export const AGENTS: Agent[] = [
   {
