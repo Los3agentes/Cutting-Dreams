@@ -25,6 +25,9 @@ export type Snippet = {
   code: string;
 };
 
+/** A screenshot of the app's own screen for one step, the control to use boxed in the key green. */
+export type Shot = { src: string; alt: string; width: number; height: number };
+
 export type Client = {
   /** The page anchor: /connect#claude-code. */
   slug: string;
@@ -57,7 +60,20 @@ export type Client = {
    * ALLOW_ACCESS. Apps added on the web never see the warning and never show the note.
    */
   localSignIn?: boolean;
+  /** Screenshots by the index of the step they show. */
+  shots?: Record<number, Shot>;
 };
+
+/** The screenshot for one of an app's steps, if it has one. */
+export const stepShot = (c: Client, step: string): Shot | undefined =>
+  c.shots?.[c.steps.indexOf(step)];
+
+/** An app's steps as a Markdown list, each screenshot linked under its step (absolute, from `site`). */
+export const stepsMarkdown = (c: Client, site: string): string[] =>
+  c.steps.map((s, i) => {
+    const shot = stepShot(c, s);
+    return `${i + 1}. ${s}${shot ? `\n\n   ![${shot.alt}](${site}${shot.src})` : ''}`;
+  });
 
 /** The page that explains the sign-in page's warning about an app on your computer. */
 export const ALLOW_ACCESS = '/sign-in-warning';
@@ -115,13 +131,55 @@ const APPS: Client[] = [
     computerOnly: true,
     name: 'Claude',
     where: 'claude.ai on the web and the desktop app',
+    // Ken's own screens, 6 December 2026.
     steps: [
-      'Open Customize → Connectors, click + Add, then Add custom connector.',
-      `Name it cuttingfloor and paste ${MCP_URL} as the URL. Click Continue.`,
-      'Choose Sign in now (or Sign in when needed). If it asks about the OAuth client (how Claude signs in), keep Use Claude’s published identity.',
-      'Click Add, and sign in on the page that opens.',
-      'In a chat, open + → Connectors and turn cuttingfloor on.',
+      'On claude.ai, open Plugins (claude.ai/plugins) and click Add, top right.',
+      'Choose Add custom connector.',
+      `Paste ${MCP_URL} as the Server URL and click Continue.`,
+      'Claude picks No sign-in (Detected). Open Sign-in method and choose OAuth instead.',
+      'Claude then says the server didn’t ask for sign-in. That’s expected: cuttingfloor asks when a tool is used. Under Other options, click … and turn on Sign in when needed. Keep Claude’s OAuth client (CIMD) and click Add.',
+      'cuttingfloor now shows under Your plugins, Active.',
+      'In a chat, ask for an edit. The first time, Claude asks you to sign in to cuttingfloor.',
+      'If Claude doesn’t use it, click + in the chat, then Connectors, and check cuttingfloor is on.',
     ],
+    shots: {
+      0: {
+        src: '/connect/claude/1-add.webp',
+        alt: 'The top right of claude.ai Plugins, with the Add button highlighted',
+        width: 936,
+        height: 240,
+      },
+      1: {
+        src: '/connect/claude/2-custom-connector.webp',
+        alt: 'The Add menu with Add custom connector highlighted',
+        width: 830,
+        height: 748,
+      },
+      2: {
+        src: '/connect/claude/3-server-url.webp',
+        alt: 'Add custom connector, with the cuttingfloor address in Server URL and Continue highlighted',
+        width: 1400,
+        height: 685,
+      },
+      3: {
+        src: '/connect/claude/4-oauth.webp',
+        alt: 'The Sign-in method list, set to No sign-in (Detected), with OAuth highlighted',
+        width: 1400,
+        height: 776,
+      },
+      4: {
+        src: '/connect/claude/5-other-options.webp',
+        alt: 'Sign-in method set to OAuth, and the … button under Other options highlighted, where Sign in when needed is',
+        width: 1400,
+        height: 823,
+      },
+      5: {
+        src: '/connect/claude/6-added.webp',
+        alt: 'Your plugins on claude.ai, with CuttingfloorAI listed as Active',
+        width: 1400,
+        height: 351,
+      },
+    },
     snippets: [{ label: 'The address to paste', code: MCP_URL }],
     notes: [
       'Works on Free, Pro, Max, Ultra, Team and Enterprise. Free accounts get one custom connector.',
@@ -130,7 +188,7 @@ const APPS: Client[] = [
     ],
     docs: 'https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp',
     home: {
-      how: 'Customize → Connectors → + → Add custom connector. Paste the address, then sign in.',
+      how: 'Plugins → Add → Add custom connector. Paste the address, choose OAuth, and turn on Sign in when needed.',
       line: MCP_URL,
     },
   },

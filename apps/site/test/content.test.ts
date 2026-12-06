@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { CLIENTS } from '../content/clients.ts';
 import { DEMOS } from '../content/demos.ts';
 import { FIXES } from '../content/fixes.ts';
 import { GUIDES, guidePath } from '../content/guides.ts';
@@ -117,5 +118,23 @@ describe('tool calls', () => {
     expect(TOOLS.some((t) => t.name === toolName({ tool: 'clip.teleport (x)', does: '' }))).toBe(
       false,
     );
+  });
+});
+
+describe('setup screenshots', () => {
+  it('belong to a step, exist in public/ and say what they show', () => {
+    const site = join(dirname(fileURLToPath(import.meta.url)), '..');
+    for (const c of CLIENTS)
+      for (const [i, shot] of Object.entries(c.shots ?? {})) {
+        expect(c.steps[Number(i)], `${c.slug} shot ${i}`).toBeDefined();
+        expect(existsSync(join(site, 'public', shot.src)), shot.src).toBe(true);
+        expect(shot.alt.length, shot.src).toBeGreaterThan(20);
+      }
+  });
+
+  it('tell Claude users to choose OAuth and turn on Sign in when needed', () => {
+    const claude = CLIENTS.find((c) => c.slug === 'claude');
+    expect(claude?.steps.join(' ')).toMatch(/choose OAuth/);
+    expect(claude?.steps.join(' ')).toMatch(/Sign in when needed/);
   });
 });

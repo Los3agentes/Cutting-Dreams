@@ -32,13 +32,13 @@ const WAYS: Way[] = [
   {
     slug: 'claude',
     steps: [
-      'Open **Customize → Connectors**, click **+ Add**, then **Add custom connector**.',
-      'Name it cuttingfloor, paste the address above and click **Continue**.',
-      'Click **Add**, then sign in on the page that opens.',
+      'Open **Plugins** (claude.ai/plugins), click **Add**, then **Add custom connector**.',
+      'Paste the address above and click **Continue**.',
+      'Change **Sign-in method** to **OAuth**, then under **Other options** click **…** and turn on **Sign in when needed**. Click **Add**.',
       'In a chat, open **+ → Connectors**, turn cuttingfloor on and ask for the edit.',
       'Claude gives you a link to send your video from your phone or computer.',
     ],
-    open: { href: 'https://claude.ai', label: 'Open Claude' },
+    open: { href: 'https://claude.ai/plugins', label: 'Open Claude plugins' },
   },
   {
     slug: 'kazi',
