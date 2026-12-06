@@ -21,9 +21,9 @@ const WAYS: Way[] = [
   {
     slug: 'chatgpt',
     steps: [
-      'Open chatgpt.com/plugins, click **+**, then **Add custom MCP server**.',
-      'Name it cuttingfloor, paste the address above and set **Authentication** to **OAuth**.',
-      'Click **I understand and want to continue**, then **Create as a plugin**. Sign in when asked.',
+      'Open chatgpt.com/plugins, click **Add**, then **Add custom MCP server**.',
+      'Name it cuttingfloor and paste the address above. **Authentication** is already **OAuth**.',
+      'Tick **I understand and want to continue**, click **Create as a plugin**, then **Continue to cuttingfloor** and sign in.',
       'In a chat, type **@cuttingfloor** and ask for the edit.',
       'Attach your video in the chat. ChatGPT hands it to cuttingfloor.',
     ],

@@ -132,6 +132,11 @@ describe('setup screenshots', () => {
       }
   });
 
+  it('show ChatGPT users every screen up to the @ mention', () => {
+    const chatgpt = CLIENTS.find((c) => c.slug === 'chatgpt');
+    expect(Object.keys(chatgpt?.shots ?? {})).toHaveLength(6);
+  });
+
   it('tell Claude users to choose OAuth and turn on Sign in when needed', () => {
     const claude = CLIENTS.find((c) => c.slug === 'claude');
     expect(claude?.steps.join(' ')).toMatch(/choose OAuth/);
