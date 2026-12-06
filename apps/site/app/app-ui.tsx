@@ -12,7 +12,9 @@ import { SIGNED_IN_COOKIE } from './signed-in-cookie.ts';
 
 export type AppLink = { href: string; label: string };
 
-/** The bar: the wordmark, the page links, the signed-in email and Sign out. */
+/** The bar: the wordmark, the page links and the signed-in email. Sign out is on the Account page
+ * (SignOut), away from the bar's right end, where the public pages' "Your account" sits: a second
+ * tap after it lands on a link, never on Sign out. */
 export function AppNav({
   email,
   links,
@@ -38,24 +40,30 @@ export function AppNav({
           ))}
         </nav>
         <span className="app-email">{email}</span>
-        <form
-          action={async () => {
-            'use server';
-            (await cookies()).delete(SIGNED_IN_COOKIE);
-            // WorkOS returns only to an absolute address on its list: this site's own home page.
-            const h = await headers();
-            const host = h.get('x-forwarded-host') ?? h.get('host') ?? 'cuttingfloor.ai';
-            const proto = h.get('x-forwarded-proto') ?? 'https';
-            await signOut({ returnTo: `${proto}://${host}/` });
-          }}
-        >
-          <button type="submit" className="app-btn">
-            Sign out
-          </button>
-        </form>
         <MarkSignedIn />
       </div>
     </header>
+  );
+}
+
+/** Sign out, as a quiet link-like button beside the account's email. */
+export function SignOut() {
+  return (
+    <form
+      action={async () => {
+        'use server';
+        (await cookies()).delete(SIGNED_IN_COOKIE);
+        // WorkOS returns only to an absolute address on its list: this site's own home page.
+        const h = await headers();
+        const host = h.get('x-forwarded-host') ?? h.get('host') ?? 'cuttingfloor.ai';
+        const proto = h.get('x-forwarded-proto') ?? 'https';
+        await signOut({ returnTo: `${proto}://${host}/` });
+      }}
+    >
+      <button type="submit" className="app-signout">
+        Sign out
+      </button>
+    </form>
   );
 }
 
