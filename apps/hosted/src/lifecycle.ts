@@ -171,7 +171,7 @@ export class Lifecycle {
    * only hears this server's own calls and jobs: nothing runs by the clock (a standby server).
    */
   start(options: { sweep?: boolean } = {}): void {
-    this.#o.runtime.onToolCall((owner) => this.#toolCalled(owner));
+    this.#o.runtime.onToolCall((owner, entry) => this.#toolCalled(owner, entry.tool));
     this.#o.runtime.onMetered((owner, entry, job) => {
       void this.#metered(owner, entry, job).catch((error: Error) =>
         process.stderr.write(`lifecycle: ${owner}: ${error.message}\n`),
@@ -207,11 +207,15 @@ export class Lifecycle {
     });
   }
 
-  /** An owner's tool call ran (not just a sign-in or a tool list): records the first one. */
-  #toolCalled(owner: string): void {
+  /**
+   * An owner's tool call ran (not just a sign-in or a tool list): records the first one. Claiming
+   * credits is not using the editor: Kazi claims on its own as a site sign-up arrives, so it would
+   * mark accounts that never asked for anything.
+   */
+  #toolCalled(owner: string, tool: string): void {
     if (!isUser(owner)) return;
     this.#lastUsed(owner);
-    if (this.#tools.has(owner)) return;
+    if (tool === 'credits.claim' || this.#tools.has(owner)) return;
     this.#tools.add(owner);
     void this.#markOnce(owner, 'first_tool_at').catch((error: Error) => {
       this.#tools.delete(owner);

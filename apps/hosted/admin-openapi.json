@@ -565,7 +565,7 @@
                 "type": "null"
               }
             ],
-            "description": "First tool call that ran; null means never used"
+            "description": "First tool call that ran, other than credits.claim; null means never used"
           },
           "first_edit_at": {
             "anyOf": [

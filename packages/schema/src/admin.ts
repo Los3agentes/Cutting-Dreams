@@ -138,7 +138,9 @@ export const AdminAccount = z.object({
     })
     .describe("The account's own link, the link that brought it, and who its link brought"),
   first_call_at: nullableTime.describe('First signed-in request (connecting an app counts)'),
-  first_tool_at: nullableTime.describe('First tool call that ran; null means never used'),
+  first_tool_at: nullableTime.describe(
+    'First tool call that ran, other than credits.claim; null means never used',
+  ),
   first_edit_at: nullableTime.describe(
     'First video export that finished successfully (the first finished edit); not a timeline change. null: none yet',
   ),
