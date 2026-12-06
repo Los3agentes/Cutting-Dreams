@@ -51,7 +51,6 @@ export {
   type RuntimeConfig,
   urlSecretKey,
 } from './runtime.ts';
-export { DEMO_CLIPS, type DemoClip, demoClipFor } from './samples.ts';
 export { createServer, type ServerDeps } from './server.ts';
 export {
   answerSounds,
@@ -74,15 +73,6 @@ export {
   SoundSharing,
 } from './sound-share.ts';
 export { listHeld, startUpload, storageOf, storedBytes } from './storage.ts';
-export {
-  activateWithDemo,
-  CLAIM_GATE,
-  CLAIM_REFUSALS,
-  CLAIM_TASKS,
-  CLAIMS,
-  creditsClaimed,
-  ONBOARDING,
-} from './tools/credits.ts';
 export { readSupportMessages, type SupportMessage } from './tools/support.ts';
 export { RECORDER_JS } from './upload.ts';
 export { UPLOADS, UploadRefused, type UploadState, Uploads } from './uploads.ts';

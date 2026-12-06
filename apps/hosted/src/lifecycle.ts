@@ -5,10 +5,8 @@ import type { Job } from '@cuttingfloor/jobs';
 import { FREE_CREDITS, LOW_CREDITS, PACKS, PLANS, packOf } from '@cuttingfloor/plans';
 import { type AccountGetResult, CfError, MediaUploadInput } from '@cuttingfloor/schema';
 import {
-  activateWithDemo,
   billedSeconds,
   DRAIN_RETRY_SECONDS,
-  demoClipFor,
   drainingError,
   listHeld,
   type MeterEntry,
@@ -80,7 +78,6 @@ const NOTICE_TTL_MS = 400 * 24 * 3_600_000;
 const SPENT_TTL_MS = 60 * 24 * 3_600_000;
 // How often new accounts are looked at: a fallback welcome arrives within this of signing up.
 const SWEEP_MS = 10 * 60_000;
-/** The task a sign-up through the Kazi demo is activated with: the demo's own. */
 // The hour (UTC) the day's file reminders go: afternoon in Europe, morning in the Americas.
 const EXPIRY_HOUR_UTC = 15;
 
@@ -133,12 +130,6 @@ export interface LifecycleOptions {
   standby?: boolean;
 }
 
-/**
- * When accounts began activating with credits.claim (the release that refuses an unclaimed
- * account's calls): an account that ran a tool before then was already active, claim or not.
- */
-export const ACTIVATION_FROM = Date.parse('2026-11-23T01:27:36Z');
-
 /** How long a partner's user id stays tied to its account after its last key. */
 const PARTNER_LINK_TTL_MS = 400 * 24 * 3_600_000;
 /** The plan reason on an account a partner made, so we never send it our own welcome. */
@@ -159,8 +150,6 @@ export class Lifecycle {
   #seen = new Set<string>();
   #apps = new Set<string>();
   #tools = new Set<string>();
-  /** Whether each owner was active before activation; the answer never changes. */
-  #activeBefore = new Map<string, boolean>();
   /** The UTC day each owner's `last_used_at` was last written by this server. */
   #usedOn = new Map<string, string>();
   #timer: NodeJS.Timeout | undefined;
@@ -212,15 +201,11 @@ export class Lifecycle {
     });
   }
 
-  /**
-   * An owner's tool call ran (not just a sign-in or a tool list): records the first one. Claiming
-   * credits is not using the editor: Kazi claims on its own as a site sign-up arrives, so it would
-   * mark accounts that never asked for anything.
-   */
+  /** An owner's tool call ran (not just a sign-in or a tool list): records the first one. */
   #toolCalled(owner: string, tool: string): void {
     if (!isUser(owner)) return;
     this.#lastUsed(owner);
-    if (tool === 'credits.claim' || this.#tools.has(owner)) return;
+    if (this.#tools.has(owner)) return;
     this.#tools.add(owner);
     void this.#markOnce(owner, 'first_tool_at').catch((error: Error) => {
       this.#tools.delete(owner);
@@ -613,27 +598,6 @@ export class Lifecycle {
     return { data: list.data ?? [], after: list.list_metadata?.after ?? null };
   }
 
-  /**
-   * Whether the account ran a tool before activation existed (`first_tool_at` before
-   * ACTIVATION_FROM), so it is active without a claim. Read once per account: a first tool use
-   * still to come is after that date. True when WorkOS can't be read, so the call runs.
-   */
-  async activeBefore(owner: string): Promise<boolean> {
-    const known = this.#activeBefore.get(owner);
-    if (known !== undefined) return known;
-    if (!isUser(owner)) return false;
-    try {
-      const user = await this.#workosUser(owner);
-      const first = Date.parse(user?.metadata?.first_tool_at ?? '');
-      const active = first < ACTIVATION_FROM;
-      this.#activeBefore.set(owner, active);
-      return active;
-    } catch (error) {
-      process.stderr.write(`lifecycle: ${owner}: ${(error as Error).message}\n`);
-      return true;
-    }
-  }
-
   /** One WorkOS user, or undefined when there is none with this id. */
   user(id: string): Promise<WorkosUser | undefined> {
     return this.#workosUser(id);
@@ -999,29 +963,17 @@ export class Lifecycle {
       return json(res, 503, { error: 'the account could not be read just now' });
     }
     if (!user.email || !user.email_verified) return json(res, 403, { error: 'email_unverified' });
-    // Activated with the clip of the demo they came from (by its share code) in their library while Kazi makes the link, and done before
-    // the link is answered, so Kazi's first call finds it ready instead of importing it. Kazi's
-    // own credits.claim still activates them if this fails.
-    const activated = activateWithDemo(this.#o.runtime, owner, demoClipFor(share)).catch(
-      (error: Error) =>
-        process.stderr.write(`lifecycle: ${owner}: kazi demo clip: ${error.message}\n`),
-    );
     const kazi = this.#o.kazi;
-    if (!kazi) {
-      await activated;
-      return json(res, 503, { error: 'Kazi is not connected on this server' });
-    }
+    if (!kazi) return json(res, 503, { error: 'Kazi is not connected on this server' });
     try {
       const name = [user.first_name, user.last_name].filter((part) => part?.trim()).join(' ');
-      const link = await kazi
-        .handoff({
-          email: user.email,
-          workos_user_id: owner,
-          share_code: share,
-          ...(name ? { name } : {}),
-          ...(via ? { via } : {}),
-        })
-        .finally(() => activated);
+      const link = await kazi.handoff({
+        email: user.email,
+        workos_user_id: owner,
+        share_code: share,
+        ...(name ? { name } : {}),
+        ...(via ? { via } : {}),
+      });
       return json(res, 200, { url: link.url, expires_at: link.expires_at });
     } catch (error) {
       process.stderr.write(`lifecycle: ${owner}: kazi handoff: ${(error as Error).message}\n`);

@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import type { CredentialStore } from '@cuttingfloor/credentials';
 import { type AccountGetResult, KEEPING, span } from '@cuttingfloor/schema';
 import { McpServer } from '@modelcontextprotocol/server';
@@ -19,7 +18,6 @@ import { beatsOf, renderScoreSound } from './score-render.ts';
 import { registerSoundsView } from './sounds-view.ts';
 import { registerTasks } from './tasks.ts';
 import { registerCreateTools } from './tools/create.ts';
-import { claimFile, claimSeen, gateUntilClaimed, registerCreditTools } from './tools/credits.ts';
 import { registerInterchangeTools } from './tools/interchange.ts';
 import { registerJudgeTools } from './tools/judge.ts';
 import { registerListenTools } from './tools/listen.ts';
@@ -60,17 +58,10 @@ export interface ServerDeps {
   /** Hosted: the owner's plan and credits, for account.get. Absent locally: no plan. */
   account?: () => Promise<AccountGetResult>;
   /**
-   * Hosted: false where no assistant can claim (apps on /v1 for their users), so calls there are
-   * never refused for the free-credits claim. Default true.
+   * Where the calls come from: `mcp`, an assistant over MCP, or `rest`, an app on /v1 calling
+   * for its user, so a release says which it went through. Default mcp.
    */
-  claimGate?: boolean;
-  /**
-   * Hosted: whether the account's free credits are claimed, read with `creditsClaimed` before
-   * the server is built, since building it cannot wait for a record store that is not the
-   * filesystem. Left out, the filesystem store's record is read in place; on another store the
-   * account counts as claimed only once this process has seen its claim.
-   */
-  claimed?: boolean;
+  channel?: 'mcp' | 'rest';
   /**
    * Hosted: who pays to remove a watermark. Absent, the account's own credits here (the final
    * link and export.release spend them). `kazi`: Kazi charges its own credits, so a release spends
@@ -91,10 +82,9 @@ export interface ServerDeps {
 
 /**
  * The server's instructions, from its own config: path imports and the samples only where this
- * server has media roots, credits only on the hosted service (numbers from the plans). `welcome`
- * leads with the welcome a signed-in account gets until its free credits are claimed.
+ * server has media roots, credits only on the hosted service (numbers from the plans).
  */
-function instructions(config: Runtime['config'], welcome = false, payer?: 'kazi'): string {
+function instructions(config: Runtime['config'], payer?: 'kazi'): string {
   const roots = config.mediaRoots;
   const hosted = config.mode === 'hosted';
   const samples = roots.includes('/samples')
@@ -107,14 +97,12 @@ function instructions(config: Runtime['config'], welcome = false, payer?: 'kazi'
 Credits: making is free (edits, jobs, judgments). Exports, created media and full-size frames come watermarked (watermarked: true): url is the review copy with a cuttingfloor watermark, free. export.release removes the watermark for release_credits (priced by length), charged once to the user's Kazi credits; tell them the price and get their go-ahead first. Audio, text and their own uploads are never watermarked.`
       : `
 Credits: making is free (edits, jobs, judgments). Exports, created media and full-size frames come as two links (watermarked: true): url, the review copy with a cuttingfloor watermark, free; final_url, the clean copy, which spends release_credits (priced by length) once when opened. Give the user both, with the price and credits_left; export.release also removes it. Audio, text and their own uploads are never watermarked.`;
-  return `${welcome ? `${WELCOME}\n` : ''}cuttingfloor is a headless video editor: media comes in, is cut and finished, and leaves as a download. Work, not storage: ${KEEPING}; links work ${span(config.outputUrlTtlMs)} (re-read for fresh ones). Download finished or approved work (or have the user); if they count on keeping it, say it's temporary. To go on later, keep timeline.get's document (timeline.load) and the files (media.import again). media.delete drops unwanted media.
+  return `cuttingfloor is a headless video editor: media comes in, is cut and finished, and leaves as a download. Work, not storage: ${KEEPING}; links work ${span(config.outputUrlTtlMs)} (re-read for fresh ones). Download finished or approved work (or have the user); if they count on keeping it, say it's temporary. To go on later, keep timeline.get's document (timeline.load) and the files (media.import again). media.delete drops unwanted media.
 Two ways in, often both:
 - Make new: create.motion (animated HTML, alpha), .still (HTML to PNG), .matte (solid, gradient), .voiceover (speech, timed words); a picture the user shows is a reference to rebuild in HTML, not import. Remake: create.cutout, .stabilized, .upscaled, .lipsync (user's provider key). Music: their files, or made here in layers: score.* (score.render to audio media, score.record takes their hum or taps); render.spectrogram and render.notes show sound. Sound effects (footsteps, impacts, whooshes, meme hits…): sounds.list finds them by description.
 - Edit theirs: media.import a URL${roots.length ? `, a path under ${roots.join(', ')}` : ''}, an upload_id or a small data: URI${samples}. A file on their device that you can't reach: media.upload, an upload box in the chat (or a link)${config.uploadPage ? `, or they drop it on their upload page, ${config.uploadPage}` : ''}. Sent files: media.list.
 ${INSTRUCTIONS_BODY}${credits}`;
 }
-
-const WELCOME = `This is a new connection: welcome to cuttingfloor. Ask the user what they'd like to make, then activate their account with credits.claim and their answer: it personalises their start, puts a sample video that fits it in their library and plays it here, so they can try an edit right away.`;
 
 const INSTRUCTIONS_BODY = `Tools are primitives doing exactly what their arguments say; you compose them.
 1. create.* and media.import run long (a task, or a job_id; job.get can wait). Edits, previews and render.frames take a media_id once processing (imported) or complete (created); analysis, judge.ask and create.* need it ready; export waits for it.
@@ -130,17 +118,6 @@ const INSTRUCTIONS_BODY = `Tools are primitives doing exactly what their argumen
 4. Before anything goes to the user to review, check it against their request with the QA skill (skills.get ${QA_SKILL}). Then export.video: a download url and a browser page_url for the user (MP4, ProRes, GIF, WAV, MP3; sequence size unless overridden). export.timeline: FCPXML, OTIO, EDL, SRT, VTT.
 Skills: methods for common jobs; skills.search in English, then skills.get.
 Time is seconds, snapped to frames; ranges end-exclusive.`;
-
-/**
- * A signed-in hosted account (one with an account) whose free credits aren't claimed yet: one
- * stat of credits.claim's record, so it costs a connection next to nothing.
- */
-function unclaimed(deps: ServerDeps): boolean {
-  if (deps.runtime.config.mode !== 'hosted' || !deps.account) return false;
-  if (deps.claimed !== undefined) return !deps.claimed;
-  if (deps.runtime.config.records) return !claimSeen(deps.runtime, deps.owner());
-  return !existsSync(claimFile(deps, deps.owner()));
-}
 
 /**
  * The pictures of sound read a score from this server's own store and render it with its own
@@ -168,12 +145,11 @@ function withScores(deps: ServerDeps): ServerDeps {
 export function createServer(deps: ServerDeps): McpServer {
   const server = new McpServer(
     { name: SERVER_NAME, version: SERVER_VERSION },
-    { instructions: instructions(deps.runtime.config, unclaimed(deps), deps.payer) },
+    { instructions: instructions(deps.runtime.config, deps.payer) },
   );
   logToolCalls(server, (entry) => deps.runtime.logCall(deps.owner(), entry));
   // Only where support.contact is offered.
   if (deps.runtime.config.mode === 'hosted') offerSupportOnRepeatedErrors(server, deps);
-  gateUntilClaimed(server, deps);
   requireContract(server, deps.payer);
   compactSchemas(server);
   allowTaskReplies(server);
@@ -203,12 +179,9 @@ export function createServer(deps: ServerDeps): McpServer {
   registerScoreRenderTools(server, deps);
   registerInterchangeTools(server, deps);
   registerSkillTools(server);
-  // credits.claim and support.contact only on the hosted service: a server you run yourself
-  // has no credits and no team reading its messages.
-  if (deps.runtime.config.mode === 'hosted') {
-    registerCreditTools(server, deps);
-    registerSupportTools(server, deps);
-  }
+  // support.contact only on the hosted service: a server you run yourself has no team reading
+  // its messages.
+  if (deps.runtime.config.mode === 'hosted') registerSupportTools(server, deps);
   // account.get (tools/account.ts) stays unregistered while ChatGPT reviews the plugin: the
   // review scanned the tools without it, and it describes buying credits.
   return server;

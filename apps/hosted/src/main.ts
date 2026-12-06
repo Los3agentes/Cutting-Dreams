@@ -322,7 +322,6 @@ const server = createHttpServer({
         },
         account: (owner: string) => lifecycle.account(owner),
         ...(apple ? { credits: apple } : {}),
-        activeBefore: (owner: string) => lifecycle.activeBefore(owner),
         route: async (req, res, url) =>
           (await adminApi?.route(req, res, url)) ||
           (await sequence?.route(req, res, url)) ||

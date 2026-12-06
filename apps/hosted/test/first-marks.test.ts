@@ -111,10 +111,6 @@ describe('first-use marks', () => {
     await client.listTools();
     await new Promise((r) => setTimeout(r, 200));
     expect(users.get(USER)?.first_tool_at).toBeUndefined();
-    // Nor is claiming credits: Kazi claims on its own as a site sign-up arrives.
-    await client.callTool({ name: 'credits.claim', arguments: {} });
-    await new Promise((r) => setTimeout(r, 200));
-    expect(users.get(USER)?.first_tool_at).toBeUndefined();
 
     await client.callTool({ name: 'media.list', arguments: {} });
     const used = await settled(['first_tool_at', 'last_used_at']);

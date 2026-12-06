@@ -18,7 +18,6 @@ import { type AccountGetResult, CfError } from '@cuttingfloor/schema';
 import {
   answerSounds,
   createServer,
-  creditsClaimed,
   DRAIN_RETRY_SECONDS,
   drainingError,
   type OwnerLimits,
@@ -87,8 +86,6 @@ export interface HttpOptions {
   account?: (owner: string) => Promise<AccountGetResult>;
   /** Hosted: the phone app's credits and App Store purchases (POST /v1/credits.get, /v1/credits.apple). */
   credits?: AppCreditsRoutes;
-  /** Hosted: whether an account was active before activation existed, so it needs no claim. */
-  activeBefore?: (owner: string) => Promise<boolean>;
   /** Told of each signed-in owner's MCP request (first-call records). */
   onCall?: (owner: string) => void | Promise<void>;
   /** Told the app a signed-in owner's request came from: its clientInfo name, else User-Agent's. */
@@ -227,7 +224,7 @@ async function isDiscovery(request: Request): Promise<boolean> {
 export function createHttpServer(options: HttpOptions): Server {
   const { runtime, credentials, oauth } = options;
   /** One MCP server for one request, as `owner` signed in `via`; /mcp and /v1 both use it. */
-  const serverFor = async (
+  const serverFor = (
     owner: string,
     via: unknown,
     requestHeaders?: Headers,
@@ -249,22 +246,9 @@ export function createHttpServer(options: HttpOptions): Server {
     const saved = options.savedKeys
       ? new SavedCredentialStore(credentials, options.savedKeys)
       : credentials;
-    // The welcome a new account's connection gets: on the filesystem createServer reads the
-    // claim in place; a database is read here, before the server is built. If it can't be read
-    // the connection goes without the welcome, and the call itself says what is wrong.
-    // An account active before activation existed is never asked to activate.
-    let claimed =
-      account && runtime.config.records
-        ? await creditsClaimed(runtime, owner).catch(() => true)
-        : undefined;
-    const activeBefore =
-      account && claimed !== true && options.activeBefore
-        ? await options.activeBefore(owner)
-        : false;
-    if (activeBefore) claimed = true;
     return createServer({
       runtime,
-      ...(claimed !== undefined ? { claimed } : {}),
+      channel,
       credentials: headers ? new RequestCredentialStore(saved, headers) : saved,
       owner: () => owner,
       ...(gate ? { access: () => gate(owner) } : {}),
@@ -277,8 +261,6 @@ export function createHttpServer(options: HttpOptions): Server {
       // ChatGPT's plugin rules forbid selling credits, so its refusals only say what stopped.
       ...(limits ? { limits: () => limits(owner, { buy: !chatgpt(requestHeaders) }) } : {}),
       ...(account ? { account: () => account(owner) } : {}),
-      // Apps call /v1 for their users: no assistant there can claim.
-      ...(channel === 'rest' || activeBefore ? { claimGate: false } : {}),
       ...(options.renderScoreDoc ? { renderScoreDoc: options.renderScoreDoc } : {}),
     });
   };

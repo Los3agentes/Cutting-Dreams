@@ -377,7 +377,7 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
         ? await rt.gate.release(
             owner,
             ref,
-            deps.payer === 'kazi' ? 'kazi' : deps.claimGate === false ? 'rest' : 'tool',
+            deps.payer === 'kazi' ? 'kazi' : deps.channel === 'rest' ? 'rest' : 'tool',
           )
         : {
             job_id: args.job_id ?? null,
