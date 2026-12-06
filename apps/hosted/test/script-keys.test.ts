@@ -126,6 +126,8 @@ describe('script keys', () => {
     );
   });
 
+  // Two fresh clients: each compiles the tools' output-schema validators on its first call,
+  // about 0.25 s of CPU on an idle machine and over 5 s on a loaded image build.
   it('call /mcp as the account, with its checks, until revoked', async () => {
     const made = (await (await site('/account/keys', { user: USER })).json()) as {
       key: string;
@@ -163,7 +165,7 @@ describe('script keys', () => {
     expect(((await after.json()) as { error_description: string }).error_description).toMatch(
       /revoked or has expired/,
     );
-  });
+  }, 30_000);
 
   it('name the app the account is used from, from the handshake or each request', async () => {
     const made = (await (await site('/account/keys', { user: USER })).json()) as { key: string };

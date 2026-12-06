@@ -1,6 +1,6 @@
 import { PACKS, PLANS, SUPPORT_EMAIL } from '@cuttingfloor/plans';
 import type { ReactNode } from 'react';
-import { AppPage, Badge, Card, Details } from '../app-ui.tsx';
+import { AppPage, Badge, Card, Details, SignOut } from '../app-ui.tsx';
 import { Connect } from '../connect.tsx';
 import { TryKazi } from '../kazi.tsx';
 import type { Account } from '../lib/billing.ts';
@@ -60,7 +60,15 @@ export function AccountView(p: AccountProps & { nav: ReactNode }) {
   const a = p.account;
   const started = Boolean(p.progress.first_export_at);
   return (
-    <AppPage nav={p.nav} title="Account" sub={p.email}>
+    <AppPage
+      nav={p.nav}
+      title="Account"
+      sub={
+        <>
+          {p.email} · <SignOut />
+        </>
+      }
+    >
       {p.bought ? (
         <Card tone="key">
           <p className="app-notice" role="status">
