@@ -31,12 +31,16 @@ export const HOW = [
 
 export const CONNECT_FAQS = [
   {
+    q: 'Do I need to sign in to use cuttingfloor?',
+    a: 'Yes. Your AI app can see cuttingfloor’s list of tools before you sign in, which the MCP standard allows (it is the same list for everyone and does nothing by itself), so Claude may say the server didn’t ask for sign-in. Every tool still needs your cuttingfloor sign-in, with OAuth: nothing is edited, made or exported until you sign in.',
+  },
+  {
     q: 'How do I use Claude to edit video?',
-    a: `Add cuttingfloor as a custom connector: in Claude, open Customize → Connectors, click + Add, choose Add custom connector, paste ${MCP_URL} and sign in. Then ask for the edit in a chat or a Cowork task. In Claude Code, run claude mcp add --transport http cuttingfloor ${MCP_URL}, then /mcp to sign in.`,
+    a: `Add cuttingfloor as a custom connector: on claude.ai open Plugins, click Add, choose Add custom connector and paste ${MCP_URL}. Choose OAuth, turn on Sign in when needed (under Other options, …) and click Add. Then ask for the edit in a chat or a Cowork task. In Claude Code, run claude mcp add --transport http cuttingfloor ${MCP_URL}, then /mcp to sign in.`,
   },
   {
     q: 'Can ChatGPT edit video?',
-    a: `Yes, with cuttingfloor added as a plugin, on ChatGPT Plus, Pro or a work plan (not the free plan; no developer mode needed). Open chatgpt.com/plugins, click +, choose Add custom MCP server, paste ${MCP_URL} and set Authentication to OAuth, so ChatGPT opens the cuttingfloor sign-in page. Then type @cuttingfloor in a chat or a ChatGPT Work task.`,
+    a: `Yes, with cuttingfloor added as a plugin, on ChatGPT Plus, Pro or a work plan (not the free plan; no developer mode needed). Open chatgpt.com/plugins, click Add, choose Add custom MCP server and paste ${MCP_URL} (Authentication is already OAuth), then sign in on the cuttingfloor page. Then type @cuttingfloor in a chat or a ChatGPT Work task.`,
   },
   {
     q: 'Is there a video editing MCP server for Codex?',

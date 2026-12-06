@@ -13,6 +13,13 @@ export const MCP_URL = `${API_URL}/mcp`;
 /** OpenAI's help page on custom MCP servers in ChatGPT, and what it says about plans. */
 export const CHATGPT_HELP =
   'https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt';
+/**
+ * Why an app can see cuttingfloor's tools before you sign in, and why you still must. The MCP
+ * standard lets a server say what it offers first; the list is the same for everyone and does nothing.
+ */
+export const SIGN_IN_REQUIRED =
+  'Sign-in is required. Before you sign in, an app can see cuttingfloor’s list of tools, as the MCP standard allows, so Claude may say the server didn’t ask for sign-in. Every tool needs your cuttingfloor sign-in (OAuth): nothing is edited, made or exported without it.';
+
 export const CHATGPT_PLANS =
   'Who can add it: ChatGPT Plus, Pro, Business, Enterprise and Edu, on the web. Not the free plan. No developer mode needed. On a Business, Enterprise or Edu workspace, an admin first allows custom MCP servers for the workspace.';
 
@@ -182,6 +189,7 @@ const APPS: Client[] = [
     },
     snippets: [{ label: 'The address to paste', code: MCP_URL }],
     notes: [
+      SIGN_IN_REQUIRED,
       'Works on Free, Pro, Max, Ultra, Team and Enterprise. Free accounts get one custom connector.',
       'On Team and Enterprise, an owner adds it first under Organization settings → Connectors → Add → Custom → Web. Then each person clicks Connect under Customize → Connectors.',
       'The Claude phone apps use connectors you added on the web, but can’t add them.',
@@ -290,6 +298,7 @@ const APPS: Client[] = [
     },
     snippets: [{ label: 'The Server URL', code: MCP_URL }],
     notes: [
+      SIGN_IN_REQUIRED,
       CHATGPT_PLANS,
       'On Business, only admins and owners can add a custom MCP server. On Enterprise and Edu, admins and owners can, and an admin can let other members. If Add custom MCP server isn’t under Add, ask your workspace admin to allow custom MCP servers.',
       'Add it on chatgpt.com in a browser: OpenAI’s help page says custom MCP servers are web only.',

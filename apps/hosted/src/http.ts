@@ -119,9 +119,9 @@ export type SignInStep = 'challenged' | 'metadata';
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 
 /**
- * What a client may ask before it signs in: who the server is and what it offers. The lists are
- * the same for every account, so a client can show them before sign-in; everything else (tool
- * calls, reads, jobs) needs a token.
+ * What a client may ask before it signs in, as the MCP standard allows: who the server is and what
+ * it offers. The lists are the same for every account, so a client can show them before sign-in;
+ * everything else (tool calls, reads, jobs) needs a token. The site says sign-in is still required.
  */
 const DISCOVERY_METHODS = new Set([
   'initialize',
