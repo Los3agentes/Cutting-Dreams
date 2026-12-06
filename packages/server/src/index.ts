@@ -12,6 +12,7 @@ export {
   DownloadGate,
   finalLink,
   type GateHooks,
+  KAZI_CREDITS,
   type MarkState,
   RELEASES,
   REVIEW_CARDS,

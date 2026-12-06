@@ -323,6 +323,40 @@ describe('Kazi as a first-party caller', () => {
     }
   });
 
+  it('takes the same assertion on REST, with the price in a header', async () => {
+    const { jobId, url } = await exported(ACCOUNT, 70);
+    const v1 = async (tool: string, token: string, args: unknown) =>
+      fetch(`${base}/v1/${tool}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(args),
+      });
+    const released = await v1('export.release', await assertion(), { job_id: jobId });
+    expect(released.status).toBe(200);
+    // 70 s is five quarter-minutes; the body is the tool's result as the OpenAPI document says.
+    expect(released.headers.get('ai-apifunnel-credits')).toBe('1.25');
+    expect(await released.json()).toMatchObject({ credits: 1.25, balance: null });
+    expect(spends).toEqual([]);
+    expect(
+      await runtime.ws.records.collection(RELEASES, { owner: ACCOUNT }).get(jobId),
+    ).toMatchObject({ via: 'kazi' });
+    expect(await (await fetch(url)).text()).toBe('clean cut.mp4');
+    const again = await v1('export.release', await assertion(), { job_id: jobId });
+    expect(again.headers.get('ai-apifunnel-credits')).toBe('0');
+    // A read has no price at all.
+    const read = await v1('job.get', await assertion(), { job_id: jobId });
+    expect(read.status).toBe(200);
+    expect(read.headers.get('ai-apifunnel-credits')).toBeNull();
+
+    const unverified = await v1('job.get', await assertion({ email_verified: false }), {
+      job_id: jobId,
+    });
+    expect(unverified.status).toBe(403);
+    expect(await unverified.json()).toMatchObject({ code: 'email_unverified' });
+    const forged = await v1('job.get', await assertion({}, { key: otherKey }), { job_id: jobId });
+    expect(forged.status).toBe(401);
+  });
+
   it('tells Kazi a stale tool list is one turn old, not a connection to refresh', async () => {
     const kazi = await connect(await assertion());
     const res = await call(kazi, 'job.list', { contract: 'aaaaaaaaaaaa' });
