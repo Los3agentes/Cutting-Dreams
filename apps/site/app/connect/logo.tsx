@@ -11,7 +11,10 @@ export function LogoSlot({ client }: { client: Pick<Client, 'slug' | 'name' | 'l
         // biome-ignore lint/performance/noImgElement: a small static SVG; next/image adds nothing
         <img src={client.logo} alt={client.name} />
       ) : (
-        <span className={client.slug === 'kazi' ? 'logo-word kazi-word' : 'logo-word'}>
+        <span
+          translate="no"
+          className={client.slug === 'kazi' ? 'logo-word kazi-word' : 'logo-word'}
+        >
           {client.name}
         </span>
       )}

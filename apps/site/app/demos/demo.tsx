@@ -146,7 +146,9 @@ export function AgentDemo({ demo }: { demo: Demo }) {
               {agent[0]}
             </span>
           )}
-          <b className={agent === 'Kazi' ? 'kazi-word' : undefined}>{agent}</b>
+          <b translate="no" className={agent === 'Kazi' ? 'kazi-word' : undefined}>
+            {agent}
+          </b>
           <span className="demo-tool">
             <i aria-hidden="true" />
             cuttingfloor

@@ -24,6 +24,7 @@ export function Connect() {
             type="button"
             role="tab"
             aria-selected={i === tab}
+            translate="no"
             className={c.ours ? `ours${c.slug === 'kazi' ? ' kazi-word' : ''}` : undefined}
             data-track={`Connect tab: ${c.name}`}
             onClick={() => {

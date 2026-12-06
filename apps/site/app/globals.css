@@ -1788,8 +1788,21 @@ h2.lede {
     display: none;
   }
 }
-.account-out .nav-cta {
+.nav-inner:has(.account-links) > .nav-cta {
+  display: inline-flex;
+  align-items: center;
   white-space: nowrap;
+}
+/* Sign out reads as one of the links, away from the button's place. */
+.nav .account-signout {
+  background: none;
+  padding: 0;
+  color: var(--mute);
+  font-weight: 400;
+  font-size: inherit;
+}
+.nav .account-signout:hover {
+  color: var(--ink);
 }
 @media (max-width: 420px) {
   .nav-inner:has(.account-links) {
@@ -1802,7 +1815,7 @@ h2.lede {
     gap: 12px;
     font-size: 14px;
   }
-  .nav-inner .account-out .nav-cta {
+  .nav-inner:has(.account-links) > .nav-cta {
     font-size: 14px;
     padding: 7px 10px;
   }
@@ -1811,11 +1824,12 @@ h2.lede {
    the layout so the bar keeps its height. */
 @media (pointer: coarse) {
   .nav-inner .account-links a,
+  .nav-inner .account-signout,
   .nav-inner:has(.account-links) .wordmark {
     padding: 12px 0;
     margin: -12px 0;
   }
-  .nav-inner .account-out .nav-cta {
+  .nav-inner:has(.account-links) > .nav-cta {
     min-height: 44px;
   }
 }

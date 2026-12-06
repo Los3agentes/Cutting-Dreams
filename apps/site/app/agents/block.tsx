@@ -66,7 +66,9 @@ export function AgentBlock({ lang = 'en', n }: { lang?: Lang; n?: string }) {
               <span className="n">{String(i + 1).padStart(2, '0')}</span>
               <h3 className="agent-app">
                 {APPS.find((x) => x.slug === a.slug)?.mark}
-                <span className={a.slug === 'kazi' ? 'kazi-word' : undefined}>{a.name}</span>
+                <span translate="no" className={a.slug === 'kazi' ? 'kazi-word' : undefined}>
+                  {a.name}
+                </span>
               </h3>
               <p>
                 {lang === 'es' ? ES_HOW[a.slug] : c?.home?.how}{' '}
