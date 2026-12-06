@@ -10,6 +10,9 @@ import { createRemoteJWKSet, type JWTVerifyGetKey, jwtVerify } from 'jose';
 /** An assertion lives at most this long, from issue to expiry. */
 const MAX_LIFETIME_S = 300;
 
+/** Where a request came in: MCP at /mcp, or REST at /v1. Each takes tokens for its own address. */
+export type KaziAdapter = 'mcp' | 'rest';
+
 export interface KaziCaller {
   /** The Kazi user id. */
   sub: string;
@@ -21,17 +24,23 @@ export interface KaziCaller {
 
 export class KaziAuth {
   #issuers: Map<string, JWTVerifyGetKey>;
-  #audience: string;
+  #audiences: Record<KaziAdapter, string>;
 
-  /** `issuers` maps each trusted Kazi origin to its JWKS address; `audience` is this server's /mcp URL. */
-  constructor(issuers: Record<string, string | JWTVerifyGetKey>, audience: string) {
+  /**
+   * `issuers` maps each trusted Kazi origin to its JWKS address; `audiences` names each adapter's
+   * own address (its /mcp URL, its /v1 base), so a token for one is refused by the other.
+   */
+  constructor(
+    issuers: Record<string, string | JWTVerifyGetKey>,
+    audiences: Record<KaziAdapter, string>,
+  ) {
     this.#issuers = new Map(
       Object.entries(issuers).map(([iss, jwks]) => [
         iss,
         typeof jwks === 'string' ? createRemoteJWKSet(new URL(jwks)) : jwks,
       ]),
     );
-    this.#audience = audience;
+    this.#audiences = audiences;
   }
 
   /** Whether a bearer token says it comes from Kazi (by its unverified `iss`). */
@@ -39,15 +48,15 @@ export class KaziAuth {
     return this.#issuers.has(unverifiedIssuer(token));
   }
 
-  /** The Kazi user the token is for, or undefined when it does not verify. */
-  async verify(token: string): Promise<KaziCaller | undefined> {
+  /** The Kazi user the token is for at this adapter, or undefined when it does not verify. */
+  async verify(token: string, adapter: KaziAdapter): Promise<KaziCaller | undefined> {
     const iss = unverifiedIssuer(token);
     const keys = this.#issuers.get(iss);
     if (!keys) return undefined;
     try {
       const { payload } = await jwtVerify(token, keys, {
         issuer: iss,
-        audience: this.#audience,
+        audience: this.#audiences[adapter],
         algorithms: ['RS256'],
         requiredClaims: ['sub', 'iat', 'exp'],
         clockTolerance: 30,
