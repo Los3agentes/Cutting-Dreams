@@ -150,8 +150,11 @@ async function assertion(
     .sign(options.key ?? signingKey);
 }
 
+/** A client as Kazi's: one connection on the 2026-07-28 protocol. */
 async function connect(token: string) {
-  const client = new Client({ name: 'kazi', version: '0' });
+  const client = new Client({ name: 'kazi', version: '0' }, {
+    versionNegotiation: { mode: { pin: '2026-07-28' } },
+  } as never);
   await client.connect(
     new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
       requestInit: { headers: { authorization: `Bearer ${token}` } },
@@ -218,6 +221,11 @@ describe('Kazi as a first-party caller', () => {
     const released = await call(kazi, 'export.release', { job_id: jobId });
     expect(released.isError).toBeFalsy();
     expect(released._meta?.['ai.apifunnel/credits']).toBe(0.75);
+    // Beside the server's own identity, which tells Kazi when the tool list changed.
+    expect(released._meta?.['io.modelcontextprotocol/serverInfo']).toMatchObject({
+      name: 'cuttingfloor',
+      version: expect.any(String),
+    });
     expect(released.structuredContent).toMatchObject({ credits: 0.75, price: 0.75, balance: null });
     expect(spends).toEqual([]);
     expect(balances.get(ACCOUNT) ?? 3).toBe(balance);
