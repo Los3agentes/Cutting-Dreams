@@ -15,11 +15,8 @@ import {
 import {
   billedSeconds,
   type CallEntry,
-  CLAIM_TASKS,
-  CLAIMS,
   finalLink,
   meterEntries,
-  ONBOARDING,
   RELEASES,
   type Runtime,
   readCalls,
@@ -54,7 +51,7 @@ import { recipientState } from './sequence.ts';
 //   admin's id and reason, idempotent by the caller's id.
 
 /** The API's version: within v1 it only grows, so every change bumps minor or patch. */
-export const ADMIN_API_VERSION = '1.12.1';
+export const ADMIN_API_VERSION = '1.13.0';
 const BASE = '/admin/v1';
 /** Admin keys: their own prefix and folder, so a script key never opens this API. */
 export const ADMIN_KEYS: KeyKind = { prefix: 'cfa_', dir: 'admin-keys', label: 'Admin key' };
@@ -400,14 +397,11 @@ export class AdminApi {
       jobs,
       linked,
       prefs,
-      claim,
-      tasks,
       calls,
       messages,
       spent,
       apps,
       purchases,
-      shown,
       downloads,
       released,
     ] = await Promise.all([
@@ -415,26 +409,12 @@ export class AdminApi {
       rt.jobs.store.list(owner, { status: 'completed', limit: 1000 }),
       this.#o.access.opened(owner).catch(() => undefined),
       recipientState(rt.ws, owner, user.email),
-      // credits.claim's record: the use case the assistant gave.
-      rt.ws.records
-        .collection(CLAIMS, { owner })
-        .get('free-credits')
-        .catch(() => undefined),
-      // Every task credits.claim was given, not only the first.
-      rt.ws.records
-        .collection(CLAIM_TASKS, { owner })
-        .find()
-        .catch(() => []),
       readCalls(rt.ws, owner).catch(() => []),
       readSupportMessages(rt.ws, owner).catch(() => []),
       spend(rt.ws, owner).catch(() => []),
       this.#o.apps.read(owner).catch(() => []),
       // Stripe only for one account: a page of 50 would be 50 calls.
       !options.links ? null : customer ? this.#o.access.payments(customer).catch(() => null) : [],
-      rt.ws.records
-        .collection(ONBOARDING, { owner })
-        .get('onboarding')
-        .catch(() => undefined),
       readDownloads(rt.ws, owner).catch(() => []),
       rt.ws.records
         .collection(RELEASES, { owner })
@@ -516,15 +496,6 @@ export class AdminApi {
       first_edit_at: meta.first_edit_at ?? null,
       first_export_at: meta.first_export_at ?? null,
       first_client: meta.first_client ?? null,
-      use_case: claim?.use_case ?? null,
-      use_case_at: claim?.claimed_at ?? null,
-      // Claims from before every task was kept: the claim's own task stands in.
-      use_cases: tasks.length
-        ? tasks.map((t) => t.value).sort((a, b) => a.at.localeCompare(b.at))
-        : claim
-          ? [{ use_case: claim.use_case, at: claim.claimed_at }]
-          : [],
-      sample: shown ? (shown.sample ?? 'animation-short') : null,
       last_used_at: meta.last_used_at ?? null,
       // Only an account already on the ledger: reading one that isn't would open it.
       credits: linked ? await this.#credits(owner) : null,

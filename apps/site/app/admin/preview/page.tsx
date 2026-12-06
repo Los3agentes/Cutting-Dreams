@@ -27,10 +27,6 @@ const base: AdminAccount = {
   first_edit_at: '2026-11-02T09:40:00.000Z',
   first_export_at: '2026-11-02T09:52:00.000Z',
   first_client: 'claude-ai',
-  use_case: 'cut a podcast into Shorts',
-  use_case_at: '2026-11-02T09:20:00.000Z',
-  use_cases: [{ use_case: 'cut a podcast into Shorts', at: '2026-11-02T09:20:00.000Z' }],
-  sample: null,
   last_used_at: '2026-11-25T18:03:00.000Z',
   credits: {
     plan: 'credits',

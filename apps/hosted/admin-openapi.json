@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "cuttingfloor admin API",
-    "version": "1.12.1",
+    "version": "1.13.0",
     "license": {
       "name": "AGPL-3.0-only",
       "identifier": "AGPL-3.0-only"
@@ -565,7 +565,7 @@
                 "type": "null"
               }
             ],
-            "description": "First tool call that ran, other than credits.claim; null means never used"
+            "description": "First tool call that ran; null means never used"
           },
           "first_edit_at": {
             "anyOf": [
@@ -595,45 +595,6 @@
           },
           "first_client": {
             "description": "The app of the first request, e.g. claude",
-            "type": ["string", "null"]
-          },
-          "use_case": {
-            "description": "The task the user is looking to complete with cuttingfloor, as their assistant gave it when it activated the account (credits.claim); null when it hasn't",
-            "type": ["string", "null"]
-          },
-          "use_case_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time",
-                "description": "ISO 8601 UTC"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When the assistant activated the account"
-          },
-          "use_cases": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "use_case": {
-                  "type": "string"
-                },
-                "at": {
-                  "type": "string",
-                  "format": "date-time",
-                  "description": "ISO 8601 UTC"
-                }
-              },
-              "required": ["use_case", "at"]
-            },
-            "description": "Every task the assistant gave credits.claim, oldest first: the first activated the account, later ones are the user's next projects. Empty before a claim"
-          },
-          "sample": {
-            "description": "The onboarding sample credits.claim put in their library for that task (e.g. gaming-stream, podcast-interview); null before a claim",
             "type": ["string", "null"]
           },
           "last_used_at": {
@@ -1018,10 +979,6 @@
           "first_edit_at",
           "first_export_at",
           "first_client",
-          "use_case",
-          "use_case_at",
-          "use_cases",
-          "sample",
           "last_used_at",
           "credits",
           "support_messages",

@@ -138,9 +138,7 @@ export const AdminAccount = z.object({
     })
     .describe("The account's own link, the link that brought it, and who its link brought"),
   first_call_at: nullableTime.describe('First signed-in request (connecting an app counts)'),
-  first_tool_at: nullableTime.describe(
-    'First tool call that ran, other than credits.claim; null means never used',
-  ),
+  first_tool_at: nullableTime.describe('First tool call that ran; null means never used'),
   first_edit_at: nullableTime.describe(
     'First video export that finished successfully (the first finished edit); not a timeline change. null: none yet',
   ),
@@ -148,24 +146,6 @@ export const AdminAccount = z.object({
     'First video export started, whether or not it succeeded. null: none yet',
   ),
   first_client: z.string().nullable().describe('The app of the first request, e.g. claude'),
-  use_case: z
-    .string()
-    .nullable()
-    .describe(
-      "The task the user is looking to complete with cuttingfloor, as their assistant gave it when it activated the account (credits.claim); null when it hasn't",
-    ),
-  use_case_at: nullableTime.describe('When the assistant activated the account'),
-  use_cases: z
-    .array(z.object({ use_case: z.string(), at: time }))
-    .describe(
-      "Every task the assistant gave credits.claim, oldest first: the first activated the account, later ones are the user's next projects. Empty before a claim",
-    ),
-  sample: z
-    .string()
-    .nullable()
-    .describe(
-      'The onboarding sample credits.claim put in their library for that task (e.g. gaming-stream, podcast-interview); null before a claim',
-    ),
   last_used_at: nullableTime.describe(
     'The day of the latest tool call, recorded at most once a day; null before it was recorded',
   ),
