@@ -1,5 +1,11 @@
 # cuttingfloor
 
+## 0.86.3
+
+### Patch Changes
+
+- 011f029: Site: a signed-in visitor's nav shows "Your account" instead of "Start free"; on the signed-in pages Account takes the button's place and Sign out becomes a link, so a second tap after Start free no longer signs people out; app names are kept out of browser translation.
+
 ## 0.86.2
 
 ### Patch Changes

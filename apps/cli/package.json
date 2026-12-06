@@ -1,6 +1,6 @@
 {
   "name": "cuttingfloor",
-  "version": "0.86.2",
+  "version": "0.86.3",
   "license": "AGPL-3.0-only",
   "private": true,
   "description": "The cuttingfloor command: serve (HTTP) and mcp (stdio).",
