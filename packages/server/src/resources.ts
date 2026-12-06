@@ -163,7 +163,10 @@ export function registerResources(server: McpServer, deps: ServerDeps): void {
       mimeType: 'application/json',
     },
     async (uri, vars) => {
-      const job = await rt.freshLinks(await rt.jobs.store.get(String(vars.job_id), deps.owner()));
+      const job = await rt.freshLinks(
+        await rt.jobs.store.get(String(vars.job_id), deps.owner()),
+        deps.payer,
+      );
       if (!job)
         throw new ProtocolError(
           ProtocolErrorCode.InvalidParams,

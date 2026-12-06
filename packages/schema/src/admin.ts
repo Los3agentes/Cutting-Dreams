@@ -146,24 +146,6 @@ export const AdminAccount = z.object({
     'First video export started, whether or not it succeeded. null: none yet',
   ),
   first_client: z.string().nullable().describe('The app of the first request, e.g. claude'),
-  use_case: z
-    .string()
-    .nullable()
-    .describe(
-      "The task the user is looking to complete with cuttingfloor, as their assistant gave it when it activated the account (credits.claim); null when it hasn't",
-    ),
-  use_case_at: nullableTime.describe('When the assistant activated the account'),
-  use_cases: z
-    .array(z.object({ use_case: z.string(), at: time }))
-    .describe(
-      "Every task the assistant gave credits.claim, oldest first: the first activated the account, later ones are the user's next projects. Empty before a claim",
-    ),
-  sample: z
-    .string()
-    .nullable()
-    .describe(
-      'The onboarding sample credits.claim put in their library for that task (e.g. gaming-stream, podcast-interview); null before a claim',
-    ),
   last_used_at: nullableTime.describe(
     'The day of the latest tool call, recorded at most once a day; null before it was recorded',
   ),
@@ -257,7 +239,11 @@ export const AdminAccount = z.object({
         id: z.string().describe('The export or create.* job_id, or the media_id, released'),
         released_at: time,
         credits: z.number().describe('Credits spent removing the watermark'),
-        via: z.enum(['tool', 'rest', 'page']).describe('tool: an agent; rest: an app over /v1'),
+        via: z
+          .enum(['tool', 'rest', 'page', 'kazi'])
+          .describe(
+            'tool: an agent; rest: an app over /v1; page: the release page; kazi: Kazi, paid in its credits',
+          ),
       }),
     )
     .describe('Watermarks removed (export.release), newest first; kept 400 days'),

@@ -75,37 +75,3 @@ export const AccountGetResult = z.object({
     ),
 });
 export type AccountGetResult = z.infer<typeof AccountGetResult>;
-
-// credits.claim: activates the account (once, with the use case in English), adds the
-// onboarding sample to the library and returns the balance. Its starting credits are granted when
-// its credit ledger account opens (its first signed-in call); the claim itself grants and spends
-// nothing.
-
-export const ClaimFreeCreditsInput = z.object({
-  use_case: z
-    .string()
-    .max(280)
-    .describe(
-      'What task the user is looking to complete with cuttingfloor, in English (translated if they wrote in another language), close to their words',
-    ),
-});
-export type ClaimFreeCreditsInput = z.infer<typeof ClaimFreeCreditsInput>;
-
-export const ClaimFreeCreditsResult = z.object({
-  claimed_now: z
-    .boolean()
-    .describe('true on the call that activated the account; false when it was already active'),
-  message: z.string(),
-  credits: AccountGetResult.shape.credits
-    .nullable()
-    .describe("The account's credits, as account.get gives them; null when they can't be read"),
-  media_id: z
-    .string()
-    .nullable()
-    .describe(
-      "Big Buck Bunny, a 30-second sample (Blender Foundation, CC BY) added to the user's library, free, to try edits on; null when it couldn't be added",
-    ),
-  job_id: z.string().optional().describe("The sample's import, while it runs"),
-  status: z.string().optional().describe("The sample import's status, while it runs"),
-});
-export type ClaimFreeCreditsResult = z.infer<typeof ClaimFreeCreditsResult>;

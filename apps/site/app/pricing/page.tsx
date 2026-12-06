@@ -106,8 +106,8 @@ export default function Pricing() {
             downloads free with a cuttingfloor watermark; removing the watermark costs {CLEAN_PRICE}
             .{' '}
             <em>
-              {FREE} credits when you activate your account, then packs from {FROM_PACK}. They never
-              expire and there is no subscription. Or run it yourself, free, with no watermark.
+              {FREE} credits when you sign up, then packs from {FROM_PACK}. They never expire and
+              there is no subscription. Or run it yourself, free, with no watermark.
             </em>
           </p>
           <LiveCard />

@@ -219,10 +219,6 @@ export function AccountDetail({
                 {a.referral.referred.exported}).
               </>,
             ],
-            [
-              'Use cases',
-              a.use_cases.length ? a.use_cases.map((u) => u.use_case).join(' · ') : '—',
-            ],
           ]}
         />
       </Card>

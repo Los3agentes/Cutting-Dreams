@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { type BlobKey, frameAt, frameSeconds, randomId } from '@cuttingfloor/core';
 import {
   analyseBeats,
@@ -1687,8 +1687,11 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
         args.end_seconds !== undefined ||
         args.offset > 0 ||
         args.limit !== undefined;
+      // Kazi pays for its releases: no final link (it spends here) and no credits of ours.
       const mark = rt.gate
-        ? await rt.gate.described(owner, record.media_id, undefined, link?.url)
+        ? deps.payer === 'kazi'
+          ? await rt.gate.described(owner, record.media_id, async () => undefined)
+          : await rt.gate.described(owner, record.media_id, undefined, link?.url)
         : undefined;
       const answer: Record<string, unknown> = {
         ...info,
@@ -1717,13 +1720,13 @@ async function startIngest(
   owner: string,
   record: MediaRecord,
   admit: Awaited<ReturnType<typeof admitJob>>,
-  options: { room?: number; idempotencyKey?: string; meta?: Record<string, string> } = {},
+  options: { room?: number; idempotencyKey?: string } = {},
 ): Promise<Job> {
   const { room } = options;
   const job = await rt.jobs.store.create({
     owner,
     tool: 'media.import',
-    meta: { media_id: record.media_id, ...options.meta },
+    meta: { media_id: record.media_id },
     statusMessage: `importing ${record.media_id}`,
     ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
   });
@@ -1753,43 +1756,6 @@ async function startIngest(
     admit,
   );
   return job;
-}
-
-/**
- * Imports a file the server ships (an onboarding sample) into the owner's library, as an upload
- * would be, without admission or billing: the job carries `unbilled`, which the meter skips.
- */
-export async function importBundled(
-  rt: ServerDeps['runtime'],
-  owner: string,
-  file: string,
-  name: string,
-  unbilled: string,
-): Promise<{ record: MediaRecord; job: Job }> {
-  const upload_id = await rt.uploads.put(owner, name, await readFile(file));
-  const upload = await rt.uploads.take(owner, upload_id);
-  const record = await rt.media.create(owner, { upload: upload_id, file_name: name }, name);
-  record.file = await rt.media.adopt(owner, record, { blob: upload.blob }, { move: true });
-  await rt.media.save(owner, record);
-  await rt.uploads.remove(owner, upload_id, record.file === upload.blob ? { taken: true } : {});
-  const job = await startIngest(rt, owner, record, {}, { meta: { unbilled } });
-  return { record, job };
-}
-
-/**
- * Imports a file from its url (a demo clip too big to ship) into the owner's library, as
- * media.import would, without admission or billing: the job carries `unbilled`.
- */
-export async function importLinked(
-  rt: ServerDeps['runtime'],
-  owner: string,
-  url: string,
-  name: string,
-  unbilled: string,
-): Promise<{ record: MediaRecord; job: Job }> {
-  const record = await rt.media.create(owner, { url }, name);
-  const job = await startIngest(rt, owner, record, {}, { meta: { unbilled } });
-  return { record, job };
 }
 
 /**

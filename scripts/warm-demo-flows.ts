@@ -5,11 +5,11 @@
 //   CF_KEY=cf_… node scripts/warm-demo-flows.ts [<file url>...] [--base https://api.cuttingfloor.ai]
 //
 // CF_KEY is the guest account's script key (kazi-guests@mvp2o.com). With no urls it warms every
-// demo clip that has one (DEMO_CLIPS in packages/server/src/samples.ts). Each is imported, then
+// demo clip (DEMO_CLIP_URLS in packages/server/src/demo-clips.ts). Each is imported, then
 // analysed for what the demos read first (transcript, speech); it prints each media_id.
 
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { DEMO_CLIPS } from '../packages/server/src/samples.ts';
+import { DEMO_CLIP_URLS } from '../packages/server/src/demo-clips.ts';
 import { actLikeHost } from './host-client.ts';
 
 // Calls carry the contract key from the tool list, as a host's model sends it.
@@ -21,10 +21,10 @@ const base = (at >= 0 ? (args.splice(at, 2)[1] ?? '') : 'https://api.cuttingfloo
   /\/$/,
   '',
 );
-const urls = args.length ? args : DEMO_CLIPS.flatMap((clip) => (clip.url ? [clip.url] : []));
+const urls = args.length ? args : DEMO_CLIP_URLS;
 const key = process.env.CF_KEY;
 if (!key) throw new Error("Set CF_KEY to the guest account's script key");
-if (!urls.length) throw new Error('No demo clip has a url; give the file url of each to warm');
+if (!urls.length) throw new Error('No demo clips; give the file url of each to warm');
 
 /**
  * What each demo's playbook reads before its first cut. speech keeps every probability, so the

@@ -112,8 +112,8 @@ export function packOf(id: string | null | undefined): Pack | undefined {
 
 /**
  * Credits a new account starts with, granted when it is first linked to the ledger (its first
- * signed-in call, in practice credits.claim): no card, no time limit. The ledger grants the same
- * amount for an account cuttingfloor opens.
+ * signed-in call): no card, no time limit. The ledger grants the same amount for an account
+ * cuttingfloor opens.
  */
 export const FREE_CREDITS = 3;
 

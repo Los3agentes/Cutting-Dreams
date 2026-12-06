@@ -15,7 +15,7 @@ import { TOOL_COUNT } from '../content/tools.ts';
 // imports, edits, analysis, exports and generated graphics and voiceovers. Every exported video,
 // GIF or image downloads free with a cuttingfloor watermark; removing it costs credits priced by
 // finished length (cleanCopyCredits, the only place the rate lives), paid once per export. There are no
-// subscriptions: an account gets a few free credits when it is activated and buys packs when it
+// subscriptions: an account gets a few free credits when it signs up and buys packs when it
 // wants more (pay as you go); bought credits never expire. Every account has every tool.
 
 /** The ways to use the hosted service, in order. */
@@ -229,7 +229,7 @@ export const ROWS: Row[] = [
     cells: {
       'self-hosted': val('None needed'),
       ...hosted((_, id) => {
-        if (id === 'free') return val(`${FREE_CREDITS} when you activate your account`);
+        if (id === 'free') return val(`${FREE_CREDITS} when you sign up`);
         if (id === 'enterprise') return val('Agreed with us');
         return val('As many as you buy; they never expire');
       }),
@@ -312,7 +312,7 @@ export const CREDIT = [
   MARKED,
   `Removing the watermark costs ${CLEAN_PRICE}. The least is ${STEP_CREDITS} credit, a still image is ${STEP_CREDITS}, and 4K costs the same as HD. You pay once per export; every later download of it is clean.`,
   NEVER_MARKED,
-  `A new account gets ${FREE_CREDITS} free credits when you activate it, with no card. After that, buy credits in packs when you need them, from ${FROM_PACK}. They never expire, and there is no subscription.`,
+  `A new account gets ${FREE_CREDITS} free credits when you sign up, with no card. After that, buy credits in packs when you need them, from ${FROM_PACK}. They never expire, and there is no subscription.`,
   `Out of credits, everything keeps working: making, previews and watermarked downloads. Removing watermarks waits until you have credits again. We email you when you have fewer than ${LOW_CREDITS} left, and you can turn on automatic top-up so a pack is bought for you.`,
   'Self-hosted has no credits and no watermark: no limits, on your own machine.',
 ] as const;
@@ -357,6 +357,6 @@ export const PRICING_FAQS = [
   },
   {
     q: 'Is it free to try?',
-    a: `Yes. Making is free on every account, with no card: every tool, exports up to ${free.shortSide}p and ${free.storageGb} GB of storage, and every export downloads free with a cuttingfloor watermark. A new account gets ${FREE_CREDITS} credits when you activate it, for removing watermarks. Or watch the live demo first, with no sign-up.`,
+    a: `Yes. Making is free on every account, with no card: every tool, exports up to ${free.shortSide}p and ${free.storageGb} GB of storage, and every export downloads free with a cuttingfloor watermark. A new account gets ${FREE_CREDITS} credits when you sign up, for removing watermarks. Or watch the live demo first, with no sign-up.`,
   },
 ];

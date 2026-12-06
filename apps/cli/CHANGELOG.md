@@ -1,5 +1,18 @@
 # cuttingfloor
 
+## 0.87.0
+
+### Minor Changes
+
+- b5bb326: Kazi calls cuttingfloor as a first-party server: its signed assertion acts as the cuttingfloor account with the person's verified email (found, or made), so their library and history are the same as in ChatGPT or Claude. Removing a watermark through Kazi is charged in Kazi's credits: export.release spends nothing here and states the price in the result's `_meta["ai.apifunnel/credits"]`, and Kazi's results carry no final link or cuttingfloor credits.
+- 70ab20d: The account activation step is gone: there is no credits.claim tool, no `claim_required` refusal and no welcome asking the assistant to activate, so every tool works straight away. New accounts still get their free credits on their first signed-in call. The onboarding sample shelf it picked from goes with it, as does the demo clip the Kazi sign-up hand-off put in a new account's library. The admin API (1.13.0) drops `use_case`, `use_case_at`, `use_cases` and `sample`.
+
+## 0.86.5
+
+### Patch Changes
+
+- 1981f6f: An account's first tool use (`first_tool_at`, the admin API's "used a tool" and a referral's used_a_tool) no longer counts credits.claim: Kazi claims on its own as a site sign-up arrives, so accounts that never asked for anything read as having used the editor.
+
 ## 0.86.4
 
 ### Patch Changes

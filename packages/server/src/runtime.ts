@@ -29,6 +29,7 @@ import {
 import { FileJobStore, type Job, JobRunner } from '@cuttingfloor/jobs';
 import { CfError, KEEP, type LibrarySound, type SoundShareInput } from '@cuttingfloor/schema';
 import { CALLS, CALLS_TTL_MS, type CallEntry, jobEnd, recordCall } from './calls.ts';
+import { DEMO_CLIP_URLS } from './demo-clips.ts';
 import { Drain } from './drain.ts';
 import { exportText } from './export-text.ts';
 import { DownloadGate, type GateHooks, RELEASES } from './gate.ts';
@@ -36,7 +37,6 @@ import { SearchIndexer } from './indexer.ts';
 import { METER, METER_TTL_MS, type MeterEntry, meterJob, meterJudgments } from './meter.ts';
 import { Outputs } from './outputs.ts';
 import { LEAD, leadWith } from './result.ts';
-import { DEMO_CLIPS } from './samples.ts';
 import {
   MongoSoundLibrary,
   RemoteSoundLibrary,
@@ -110,7 +110,7 @@ export interface RuntimeConfig {
    * account's import of a demo clip shares that copy's files and analyses (never anything else).
    */
   demoOwner?: string;
-  /** The demo clips' urls (default: DEMO_CLIPS'), the only media demoOwner shares. */
+  /** The demo clips' urls (default: DEMO_CLIP_URLS), the only media demoOwner shares. */
   demoUrls?: string[];
   /** `local`: one user, path imports from media roots, exports copied to `exportsDir`. */
   mode: 'local' | 'hosted';
@@ -462,7 +462,7 @@ export class Runtime {
         ? {
             sharedFrom: demoCopy(
               config.demoOwner,
-              config.demoUrls ?? DEMO_CLIPS.flatMap((clip) => (clip.url ? [clip.url] : [])),
+              config.demoUrls ?? DEMO_CLIP_URLS,
               () => this.media,
             ),
           }
@@ -749,15 +749,15 @@ export class Runtime {
    * links this server signed are renewed (the old signature must check out, expired or not), and
    * each old expiry time in the value moves to the new one.
    */
-  async freshLinks<T>(value: T): Promise<T> {
-    return exportsInWords(await this.#markState(await this.#freshLinks(value)));
+  async freshLinks<T>(value: T, payer?: 'kazi'): Promise<T> {
+    return exportsInWords(await this.#markState(await this.#freshLinks(value), payer));
   }
 
   /**
    * A finished job (or a list of them) with its file's mark state as it is now: a release after
    * the job ended clears `watermarked` from what reading it gives.
    */
-  async #markState<T>(value: T): Promise<T> {
+  async #markState<T>(value: T, payer?: 'kazi'): Promise<T> {
     const gate = this.gate;
     if (!gate || value === undefined || value === null) return value;
     // One balance read per owner for the whole answer, however many jobs it lists.
@@ -770,9 +770,11 @@ export class Runtime {
         if (!balances.has(owner)) balances.set(owner, gate.credits(owner));
         return balances.get(owner) as Promise<number | null | undefined>;
       };
-      const state = await gate
-        .described(owner, job.id, readCredits, out.url)
-        .catch(() => undefined);
+      // Kazi pays for its releases: no final link (it spends here) and no credits of ours.
+      const state = await (payer === 'kazi'
+        ? gate.described(owner, job.id, async () => undefined)
+        : gate.described(owner, job.id, readCredits, out.url)
+      ).catch(() => undefined);
       if (!state) continue;
       // The stored text block is this same JSON; it changes with it, so a client reading only
       // the text (a Tasks result) sees the same facts.
