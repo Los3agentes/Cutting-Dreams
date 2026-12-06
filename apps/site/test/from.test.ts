@@ -5,7 +5,7 @@ import { DETECT } from '../app/from.tsx';
 // The head script that tells where a visitor came from: it marks the page, and tells Kazi (a
 // cookie for /kazi after sign-up, and ?via on the guest demo links).
 
-function visit(search: string, referrer = '') {
+function visit(search: string, referrer = '', userAgent = 'Mozilla/5.0 (iPhone)') {
   const store = new Map<string, string>();
   const links = [
     { href: 'https://app.apifunnel.ai/s/PsFVYwBiOA' },
@@ -22,6 +22,7 @@ function visit(search: string, referrer = '') {
     URL,
     URLSearchParams,
     location: { search },
+    navigator: { userAgent },
     document: page,
     sessionStorage: {
       getItem: (k: string) => store.get(k) ?? null,
@@ -36,7 +37,8 @@ function visit(search: string, referrer = '') {
     };
     handlers.get(['click', 'auxclick'][i] ?? 'click')?.({ target });
   }
-  return { from: page.documentElement.dataset.from, cookie: page.cookie, links };
+  const { from, android } = page.documentElement.dataset;
+  return { from, android, cookie: page.cookie, links };
 }
 
 describe('where a visitor came from', () => {
@@ -59,5 +61,15 @@ describe('where a visitor came from', () => {
     expect(got.from).toBeUndefined();
     expect(got.cookie).toBe('');
     expect(got.links[0]?.href).toBe('https://app.apifunnel.ai/s/PsFVYwBiOA');
+  });
+
+  it('marks an Android phone, where the app leads, and only that', () => {
+    const pixel = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Mobile';
+    expect(visit('?utm_source=chatgpt.com', '', pixel)).toMatchObject({
+      android: '',
+      from: 'chatgpt',
+    });
+    expect(visit('').android).toBeUndefined();
+    expect(visit('?device=android').android).toBe('');
   });
 });

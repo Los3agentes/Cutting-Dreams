@@ -4,9 +4,10 @@ import { LICENCE } from '../content/facts.ts';
 import { HOME_SESSION } from '../content/home-session.ts';
 import { EDITING_PAINS, type Pain } from '../content/pains.ts';
 import { DESKTOP_TOOLS, TOOLKIT_HEADLINE, TOOLKIT_LEDE, TOOLKIT_LINE } from '../content/toolkit.ts';
+import { AndroidWays, NOT_ANDROID } from './android.tsx';
 import { ConnectNow } from './connect-now.tsx';
 import { DemoCards, DemoThumbs } from './demos/cards.tsx';
-import { TryKazi } from './kazi.tsx';
+import { kaziUrl, TryKazi } from './kazi.tsx';
 import { LiveCard } from './live-card.tsx';
 import { CLEAN_PRICE, FROM_PACK } from './pricing.ts';
 import { Prompts } from './prompts.tsx';
@@ -86,8 +87,23 @@ export default function Home() {
             solved.
             <Check />
           </p>
-          <div className="rise d2">
+          <div className="rise d2" {...NOT_ANDROID}>
             <ConnectNow />
+          </div>
+          <div className="rise d2">
+            <AndroidWays
+              place="home"
+              kazi={
+                <a
+                  className="way-go"
+                  href={kaziUrl('home')}
+                  rel="noopener"
+                  data-track="Android: Kazi: home"
+                >
+                  Open Kazi
+                </a>
+              }
+            />
           </div>
           <div className="hero-row">
             <div className="rise d2">

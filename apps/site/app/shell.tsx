@@ -1,5 +1,6 @@
 import { LEGAL_NAME, SUPPORT_EMAIL } from '@cuttingfloor/plans';
 import cli from '../../cli/package.json' with { type: 'json' };
+import { NOT_ANDROID, onlyAndroid, playUrl } from './android.tsx';
 import { NOT_FROM_AGENT, onlyFrom } from './from.tsx';
 import { kaziUrl } from './kazi.tsx';
 import { DOCS_URL, SITE_URL } from './seo.ts';
@@ -68,6 +69,7 @@ export function Nav({ cta = 'Start free', strip = true }: { cta?: string; strip?
             rel="noopener"
             data-track="Live demo: strip"
             {...NOT_FROM_AGENT}
+            {...NOT_ANDROID}
           >
             <b>
               Watch it live now <span aria-hidden="true">→</span>
@@ -82,6 +84,7 @@ export function Nav({ cta = 'Start free', strip = true }: { cta?: string; strip?
             href="/connect#chatgpt"
             data-track="From ChatGPT: strip"
             {...onlyFrom('chatgpt')}
+            {...NOT_ANDROID}
           >
             <b>
               Add cuttingfloor to ChatGPT <span aria-hidden="true">→</span>
@@ -93,6 +96,7 @@ export function Nav({ cta = 'Start free', strip = true }: { cta?: string; strip?
             href="/connect#claude"
             data-track="From Claude: strip"
             {...onlyFrom('claude')}
+            {...NOT_ANDROID}
           >
             <b>
               Add cuttingfloor to Claude <span aria-hidden="true">→</span>
@@ -108,6 +112,7 @@ export function Nav({ cta = 'Start free', strip = true }: { cta?: string; strip?
               rel="noopener"
               data-track={`From ${name}: phone strip`}
               {...onlyFrom(name === 'ChatGPT' ? 'chatgpt' : 'claude')}
+              {...NOT_ANDROID}
             >
               <b>
                 Try it on this phone in Kazi <span aria-hidden="true">→</span>
@@ -115,6 +120,21 @@ export function Nav({ cta = 'Start free', strip = true }: { cta?: string; strip?
               <small>Free. {name} adds cuttingfloor on a computer; Kazi works right here.</small>
             </a>
           ))}
+          {/* An Android phone, wherever it came from: the app that edits by voice (android.tsx). */}
+          <a
+            className="live-strip"
+            href={playUrl('strip')}
+            rel="noopener"
+            data-track="Android: Google Play: strip"
+            {...onlyAndroid()}
+          >
+            <b>
+              Edit by voice on this phone <span aria-hidden="true">→</span>
+            </b>
+            <small>
+              Cutting Floor AI for Android: hold to talk, say the edit. Free on Google Play.
+            </small>
+          </a>
         </>
       ) : null}
     </header>

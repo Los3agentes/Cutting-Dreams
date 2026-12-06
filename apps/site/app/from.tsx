@@ -9,6 +9,7 @@
 // Kazi is told too: its guest demo links get `?via=<app>` as they are opened (any page, however
 // it was reached), and a cookie carries it through sign-up
 // to /kazi, which hands it on (the app's name only, for an hour).
+// The same script marks an Android phone (<html data-android>), where the app leads (android.tsx).
 
 export const AGENT_SOURCES = ['chatgpt', 'claude'] as const;
 export type AgentSource = (typeof AGENT_SOURCES)[number];
@@ -19,6 +20,8 @@ export const FROM_COOKIE = 'cf-from';
 export const DETECT = `(function(){
 var f='',s=null,p=new URLSearchParams(location.search),u=(p.get('from')||p.get('utm_source')||'').toLowerCase(),r='';
 try{r=new URL(document.referrer).hostname}catch(e){}
+var ua='';try{ua=navigator.userAgent}catch(e){}
+if(/Android/i.test(ua)||p.get('device')==='android')document.documentElement.dataset.android='';
 if(/chatgpt|openai/.test(u)||/(^|\\.)(chatgpt|openai)\\.com$/.test(r))f='chatgpt';
 else if(/claude|anthropic/.test(u)||/(^|\\.)claude\\.(ai|com)$/.test(r))f='claude';
 try{s=sessionStorage;if(f)s.setItem('cf-from',f);else f=s.getItem('cf-from')||''}catch(e){}
