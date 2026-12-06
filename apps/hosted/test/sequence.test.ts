@@ -321,7 +321,7 @@ describe('credits reminder', () => {
     for (const mail of reminders) {
       expect(mail.text).toContain('Pick up where you left off in Kazi');
       expect(mail.text).toMatch(
-        /https:\/\/app\.apifunnel\.ai\/\S*offer=cuttingfloor\S*utm_campaign=credits-drip/,
+        /https:\/\/app\.apifunnel\.ai\/\S*utm_source=cuttingfloor\S*utm_campaign=credits-drip/,
       );
     }
   });
@@ -506,14 +506,10 @@ describe('templates and configuration', () => {
   });
 
   it('every bundled template loads', async () => {
-    for (const name of [
-      'follow-up-no-edit',
-      'follow-up-first-edit',
-      'credits-app',
-      'credits-kazi',
-    ] as const)
+    for (const name of ['follow-up-no-edit', 'follow-up-first-edit', 'credits-app'] as const)
       expect((await loadTemplate(TEMPLATES, name)).version).toBe('3');
-    expect((await loadTemplate(TEMPLATES, 'welcome')).version).toBe('4');
+    for (const name of ['welcome', 'credits-kazi'] as const)
+      expect((await loadTemplate(TEMPLATES, name)).version).toBe('4');
     // The welcome and the no-edit follow-up go before the account is activated, when it has no
     // credits yet, so only the emails after an edit say the account's own credits.
     for (const name of ['welcome', 'follow-up-no-edit'] as const)

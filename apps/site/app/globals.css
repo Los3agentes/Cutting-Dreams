@@ -225,6 +225,128 @@ html[data-from="claude"] .connect-now-apps [data-app="claude"] a {
 .from-card .live-card {
   margin-top: 32px;
 }
+
+/* Android: the app beside Kazi (android.tsx); the script sets html[data-android] before the first
+   paint. The app tile leads in the accent; both are whole-tile links. */
+html:not([data-android]) [data-only-android],
+html[data-android] [data-not-android] {
+  display: none !important;
+}
+.ways {
+  max-width: 640px;
+  margin-top: 28px;
+}
+.ways > .label {
+  font-size: 16px;
+}
+.ways-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+.way {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  background: var(--bg-2);
+  color: var(--ink);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.way-app {
+  border-color: var(--key);
+  box-shadow: 6px 6px 0 #000;
+}
+.way:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 8px 8px 0 var(--key);
+}
+.way-phone {
+  display: block;
+  margin: 0 auto 6px;
+  width: 78%;
+  padding: 5px;
+  border: 2px solid #3a3630;
+  border-radius: 22px;
+  background: #000;
+  box-shadow: 0 10px 30px rgb(0 177 64 / 18%);
+}
+.way-phone img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 16px;
+}
+.way-shot {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  margin-bottom: 6px;
+  overflow: hidden;
+  background: #000;
+}
+.way-shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.way .way-kind {
+  font-size: 14px;
+}
+.way-head {
+  font-size: clamp(22px, 2.2vw, 28px);
+  font-weight: 800;
+  font-variation-settings: "wdth" 75;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+.way-app .way-head {
+  color: var(--key);
+}
+.way small {
+  font-size: 14px;
+  line-height: 1.35;
+}
+/* The action, at the foot of the tile; its ::after covers the tile, so a tap anywhere is the
+   action. */
+.way-go {
+  margin-top: auto;
+  padding: 11px 10px;
+  border: 1px solid var(--ink);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.way-go::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.way-go-key {
+  border-color: var(--key);
+  background: var(--key);
+  color: #000;
+}
+.way-go[aria-busy="true"] {
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .way {
+    transition: none;
+  }
+}
 /* Phone or computer: ChatGPT and Claude add servers only on a computer, so a touch screen gets the
    phone way in (Kazi here, or the setup sent for later) in place of computer-only steps. Same test
    as .send-later. */

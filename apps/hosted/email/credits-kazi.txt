@@ -1,11 +1,11 @@
-version: 3
+version: 4
 subject: Your next edit is free to make
 ---
 Hi,
 
 Thanks for trying cuttingfloor. Making is free: come back and finish an edit whenever you're ready, and try it again as often as it takes. Every export downloads free with a cuttingfloor watermark, and you still have {{credits}} for removing watermarks without it.
 
-Pick up where you left off in Kazi, which edits for you in a chat. This link opens a new chat; send it a message and Kazi connects your cuttingfloor account and carries on from there: https://app.apifunnel.ai/agent-kits/cowork-enterprise/app?offer=cuttingfloor&utm_source=cuttingfloor&utm_medium=email&utm_campaign=credits-drip&utm_content=kazi
+Pick up where you left off in Kazi, which edits for you in a chat. cuttingfloor is built in there, with the same account and files when you sign in with this email. This link opens a new chat: https://app.apifunnel.ai/agent-kits/cowork-enterprise/app?utm_source=cuttingfloor&utm_medium=email&utm_campaign=credits-drip&utm_content=kazi
 
 Your account, credits and files: https://cuttingfloor.ai/account?utm_source=cuttingfloor&utm_medium=email&utm_campaign=credits-drip&utm_content=kazi
 
