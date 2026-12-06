@@ -3693,6 +3693,15 @@ table.pr-grid td {
 .cl-steps li + li {
   margin-top: 10px;
 }
+/* A step with a picture of the app's own screen: the control to use is boxed in the key green. */
+.cl-shot {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  margin: 10px 0 4px;
+  border: 1px solid var(--rule);
+}
 .cl-steps li::marker {
   font-family: var(--font-pixel), monospace;
   color: var(--key);

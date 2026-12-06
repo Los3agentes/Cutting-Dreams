@@ -3,6 +3,7 @@ import { SendToSelf } from '../agents/send.tsx';
 import { Copy } from '../walkthroughs/copy.tsx';
 import { AllowAccess } from './allow-access.tsx';
 import { LogoSlot } from './logo.tsx';
+import { Step } from './step.tsx';
 
 /** One app's setup: its steps, notes and help page, and what to paste. The agent pages use it too. */
 export function ClientSection({ client: c, n }: { client: Client; n: number }) {
@@ -21,7 +22,7 @@ export function ClientSection({ client: c, n }: { client: Client; n: number }) {
         <div>
           <ol className="cl-steps">
             {c.steps.map((s) => (
-              <li key={s}>{s}</li>
+              <Step key={s} client={c} step={s} />
             ))}
           </ol>
           {c.install && (

@@ -5,6 +5,7 @@ import {
   CLIENTS_CHECKED,
   LOCALHOST_SPEC,
   MCP_URL,
+  stepsMarkdown,
 } from '../../content/clients.ts';
 import {
   CONNECT_DESCRIPTION,
@@ -40,7 +41,7 @@ export function markdown(): string {
       '',
       `_${c.where}_`,
       '',
-      ...c.steps.map((s, i) => `${i + 1}. ${s}`),
+      ...stepsMarkdown(c, SITE_URL),
       '',
       ...(c.install ? [`[${c.install.label}](${c.install.href})`, ''] : []),
       ...c.snippets.flatMap((s) => [`${s.label}:`, '', '```', s.code, '```', '']),

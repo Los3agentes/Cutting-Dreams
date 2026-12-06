@@ -1,5 +1,7 @@
 import { AGENTS, AGENTS_UPDATED, agent, agentClients, agentDemos } from '../../content/agents.ts';
+import { stepsMarkdown } from '../../content/clients.ts';
 import { doc, list, pageLink } from '../lib/markdown.ts';
+import { SITE_URL } from '../seo.ts';
 
 // /agents and each /agents/<slug> as Markdown, from the agent data.
 
@@ -19,7 +21,7 @@ export function agentMarkdown(slug: string): string | undefined {
   if (!a) return undefined;
   const connect = agentClients(a).map(
     (c) =>
-      `### ${c.name} (${c.where})\n\n${c.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}${
+      `### ${c.name} (${c.where})\n\n${stepsMarkdown(c, SITE_URL).join('\n')}${
         c.snippets[0] ? `\n\n${c.snippets[0].label}:\n\n\`\`\`\n${c.snippets[0].code}\n\`\`\`` : ''
       }${c.notes?.length ? `\n\n${list(c.notes)}` : ''}`,
   );
