@@ -143,6 +143,11 @@ export const ACTIVATION_FROM = Date.parse('2026-11-23T01:27:36Z');
 const PARTNER_LINK_TTL_MS = 400 * 24 * 3_600_000;
 /** The plan reason on an account a partner made, so we never send it our own welcome. */
 const MADE_BY = 'made by ';
+/**
+ * The partner name Kazi's assertion users are linked and made under: the one its partner key has,
+ * so deleting a Kazi user here (`DELETE /partner/users`) reaches the same links.
+ */
+const KAZI = 'Kazi';
 
 /** Whether a partner made this account (its users hear from the partner, not from us). */
 export function madeByPartner(metadata: Record<string, string> | undefined): boolean {
@@ -1068,6 +1073,23 @@ export class Lifecycle {
     } catch (error) {
       return json(res, 409, { error: (error as Error).message });
     }
+  }
+
+  /**
+   * The account a Kazi user acts as: the one with their verified email, made when there is none
+   * (as a partner's). Its link (`partners/kazi/{sha256(sub)}`) answers later calls without asking
+   * WorkOS, and follows the email when Kazi's changes. Throws when WorkOS can't answer.
+   */
+  async kaziAccount(sub: string, email: string): Promise<string> {
+    const links = this.#o.runtime.ws.records.collection(PARTNER_LINKS, { parent: KAZI });
+    const linked = await links.get(sha256(sub));
+    if (linked?.owner && linked.email === email) return linked.owner;
+    const account = await this.#accountFor(email, KAZI);
+    await links.put(sha256(sub), { email, owner: account.owner });
+    process.stderr.write(
+      `kazi: ${account.owner}${account.created ? ' (new)' : ''}${linked ? ' (email changed)' : ''}\n`,
+    );
+    return account.owner;
   }
 
   /** The partner whose secret the call carries as its bearer, if any. */

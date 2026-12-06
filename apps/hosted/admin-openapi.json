@@ -883,8 +883,8 @@
                 },
                 "via": {
                   "type": "string",
-                  "enum": ["tool", "rest", "page"],
-                  "description": "tool: an agent; rest: an app over /v1"
+                  "enum": ["tool", "rest", "page", "kazi"],
+                  "description": "tool: an agent; rest: an app over /v1; page: the release page; kazi: Kazi, paid in its credits"
                 }
               },
               "required": ["id", "released_at", "credits", "via"]

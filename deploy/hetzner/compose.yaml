@@ -18,6 +18,8 @@ services:
       # the 8 cores on purpose: much of a job waits on the network, and one account runs at most 4
       # (OWNER_JOBS), so a burst can't fill the server.
       CUTTINGFLOOR_MAX_JOBS: "12"
+      # Kazi as a first-party caller: only production Kazi's assertions are trusted here.
+      CUTTINGFLOOR_KAZI_ISSUERS: https://app.apifunnel.ai
     volumes:
       - /var/lib/cuttingfloor:/data
       # The sign-up sequence's email copy, editable here without a deploy (CUTTINGFLOOR_EMAIL_TEMPLATES).

@@ -13,6 +13,7 @@ import { ResendProvider } from './email.ts';
 import { recordSignInStep } from './funnel.ts';
 import { createHttpServer, parseApiKeys } from './http.ts';
 import { Kazi } from './kazi.ts';
+import { KaziAuth, kaziIssuers } from './kazi-auth.ts';
 import { ScriptKeys } from './keys.ts';
 import { FileLedger, type Ledger, MongoLedger } from './ledger.ts';
 import { Lifecycle } from './lifecycle.ts';
@@ -108,6 +109,11 @@ const kazi =
   process.env.KAZI_CREDITS_URL && process.env.KAZI_CREDITS_KEY
     ? new Kazi(process.env.KAZI_CREDITS_URL, process.env.KAZI_CREDITS_KEY)
     : undefined;
+// Kazi as a first-party caller: the Kazi origins whose assertions are trusted. Production trusts
+// only https://app.apifunnel.ai; a local server may add Kazi's development origin.
+const kaziList = process.env.CUTTINGFLOOR_KAZI_ISSUERS;
+const kaziAuth =
+  kaziList && publicUrl ? new KaziAuth(kaziIssuers(kaziList), `${publicUrl}/mcp`) : undefined;
 // The Cutting Floor AI app's credits and App Store purchases.
 // Sandbox purchases add credits only for staff and these testers (comma-separated emails).
 const apple = access
@@ -292,6 +298,14 @@ const server = createHttpServer({
   ...(config.mode === 'hosted' ? { apiKeys } : {}),
   ...(scriptKeys ? { scriptKeys } : {}),
   ...(oauth ? { oauth } : {}),
+  ...(kaziAuth && lifecycle
+    ? {
+        kazi: {
+          auth: kaziAuth,
+          account: (sub: string, email: string) => lifecycle.kaziAccount(sub, email),
+        },
+      }
+    : {}),
   ...(providerKeys ? { savedKeys: providerKeys } : {}),
   ...(access
     ? {
@@ -337,6 +351,7 @@ const server = createHttpServer({
     : {}),
 });
 if (oauth) process.stderr.write(`oauth: sign-in at ${issuer} for ${oauth.resource}\n`);
+if (kaziAuth && lifecycle) process.stderr.write(`kazi: trusting ${kaziList}\n`);
 
 server.listen(port, host, () => {
   process.stderr.write(

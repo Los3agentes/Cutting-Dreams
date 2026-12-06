@@ -28,7 +28,14 @@ export interface Release {
   via: ReleaseVia;
 }
 
-export type ReleaseVia = 'tool' | 'rest' | 'page';
+/**
+ * The result `_meta` key a release through Kazi states its price under, in credits (Kazi's and
+ * ours are the same unit): Kazi adds it to what the person's turn costs.
+ */
+export const KAZI_CREDITS = 'ai.apifunnel/credits';
+
+/** How a release was asked for; `kazi` is paid in Kazi's credits, never from this account's. */
+export type ReleaseVia = 'tool' | 'rest' | 'page' | 'kazi';
 
 export const RELEASES = defineCollection<Release>({
   name: 'export_releases',
@@ -254,7 +261,8 @@ export class DownloadGate {
   /**
    * Removes the watermark from an export (by its job id) or of a media made by an export or a
    * create.* job: spends its price once, then every link to it serves the clean file. A file that
-   * never had the watermark, or one already released, costs nothing.
+   * never had the watermark, or one already released, costs nothing. Via `kazi` nothing is spent
+   * here: `credits` is what Kazi charges, the price on the one call that released it, else 0.
    */
   async release(
     owner: string,
@@ -280,13 +288,45 @@ export class DownloadGate {
       job_id: jobId,
       credits: 0,
       price,
-      balance: await this.#hooks.balance(owner),
+      // Kazi's credits are Kazi's: none of this account's are told.
+      balance: via === 'kazi' ? null : await this.#hooks.balance(owner),
       released_at: now,
       file,
     });
     if (!gated || (await this.#hooks.exempt(owner))) return free();
     const known = await this.#released(owner, gated.releaseId);
     if (known) return { ...(await free()), released_at: known.released_at };
+    const spent = via === 'kazi' ? { balance: null } : await this.#spend(owner, gated);
+    const record: Release = {
+      id: gated.releaseId,
+      released_at: now,
+      credits: price,
+      minutes: gated.minutes,
+      via,
+    };
+    const releases = rt.ws.records.collection(RELEASES, { owner });
+    // Of releases at the same moment one record stands; the ledger spent once under its ref.
+    // Kazi charges what the result says, so only the release that stands says a price.
+    let charged = price;
+    if (!(await releases.insertOnce(gated.releaseId, record))) {
+      const first = await releases.get(gated.releaseId);
+      if (first) record.released_at = first.released_at;
+      if (via === 'kazi') charged = 0;
+    }
+    await floorChanged(rt.ws, owner);
+    return {
+      job_id: jobId,
+      credits: charged,
+      price,
+      balance: spent.balance,
+      released_at: record.released_at,
+      file,
+    };
+  }
+
+  /** Spends a release's price from the owner's credits; refused when they have too few. */
+  async #spend(owner: string, gated: Gated): Promise<{ balance: number | null }> {
+    const price = gated.credits;
     const left = await this.#hooks.balance(owner);
     if (left !== null && left < price) {
       throw new CfError(
@@ -298,34 +338,7 @@ export class DownloadGate {
         },
       );
     }
-    const spent = await this.#hooks.spend(
-      owner,
-      `${gated.releaseId}-release`,
-      price,
-      'export.release',
-    );
-    const record: Release = {
-      id: gated.releaseId,
-      released_at: now,
-      credits: price,
-      minutes: gated.minutes,
-      via,
-    };
-    const releases = rt.ws.records.collection(RELEASES, { owner });
-    // Of releases at the same moment one record stands; the ledger spent once under its ref.
-    if (!(await releases.insertOnce(gated.releaseId, record))) {
-      const first = await releases.get(gated.releaseId);
-      if (first) record.released_at = first.released_at;
-    }
-    await floorChanged(rt.ws, owner);
-    return {
-      job_id: jobId,
-      credits: price,
-      price,
-      balance: spent.balance,
-      released_at: record.released_at,
-      file,
-    };
+    return this.#hooks.spend(owner, `${gated.releaseId}-release`, price, 'export.release');
   }
 
   /**

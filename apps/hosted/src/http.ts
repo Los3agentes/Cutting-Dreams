@@ -14,7 +14,7 @@ import {
   SavedCredentialStore,
   type SavedKeys,
 } from '@cuttingfloor/credentials';
-import type { AccountGetResult } from '@cuttingfloor/schema';
+import { type AccountGetResult, CfError } from '@cuttingfloor/schema';
 import {
   answerSounds,
   createServer,
@@ -43,6 +43,7 @@ import {
 import { addressPage, wantsPage } from './address-page.ts';
 import type { DownloadSeen } from './downloads.ts';
 import { finalShortPage } from './final-page.ts';
+import type { KaziAuth } from './kazi-auth.ts';
 import type { JwtTokenVerifier } from './oauth.ts';
 import { referralLink } from './referral.ts';
 import { type AppCreditsRoutes, RestApi } from './rest.ts';
@@ -70,6 +71,11 @@ export interface HttpOptions {
    * (its /mcp URL) and tokens from the verifier's authorization server, alongside any API keys.
    */
   oauth?: { verifier: JwtTokenVerifier; resource: URL };
+  /**
+   * Hosted: Kazi as a first-party caller. A request with Kazi's assertion acts as the account
+   * `account` finds or makes for the person's verified email, and Kazi pays for what it releases.
+   */
+  kazi?: { auth: KaziAuth; account(sub: string, email: string): Promise<string> };
   /**
    * Hosted: whether a signed-in owner may work (its plan); throws a CfError when not. Applies
    * to OAuth sign-ins and script keys: maintenance API keys are never gated.
@@ -115,6 +121,13 @@ export interface HttpOptions {
 }
 
 export type SignInStep = 'challenged' | 'metadata';
+
+/** A Kazi user's tool call when Kazi has no verified email for them: nothing runs. */
+const KAZI_UNVERIFIED = new CfError(
+  'email_unverified',
+  "This Kazi account has no verified email; cuttingfloor needs one to find the person's cuttingfloor account. Nothing ran.",
+  { hint: 'Tell the user to verify their email address in Kazi, then ask again' },
+);
 
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 
@@ -213,9 +226,11 @@ export function createHttpServer(options: HttpOptions): Server {
     requestHeaders?: Headers,
     channel: 'mcp' | 'rest' = 'mcp',
   ) => {
-    const signedIn = via === 'oauth' || via === 'script';
+    const signedIn = via === 'oauth' || via === 'script' || via === 'kazi';
     // Before sign-in only discovery reaches a server; refuse any tool all the same.
     const anonymous = via === 'anonymous';
+    // A Kazi user with no verified email: their account can't be told, so nothing runs.
+    const unverified = via === 'kazi-unverified';
     const gate = signedIn ? options.access : undefined;
     const limits = signedIn ? options.limits : undefined;
     const account = signedIn ? options.account : undefined;
@@ -248,6 +263,8 @@ export function createHttpServer(options: HttpOptions): Server {
       ...(anonymous
         ? { access: () => Promise.reject(new Error('Sign in to cuttingfloor first')) }
         : {}),
+      ...(unverified ? { access: () => Promise.reject(KAZI_UNVERIFIED) } : {}),
+      ...(via === 'kazi' ? { payer: 'kazi' as const } : {}),
       // ChatGPT's plugin rules forbid selling credits, so its refusals only say what stopped.
       ...(limits ? { limits: () => limits(owner, { buy: !chatgpt(requestHeaders) }) } : {}),
       ...(account ? { account: () => account(owner) } : {}),
@@ -303,11 +320,13 @@ export function createHttpServer(options: HttpOptions): Server {
     request: Request,
     discovery: () => Promise<boolean>,
   ): Promise<{ owner: string; via: string } | undefined> {
-    if (hashedKeys.length || requireToken || options.scriptKeys) {
+    if (hashedKeys.length || requireToken || options.scriptKeys || options.kazi) {
       const keyOwner = apiKeyOwner(req);
       const bearer = /^Bearer (cf_\S+)$/i.exec(req.headers.authorization ?? '')?.[1];
       const scriptOwner = !keyOwner && bearer ? await options.scriptKeys?.owner(bearer) : undefined;
       if (keyOwner) return { owner: keyOwner, via: 'key' };
+      const token = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? '')?.[1];
+      if (token && options.kazi?.auth.claims(token)) return kaziCaller(res, token, options.kazi);
       if (scriptOwner) {
         await options.onCall?.(scriptOwner);
         return { owner: scriptOwner, via: 'script' };
@@ -365,6 +384,42 @@ export function createHttpServer(options: HttpOptions): Server {
       return undefined;
     }
     return { owner: 'local', via: 'local' };
+  }
+
+  /** Who a Kazi assertion acts as; undefined once a refusal has been sent. */
+  async function kaziCaller(
+    res: ServerResponse,
+    token: string,
+    kazi: NonNullable<HttpOptions['kazi']>,
+  ): Promise<{ owner: string; via: string } | undefined> {
+    const caller = await kazi.auth.verify(token);
+    if (!caller) {
+      res
+        .writeHead(401, {
+          'content-type': 'application/json',
+          'www-authenticate': 'Bearer error="invalid_token"',
+        })
+        .end(
+          JSON.stringify({
+            error: 'invalid_token',
+            error_description: 'The Kazi assertion is invalid or expired',
+          }),
+        );
+      return undefined;
+    }
+    if (!caller.email) return { owner: 'anonymous', via: 'kazi-unverified' };
+    let owner: string;
+    try {
+      owner = await kazi.account(caller.sub, caller.email);
+    } catch (error) {
+      process.stderr.write(`kazi: ${(error as Error).message}\n`);
+      res
+        .writeHead(503, { 'content-type': 'application/json', 'retry-after': '60' })
+        .end(JSON.stringify({ error: 'accounts could not be read just now' }));
+      return undefined;
+    }
+    await options.onCall?.(owner);
+    return { owner, via: 'kazi' };
   }
 
   const server = createNodeServer(async (req, res) => {
@@ -702,7 +757,10 @@ export function createHttpServer(options: HttpOptions): Server {
       const request = await toWebRequest(req as IncomingMessage & { method: string; url: string });
       const caller = await authenticate(req, res, request, () => isDiscovery(request));
       if (!caller) return;
-      if (options.onApp && (caller.via === 'script' || caller.via === 'oauth')) {
+      if (
+        options.onApp &&
+        (caller.via === 'script' || caller.via === 'oauth' || caller.via === 'kazi')
+      ) {
         const named = await appName(request);
         const app = named ?? userAgentApp(req.headers['user-agent']);
         if (app) options.onApp(caller.owner, app, named ? 'client_info' : 'user_agent');

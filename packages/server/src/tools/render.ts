@@ -46,6 +46,7 @@ import {
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import type * as z from 'zod/v4';
 import { EDITOR_TOOL_META } from '../editor.ts';
+import { KAZI_CREDITS } from '../gate.ts';
 import { admitJob } from '../meter.ts';
 import {
   addPasses,
@@ -373,7 +374,11 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
       const owner = deps.owner();
       const ref = { job_id: args.job_id, media_id: args.media_id };
       const released = rt.gate
-        ? await rt.gate.release(owner, ref, deps.claimGate === false ? 'rest' : 'tool')
+        ? await rt.gate.release(
+            owner,
+            ref,
+            deps.payer === 'kazi' ? 'kazi' : deps.claimGate === false ? 'rest' : 'tool',
+          )
         : {
             job_id: args.job_id ?? null,
             credits: 0,
@@ -387,7 +392,7 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
         ? await rt.signMedia(owner, await rt.media.get(owner, file.id))
         : await rt.signOutput(owner, file.id, file.name);
       if (!link) throw new CfError('not_found', `${file.name} has no file to download yet`);
-      return ok({
+      const result = ok({
         job_id: released.job_id,
         ...(args.media_id ? { media_id: args.media_id } : {}),
         credits: released.credits,
@@ -398,6 +403,10 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
         page_url: link.pageUrl,
         expires_at: link.expiresAt,
       });
+      // What Kazi charges the person for this call, in its own credits (contract v1.2).
+      return deps.payer === 'kazi'
+        ? { ...result, _meta: { [KAZI_CREDITS]: released.credits } }
+        : result;
     }),
   );
 
@@ -442,7 +451,7 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
       };
       if (args.job_id) {
         // Its links signed again, so a job read days later still hands out working ones.
-        const job = await rt.freshLinks(await rt.jobs.store.get(args.job_id, owner));
+        const job = await rt.freshLinks(await rt.jobs.store.get(args.job_id, owner), deps.payer);
         if (!job)
           throw new CfError('not_found', `No job ${args.job_id}`, {
             hint: `Finished jobs are kept ${span(KEEP_MS.job)}`,
@@ -460,6 +469,7 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
       }
       const found = await rt.freshLinks(
         await Promise.all(ids.map((id) => rt.jobs.store.get(id, owner))),
+        deps.payer,
       );
       const jobs = found.filter((j): j is Job => Boolean(j));
       return ok(
@@ -503,8 +513,8 @@ export function registerRenderTools(server: McpServer, deps: ServerDeps): void {
             }
           : {}),
       });
-      const views = (args.result === 'none' ? jobs : await rt.freshLinks(jobs)).map((job) =>
-        jobView(job, { result: args.result, estimate: rt.jobs.estimate(job.id) }),
+      const views = (args.result === 'none' ? jobs : await rt.freshLinks(jobs, deps.payer)).map(
+        (job) => jobView(job, { result: args.result, estimate: rt.jobs.estimate(job.id) }),
       );
       return ok({ jobs: views });
     }),

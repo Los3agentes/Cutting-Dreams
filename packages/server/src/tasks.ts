@@ -51,7 +51,7 @@ export function registerTasks(server: McpServer, deps: ServerDeps): void {
     const job = /^j_[0-9a-z]{26}$/.test(taskId) ? await store.get(taskId, d.owner()) : undefined;
     if (!job) throw notFound(taskId);
     // Its links signed again, as job.get does.
-    return d.runtime.freshLinks(job);
+    return d.runtime.freshLinks(job, d.payer);
   }
 }
 

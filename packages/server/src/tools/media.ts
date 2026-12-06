@@ -1687,8 +1687,11 @@ export function registerMediaTools(server: McpServer, deps: ServerDeps): void {
         args.end_seconds !== undefined ||
         args.offset > 0 ||
         args.limit !== undefined;
+      // Kazi pays for its releases: no final link (it spends here) and no credits of ours.
       const mark = rt.gate
-        ? await rt.gate.described(owner, record.media_id, undefined, link?.url)
+        ? deps.payer === 'kazi'
+          ? await rt.gate.described(owner, record.media_id, async () => undefined)
+          : await rt.gate.described(owner, record.media_id, undefined, link?.url)
         : undefined;
       const answer: Record<string, unknown> = {
         ...info,

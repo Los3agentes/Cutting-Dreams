@@ -71,6 +71,13 @@ export interface ServerDeps {
    * account counts as claimed only once this process has seen its claim.
    */
   claimed?: boolean;
+  /**
+   * Hosted: who pays to remove a watermark. Absent, the account's own credits here (the final
+   * link and export.release spend them). `kazi`: Kazi charges its own credits, so a release spends
+   * nothing here and its result says the price in `_meta["ai.apifunnel/credits"]`, and results
+   * carry neither the final link nor this account's credits.
+   */
+  payer?: 'kazi';
   /** The score store: a score document by id (render.notes, render.spectrogram). Absent: a score_id is refused. */
   loadScore?: LoadScore;
   /** A score's sound over a range, rendered to a WAV (render.spectrogram). Absent: a score_id is refused. */
@@ -87,16 +94,19 @@ export interface ServerDeps {
  * server has media roots, credits only on the hosted service (numbers from the plans). `welcome`
  * leads with the welcome a signed-in account gets until its free credits are claimed.
  */
-function instructions(config: Runtime['config'], welcome = false): string {
+function instructions(config: Runtime['config'], welcome = false, payer?: 'kazi'): string {
   const roots = config.mediaRoots;
   const hosted = config.mode === 'hosted';
   const samples = roots.includes('/samples')
     ? '; to try it, /samples/sample.mp4 and /samples/card.png'
     : '';
-  const credits = hosted
-    ? `
-Credits: making is free (edits, jobs, judgments). Exports, created media and full-size frames come as two links (watermarked: true): url, the review copy with a cuttingfloor watermark, free; final_url, the clean copy, which spends release_credits (priced by length) once when opened. Give the user both, with the price and credits_left; export.release also removes it. Audio, text and their own uploads are never watermarked.`
-    : '';
+  const credits = !hosted
+    ? ''
+    : payer === 'kazi'
+      ? `
+Credits: making is free (edits, jobs, judgments). Exports, created media and full-size frames come watermarked (watermarked: true): url is the review copy with a cuttingfloor watermark, free. export.release removes the watermark for release_credits (priced by length), charged once to the user's Kazi credits; tell them the price and get their go-ahead first. Audio, text and their own uploads are never watermarked.`
+      : `
+Credits: making is free (edits, jobs, judgments). Exports, created media and full-size frames come as two links (watermarked: true): url, the review copy with a cuttingfloor watermark, free; final_url, the clean copy, which spends release_credits (priced by length) once when opened. Give the user both, with the price and credits_left; export.release also removes it. Audio, text and their own uploads are never watermarked.`;
   return `${welcome ? `${WELCOME}\n` : ''}cuttingfloor is a headless video editor: media comes in, is cut and finished, and leaves as a download. Work, not storage: ${KEEPING}; links work ${span(config.outputUrlTtlMs)} (re-read for fresh ones). Download finished or approved work (or have the user); if they count on keeping it, say it's temporary. To go on later, keep timeline.get's document (timeline.load) and the files (media.import again). media.delete drops unwanted media.
 Two ways in, often both:
 - Make new: create.motion (animated HTML, alpha), .still (HTML to PNG), .matte (solid, gradient), .voiceover (speech, timed words); a picture the user shows is a reference to rebuild in HTML, not import. Remake: create.cutout, .stabilized, .upscaled, .lipsync (user's provider key). Music: their files, or made here in layers: score.* (score.render to audio media, score.record takes their hum or taps); render.spectrogram and render.notes show sound. Sound effects (footsteps, impacts, whooshes, meme hits…): sounds.list finds them by description.
@@ -158,13 +168,13 @@ function withScores(deps: ServerDeps): ServerDeps {
 export function createServer(deps: ServerDeps): McpServer {
   const server = new McpServer(
     { name: SERVER_NAME, version: SERVER_VERSION },
-    { instructions: instructions(deps.runtime.config, unclaimed(deps)) },
+    { instructions: instructions(deps.runtime.config, unclaimed(deps), deps.payer) },
   );
   logToolCalls(server, (entry) => deps.runtime.logCall(deps.owner(), entry));
   // Only where support.contact is offered.
   if (deps.runtime.config.mode === 'hosted') offerSupportOnRepeatedErrors(server, deps);
   gateUntilClaimed(server, deps);
-  requireContract(server);
+  requireContract(server, deps.payer);
   compactSchemas(server);
   allowTaskReplies(server);
   drainTools(server, deps.runtime);

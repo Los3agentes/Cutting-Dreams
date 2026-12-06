@@ -259,7 +259,11 @@ export const AdminAccount = z.object({
         id: z.string().describe('The export or create.* job_id, or the media_id, released'),
         released_at: time,
         credits: z.number().describe('Credits spent removing the watermark'),
-        via: z.enum(['tool', 'rest', 'page']).describe('tool: an agent; rest: an app over /v1'),
+        via: z
+          .enum(['tool', 'rest', 'page', 'kazi'])
+          .describe(
+            'tool: an agent; rest: an app over /v1; page: the release page; kazi: Kazi, paid in its credits',
+          ),
       }),
     )
     .describe('Watermarks removed (export.release), newest first; kept 400 days'),
