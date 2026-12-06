@@ -102,7 +102,11 @@ export default function Home() {
                 <span className="label">An MCP server for</span>
                 <ul>
                   {CLIENTS.map((c) => (
-                    <li key={c} className={c === 'Kazi' ? 'ours kazi-word' : undefined}>
+                    <li
+                      key={c}
+                      translate="no"
+                      className={c === 'Kazi' ? 'ours kazi-word' : undefined}
+                    >
                       {c}
                     </li>
                   ))}

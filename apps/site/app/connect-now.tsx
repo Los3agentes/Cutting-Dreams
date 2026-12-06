@@ -45,7 +45,9 @@ export function ConnectNow({ steps = '/connect' }: { steps?: string }) {
           <li key={a.slug} data-app={a.slug}>
             <a href={`/connect#${a.slug}`} data-track={`Connect now: ${a.name}`}>
               {a.mark}
-              <span className={a.slug === 'kazi' ? 'kazi-word' : undefined}>{a.name}</span>
+              <span translate="no" className={a.slug === 'kazi' ? 'kazi-word' : undefined}>
+                {a.name}
+              </span>
             </a>
           </li>
         ))}

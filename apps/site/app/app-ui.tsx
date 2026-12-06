@@ -1,7 +1,9 @@
 import { signOut } from '@workos-inc/authkit-nextjs';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import type { ReactNode } from 'react';
 import { Marker } from './shell.tsx';
+import { MarkSignedIn } from './signed-in.tsx';
+import { SIGNED_IN_COOKIE } from './signed-in-cookie.ts';
 
 // The look of the signed-in pages where work is done (account, files, staff): a slim bar, a plain
 // page title, and cards with a header row, in a compact UI type. The landing look (big display
@@ -39,6 +41,7 @@ export function AppNav({
         <form
           action={async () => {
             'use server';
+            (await cookies()).delete(SIGNED_IN_COOKIE);
             // WorkOS returns only to an absolute address on its list: this site's own home page.
             const h = await headers();
             const host = h.get('x-forwarded-host') ?? h.get('host') ?? 'cuttingfloor.ai';
@@ -50,6 +53,7 @@ export function AppNav({
             Sign out
           </button>
         </form>
+        <MarkSignedIn />
       </div>
     </header>
   );

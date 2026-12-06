@@ -74,7 +74,9 @@ export function LiveDemo() {
           <span />
           <span />
           <span />
-          <b className="kazi-word">Kazi</b>
+          <b translate="no" className="kazi-word">
+            Kazi
+          </b>
         </div>
         <Loop v={ENDING} />
         <ol className="live-steps">

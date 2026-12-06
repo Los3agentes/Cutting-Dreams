@@ -77,7 +77,9 @@ export function AddToYourApp() {
             <li key={w.slug} data-app={w.slug}>
               <h3>
                 {app.mark}
-                <span className={w.slug === 'kazi' ? 'kazi-word' : undefined}>{app.name}</span>
+                <span translate="no" className={w.slug === 'kazi' ? 'kazi-word' : undefined}>
+                  {app.name}
+                </span>
               </h3>
               {w.steps.length === 1 ? (
                 <p className="dm-add-one">{labels(w.steps[0])}</p>

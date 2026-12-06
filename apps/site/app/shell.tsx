@@ -3,6 +3,7 @@ import cli from '../../cli/package.json' with { type: 'json' };
 import { NOT_FROM_AGENT, onlyFrom } from './from.tsx';
 import { kaziUrl } from './kazi.tsx';
 import { DOCS_URL, SITE_URL } from './seo.ts';
+import { NavCta, NavSignIn } from './signed-in.tsx';
 
 // The chrome every page shares: the nav, the footer and the breadcrumb trail.
 
@@ -40,7 +41,7 @@ export function Nav({ cta = 'Start free', strip = true }: { cta?: string; strip?
   return (
     <header className="nav">
       <div className="nav-inner">
-        <a className="wordmark" href="/">
+        <a className="wordmark" href="/" translate="no">
           <Marker />
           cuttingfloor
         </a>
@@ -55,11 +56,9 @@ export function Nav({ cta = 'Start free', strip = true }: { cta?: string; strip?
           <a href="/connect">Connect</a>
           <a href="/how-to-connect#builders">Developers</a>
           <a href="/pricing">Pricing</a>
-          <a href={SIGN_IN}>Sign in</a>
+          <NavSignIn href={SIGN_IN} />
         </nav>
-        <a className="nav-cta" href={SIGN_UP}>
-          {cta}
-        </a>
+        <NavCta cta={cta} signUp={SIGN_UP} account={SIGN_IN} />
       </div>
       {strip ? (
         <>
