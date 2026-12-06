@@ -11,6 +11,7 @@ import {
 } from '@cuttingfloor/schema';
 import {
   CONTRACT_ARG,
+  KAZI_CREDITS,
   type RecordDeps,
   type RenderScoreDoc,
   type Runtime,
@@ -81,6 +82,9 @@ const STATUS: Record<ErrorCode, number> = {
   server_busy: 503,
   tools_outdated: 409,
 };
+
+/** The header a REST answer to Kazi states its price in, as a tool result's _meta does. */
+export const KAZI_CREDITS_HEADER = 'ai-apifunnel-credits';
 
 // Code in a browser page (a sandbox, a notebook) calls with a bearer key and no cookies.
 const CORS = {
@@ -219,7 +223,17 @@ export class RestApi {
         ...(tool.contract ? { [CONTRACT_ARG]: tool.contract } : {}),
       },
     );
-    if (!result.isError) return send(res, 200, result.structuredContent ?? result);
+    if (!result.isError) {
+      // What a Kazi caller's call costs, in Kazi's credits: the body stays the tool's result, as
+      // the OpenAPI document describes it, so the price goes in a header (contract v1.3).
+      const credits = (result as { _meta?: Record<string, unknown> })._meta?.[KAZI_CREDITS];
+      return send(
+        res,
+        200,
+        result.structuredContent ?? result,
+        typeof credits === 'number' ? { [KAZI_CREDITS_HEADER]: String(credits) } : {},
+      );
+    }
     const error = (result.structuredContent as ToolError | undefined) ?? {
       code: 'bad_request' as const,
       message: textOf(result) || 'The call was refused',

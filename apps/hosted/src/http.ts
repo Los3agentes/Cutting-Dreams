@@ -42,7 +42,7 @@ import {
 import { addressPage, wantsPage } from './address-page.ts';
 import type { DownloadSeen } from './downloads.ts';
 import { finalShortPage } from './final-page.ts';
-import type { KaziAuth } from './kazi-auth.ts';
+import type { KaziAdapter, KaziAuth } from './kazi-auth.ts';
 import type { JwtTokenVerifier } from './oauth.ts';
 import { referralLink } from './referral.ts';
 import { type AppCreditsRoutes, RestApi } from './rest.ts';
@@ -310,6 +310,7 @@ export function createHttpServer(options: HttpOptions): Server {
     res: ServerResponse,
     request: Request,
     discovery: () => Promise<boolean>,
+    adapter: KaziAdapter = 'mcp',
   ): Promise<{ owner: string; via: string } | undefined> {
     if (hashedKeys.length || requireToken || options.scriptKeys || options.kazi) {
       const keyOwner = apiKeyOwner(req);
@@ -317,7 +318,8 @@ export function createHttpServer(options: HttpOptions): Server {
       const scriptOwner = !keyOwner && bearer ? await options.scriptKeys?.owner(bearer) : undefined;
       if (keyOwner) return { owner: keyOwner, via: 'key' };
       const token = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? '')?.[1];
-      if (token && options.kazi?.auth.claims(token)) return kaziCaller(res, token, options.kazi);
+      if (token && options.kazi?.auth.claims(token))
+        return kaziCaller(res, token, options.kazi, adapter);
       if (scriptOwner) {
         await options.onCall?.(scriptOwner);
         return { owner: scriptOwner, via: 'script' };
@@ -382,8 +384,9 @@ export function createHttpServer(options: HttpOptions): Server {
     res: ServerResponse,
     token: string,
     kazi: NonNullable<HttpOptions['kazi']>,
+    adapter: KaziAdapter,
   ): Promise<{ owner: string; via: string } | undefined> {
-    const caller = await kazi.auth.verify(token);
+    const caller = await kazi.auth.verify(token, adapter);
     if (!caller) {
       res
         .writeHead(401, {
@@ -733,7 +736,7 @@ export function createHttpServer(options: HttpOptions): Server {
       // The same tools as plain HTTP: POST /v1/<tool>, described at /openapi.json.
       if (rest.handles(url)) {
         await rest.serve(req, res, url, async (request) => {
-          const caller = await authenticate(req, res, request, async () => false);
+          const caller = await authenticate(req, res, request, async () => false, 'rest');
           if (caller && (caller.via === 'script' || caller.via === 'oauth'))
             options.onApp?.(caller.owner, 'rest');
           return caller;

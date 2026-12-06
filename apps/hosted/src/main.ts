@@ -113,7 +113,9 @@ const kazi =
 // only https://app.apifunnel.ai; a local server may add Kazi's development origin.
 const kaziList = process.env.CUTTINGFLOOR_KAZI_ISSUERS;
 const kaziAuth =
-  kaziList && publicUrl ? new KaziAuth(kaziIssuers(kaziList), `${publicUrl}/mcp`) : undefined;
+  kaziList && publicUrl
+    ? new KaziAuth(kaziIssuers(kaziList), { mcp: `${publicUrl}/mcp`, rest: `${publicUrl}/v1` })
+    : undefined;
 // The Cutting Floor AI app's credits and App Store purchases.
 // Sandbox purchases add credits only for staff and these testers (comma-separated emails).
 const apple = access

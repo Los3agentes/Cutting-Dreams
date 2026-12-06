@@ -1,5 +1,11 @@
 # cuttingfloor
 
+## 0.87.1
+
+### Patch Changes
+
+- cdc4381: The REST API (/v1) takes Kazi's token for its own address, and a release through Kazi states its price in the `ai-apifunnel-credits` header.
+
 ## 0.87.0
 
 ### Minor Changes
