@@ -70,7 +70,7 @@ def render(source, output, *, faust=None, plugin=None, block_size=512):
     if peak > 1.0:
         raise RuntimeError("render exceeds full scale; reduce processor gain")
     pcm = np.clip(np.rint(result.astype(np.float64) * 8388608), -8388608, 8388607).astype("<i4")
-    packed = pcm.view(np.uint8).reshape(-1, 4)[:, :3].copy().tobytes()
+    packed = np.ascontiguousarray(pcm).view(np.uint8).reshape(-1, 4)[:, :3].copy().tobytes()
     # Exclusive creation: preserve originals and never overwrite an existing export.
     with output.open("xb") as handle:
         try:
